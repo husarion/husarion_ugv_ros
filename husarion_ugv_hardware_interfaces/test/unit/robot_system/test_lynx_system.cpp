@@ -133,7 +133,8 @@ public:
     hardware_info_ = husarion_ugv_hardware_interfaces_test::GenerateDefaultHardwareInfo();
     hardware_info_.hardware_parameters.emplace("driver_can_id", "1");
 
-    lynx_system_->on_init(hardware_info_);
+    lynx_system_->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_));
     lynx_system_->on_configure(rclcpp_lifecycle::State());
   }
 
@@ -179,7 +180,10 @@ TEST_F(TestLynxSystem, RTThreadPrioritiesZero)
   hardware_info.hardware_parameters["gpio_monitor_priority"] = "0";
 
   auto lynx_system = std::make_shared<LynxSystemWrapper>();
-  ASSERT_EQ(lynx_system->on_init(hardware_info), hardware_interface::CallbackReturn::SUCCESS);
+  ASSERT_EQ(
+    lynx_system->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+    hardware_interface::CallbackReturn::SUCCESS);
 
   const auto canopen_settings = lynx_system->GetCANopenSettings();
   EXPECT_EQ(canopen_settings.configure_thread_sched_priority, 0u);
@@ -199,7 +203,10 @@ TEST_F(TestLynxSystem, RTThreadPrioritiesFromParameters)
   hardware_info.hardware_parameters["gpio_monitor_priority"] = "55";
 
   auto lynx_system = std::make_shared<LynxSystemWrapper>();
-  ASSERT_EQ(lynx_system->on_init(hardware_info), hardware_interface::CallbackReturn::SUCCESS);
+  ASSERT_EQ(
+    lynx_system->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+    hardware_interface::CallbackReturn::SUCCESS);
 
   const auto canopen_settings = lynx_system->GetCANopenSettings();
   EXPECT_EQ(canopen_settings.configure_thread_sched_priority, 45u);
@@ -218,7 +225,10 @@ TEST_F(TestLynxSystem, RTThreadPrioritiesInvalidFallBackToDefault)
   hardware_info.hardware_parameters["gpio_monitor_priority"] = "high";
 
   auto lynx_system = std::make_shared<LynxSystemWrapper>();
-  ASSERT_EQ(lynx_system->on_init(hardware_info), hardware_interface::CallbackReturn::SUCCESS);
+  ASSERT_EQ(
+    lynx_system->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+    hardware_interface::CallbackReturn::SUCCESS);
 
   const auto canopen_settings = lynx_system->GetCANopenSettings();
   EXPECT_EQ(canopen_settings.canopen_thread_sched_priority, 70u);
@@ -244,7 +254,10 @@ TEST_F(TestLynxSystem, RTThreadCPUsCANPinnedOnlyWhenSet)
   hardware_info.hardware_parameters["rpdo_dispatch_cpu"] = "0";
 
   auto lynx_system = std::make_shared<LynxSystemWrapper>();
-  ASSERT_EQ(lynx_system->on_init(hardware_info), hardware_interface::CallbackReturn::SUCCESS);
+  ASSERT_EQ(
+    lynx_system->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+    hardware_interface::CallbackReturn::SUCCESS);
 
   const auto canopen_settings = lynx_system->GetCANopenSettings();
   EXPECT_EQ(canopen_settings.canopen_thread_cpu, 0);
@@ -253,7 +266,10 @@ TEST_F(TestLynxSystem, RTThreadCPUsCANPinnedOnlyWhenSet)
   hardware_info.hardware_parameters["canopen_thread_cpu"] = "-1";
   hardware_info.hardware_parameters["rpdo_dispatch_cpu"] = "-1";
   lynx_system = std::make_shared<LynxSystemWrapper>();
-  ASSERT_EQ(lynx_system->on_init(hardware_info), hardware_interface::CallbackReturn::SUCCESS);
+  ASSERT_EQ(
+    lynx_system->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+    hardware_interface::CallbackReturn::SUCCESS);
 
   EXPECT_EQ(lynx_system->GetCANopenSettings().canopen_thread_cpu, -1);
   EXPECT_EQ(lynx_system->GetCANopenSettings().rpdo_dispatch_cpu, -1);
@@ -268,7 +284,10 @@ TEST_F(TestLynxSystem, RTThreadCPUsFromParameters)
   hardware_info.hardware_parameters["gpio_monitor_cpu"] = "-1";
 
   auto lynx_system = std::make_shared<LynxSystemWrapper>();
-  ASSERT_EQ(lynx_system->on_init(hardware_info), hardware_interface::CallbackReturn::SUCCESS);
+  ASSERT_EQ(
+    lynx_system->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+    hardware_interface::CallbackReturn::SUCCESS);
 
   const auto canopen_settings = lynx_system->GetCANopenSettings();
   EXPECT_EQ(canopen_settings.canopen_thread_cpu, get_nprocs_conf() > 1 ? 1 : -1);
@@ -286,7 +305,10 @@ TEST_F(TestLynxSystem, RTThreadCPUsInvalidAreNotPinned)
   hardware_info.hardware_parameters["gpio_monitor_cpu"] = "";
 
   auto lynx_system = std::make_shared<LynxSystemWrapper>();
-  ASSERT_EQ(lynx_system->on_init(hardware_info), hardware_interface::CallbackReturn::SUCCESS);
+  ASSERT_EQ(
+    lynx_system->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+    hardware_interface::CallbackReturn::SUCCESS);
 
   const auto canopen_settings = lynx_system->GetCANopenSettings();
   EXPECT_EQ(canopen_settings.canopen_thread_cpu, -1);

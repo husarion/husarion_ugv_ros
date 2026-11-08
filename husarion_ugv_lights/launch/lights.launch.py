@@ -129,6 +129,11 @@ def generate_launch_description():
                 parameters=[
                     {"animations_config_path": animations_config_path},
                     {"user_led_animations_path": user_led_animations_path},
+                    {
+                        "frame_keepalive_period": ParameterValue(
+                            lights_frame_keepalive_period, value_type=float
+                        )
+                    },
                 ],
                 extra_arguments=[
                     {"use_intra_process_comms": True},

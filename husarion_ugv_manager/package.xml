@@ -19,6 +19,7 @@
 
   <depend version_gte="4.9.0">behaviortree_cpp</depend>
   <depend>behaviortree_ros2</depend>
+  <depend>diagnostic_updater</depend>
   <depend>generate_parameter_library</depend>
   <depend>geometry_msgs</depend>
   <depend>husarion_ugv_msgs</depend>

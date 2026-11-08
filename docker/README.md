@@ -53,7 +53,7 @@ cd docker/demo
    ```
 
    > [!NOTE]
-   > `update_config_directory` copies every default into `/config`, which turns all of them into overrides: later image updates no longer change those files. A `/config` filled by an older image works the same way. Delete the copies you did not change to get the defaults back.
+   > `update_config_directory` copies every default into `/config`, which turns all of them into overrides: later image updates no longer change those files. A `/config` filled by an older image works the same way. Delete the copies you did not change to get the defaults back. `update_config_directory --missing-only` copies only the files missing from `/config` and never overwrites one.
 
 2. Activate Panther
 

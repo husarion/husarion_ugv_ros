@@ -256,8 +256,9 @@ if(BUILD_TESTING)
   ament_add_gtest(
     ${PROJECT_NAME}_test_safety_manager_node test/test_safety_manager_node.cpp
     src/safety_manager_node.cpp src/uvp_reaction.cpp)
-  target_link_libraries(${PROJECT_NAME}_test_safety_manager_node
-                        ${PROJECT_NAME}_common diagnostic_updater::diagnostic_updater)
+  target_link_libraries(
+    ${PROJECT_NAME}_test_safety_manager_node ${PROJECT_NAME}_common
+    diagnostic_updater::diagnostic_updater)
   target_link_libraries(${PROJECT_NAME}_test_safety_manager_node
                         safety_manager_parameters OpenSSL::SSL)
 
@@ -269,8 +270,9 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_safety_behavior_tree
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
            $<INSTALL_INTERFACE:include>)
-  target_link_libraries(${PROJECT_NAME}_test_safety_behavior_tree
-                        ${PROJECT_NAME}_common diagnostic_updater::diagnostic_updater)
+  target_link_libraries(
+    ${PROJECT_NAME}_test_safety_behavior_tree ${PROJECT_NAME}_common
+    diagnostic_updater::diagnostic_updater)
   target_link_libraries(${PROJECT_NAME}_test_safety_behavior_tree
                         safety_manager_parameters OpenSSL::SSL)
 
@@ -278,6 +280,22 @@ if(BUILD_TESTING)
                   src/uvp_reaction.cpp)
   target_include_directories(
     ${PROJECT_NAME}_test_uvp_reaction
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+           $<INSTALL_INTERFACE:include>)
+
+  ament_add_gtest(${PROJECT_NAME}_test_lights_manager_uvp
+                  test/test_lights_manager_uvp.cpp src/lights_manager_node.cpp)
+  target_include_directories(
+    ${PROJECT_NAME}_test_lights_manager_uvp
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+           $<INSTALL_INTERFACE:include>)
+  target_link_libraries(${PROJECT_NAME}_test_lights_manager_uvp
+                        ${PROJECT_NAME}_common lights_manager_parameters)
+
+  ament_add_gtest(${PROJECT_NAME}_test_charge_asap_indicator
+                  test/test_charge_asap_indicator.cpp)
+  target_include_directories(
+    ${PROJECT_NAME}_test_charge_asap_indicator
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
            $<INSTALL_INTERFACE:include>)
 
@@ -292,7 +310,8 @@ if(BUILD_TESTING)
            $<INSTALL_INTERFACE:include>)
   target_link_libraries(
     ${PROJECT_NAME}_test_safety_manager_uvp ${PROJECT_NAME}_common
-    diagnostic_updater::diagnostic_updater safety_manager_parameters OpenSSL::SSL)
+    diagnostic_updater::diagnostic_updater safety_manager_parameters
+    OpenSSL::SSL)
 
   # colcon tests packages in parallel. A DDS domain per package keeps one
   # package's test topics and services from reaching another's (IDs 61-69 across

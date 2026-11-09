@@ -45,7 +45,7 @@ This node is of type rclcpp_components is responsible for displaying frames on t
 
 #### Publishers
 
-- `diagnostics` [*diagnostic_msgs/DiagnosticArray*]: Lights diagnostic messages.
+- `diagnostics` [*diagnostic_msgs/DiagnosticArray*]: Lights diagnostic messages. The `Lights driver status` task shows the LED control state, the `lights/enable` output state and the brightness. It reports the frames dropped since its last report and the last reason; frames rejected while LED control is not granted yet are not counted. By default every dropped frame also broadcasts a WARN of its own; with `report_frame_drops_periodically` the task warns instead when more than 2 were dropped in one report, that is above 2 per second with the default `diagnostic_updater.period` of 1 s.
 - `lights/output_state` [*husarion_ugv_msgs/LEDOutputState*, latched]: State of the physical LED output: the `lights/enable` switch, whether LED control is granted and the global brightness. Published on every change.
 
 #### Subscribers

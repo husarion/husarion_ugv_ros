@@ -19,3 +19,7 @@ repositories:
     type: git
     url: https://github.com/husarion/joy2twist.git
     version: 70dd08baecf1393271dd1da11c26718b45f91ff1
+  pal_statistics:
+    type: git
+    url: https://github.com/pal-robotics/pal_statistics
+    version: 2.8.2

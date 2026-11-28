@@ -12,6 +12,9 @@ Forthcoming
   child and forwards a SIGTERM stop to it as SIGINT
 * hardware image: a patched Fast DDS 2.14.7 keeps the shared memory ROS network open to new nodes
   after a process dies, delivers large samples whole and no longer splits after a cold boot
+* hardware image: after a lease runs out between two running processes, for example when a
+  container is paused, the driver gets the other node back in its node list and sees its topics
+  and services again (patched Fast DDS +husarion10)
 * hardware image: the controller_manager statistics threads no longer poll at 2 kHz while nobody
   subscribes to the statistics topics
 * hardware image: every start copies the driver config files that are missing from ``/config``

@@ -332,11 +332,12 @@ TEST(TestWatchdog, TurnOffDoesNotWaitOutThePeriod)
   ON_CALL(*gpio_driver, IsPinAvailable(GPIOPin::WATCHDOG)).WillByDefault(testing::Return(true));
   WatchdogPinRecorder recorder(*gpio_driver);
 
-  // With an hour between edges, a heartbeat that slept out its period would hold TurnOff for an
-  // hour. Waiting on the condition, it is woken at once.
+  // A heartbeat that slept out its period would hold TurnOff for 30 s, past the 5 s check below.
+  // Waiting on the condition, it is woken at once. The period stays short enough that a regression
+  // fails the test instead of hanging it.
   husarion_ugv_hardware_interfaces::Watchdog watchdog(
     gpio_driver, husarion_ugv_hardware_interfaces::Watchdog::kWatchdogSchedPriority, -1,
-    std::chrono::hours(1));
+    std::chrono::seconds(30));
   watchdog.TurnOn();
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
   while (recorder.Writes() == 0 && std::chrono::steady_clock::now() < deadline) {
@@ -349,6 +350,23 @@ TEST(TestWatchdog, TurnOffDoesNotWaitOutThePeriod)
   EXPECT_TRUE(turn_off.get());
   EXPECT_FALSE(recorder.LastValue());
 }
+
+// Releases a heartbeat held in a mocked SetPinValue when a test returns early, so the watchdog
+// destructor does not join a thread that waits forever. Declare it after the watchdog.
+struct ReleaseOnExit
+{
+  std::mutex & mtx;
+  std::condition_variable & cv;
+  bool & release;
+  ~ReleaseOnExit()
+  {
+    {
+      std::lock_guard<std::mutex> lck(mtx);
+      release = true;
+    }
+    cv.notify_all();
+  }
+};
 
 TEST(TestWatchdog, TurnOffWaitsForTheHeartbeat)
 {
@@ -377,6 +395,7 @@ TEST(TestWatchdog, TurnOffWaitsForTheHeartbeat)
     });
 
   husarion_ugv_hardware_interfaces::Watchdog watchdog(gpio_driver);
+  ReleaseOnExit release_on_exit{mtx, cv, release};
   watchdog.TurnOn();
   {
     std::unique_lock<std::mutex> lck(mtx);
@@ -424,6 +443,7 @@ TEST(TestWatchdog, CloseRefusesTurnOnForGood)
     });
 
   husarion_ugv_hardware_interfaces::Watchdog watchdog(gpio_driver);
+  ReleaseOnExit release_on_exit{mtx, cv, release};
   watchdog.TurnOn();
   {
     std::unique_lock<std::mutex> lck(mtx);

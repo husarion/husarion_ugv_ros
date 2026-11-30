@@ -23,7 +23,7 @@ diff --git a/src/coapp/loop_driver.cpp b/src/coapp/loop_driver.cpp
  
  #include <atomic>
  #ifdef __MINGW32__
-@@ -151,10 +152,16 @@
+@@ -151,9 +152,16 @@ LoopDriver::Impl_::Start() {
    auto exec = self->GetExecutor();
  
    // Start the event loop. Signal the existence of a fake task to prevent the
@@ -36,13 +36,13 @@ diff --git a/src/coapp/loop_driver.cpp b/src/coapp/loop_driver.cpp
    exec.on_task_init();
 -  loop.run();
 +  loop.run(ec);
-   exec.on_task_fini();
++  // Checked before on_task_fini(), which stops the loop once it is empty.
 +  if (ec && !loop.stopped())
 +    diag(DIAG_ERROR, ec.value(), "LoopDriver event loop failed");
+   exec.on_task_fini();
  
    // Deregister the driver to prevent the master from queueing new events. This
-   // also cancels any outstanding SDO requests.
-@@ -162,7 +169,8 @@
+@@ -162,7 +170,8 @@ LoopDriver::Impl_::Start() {
  
    // Finish remaining tasks, but do not block.
    loop.restart();

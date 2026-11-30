@@ -86,11 +86,17 @@
           <param name="rear_driver_can_id">2</param>
           <param name="sdo_operation_timeout_ms">100</param>
 
-          <!-- Depends on frequency of the controller, more critical motors state are sent with
-            higher frequency, other parameters are sent with lower, here allowed time is set
-            to be expected period +50% margin -->
-          <param name="pdo_motor_states_timeout_ms">15</param>
-          <param name="pdo_driver_state_timeout_ms">75</param>
+          <!-- PDO timeouts, TPDO limits and the resync watchdog decide when the driver latches
+            the e-stop and are not launch arguments. The values are the ones UGV OS ran with on
+            the fleet. Without the TPDO limits the driver state TPDO runs at about 2 kHz while
+            driving and the e-stop trips under load -->
+          <param name="pdo_motor_states_timeout_ms">25</param>
+          <param name="pdo_driver_state_timeout_ms">150</param>
+          <!-- See config/limited_tpdo_rates/canopen_configuration.yaml -->
+          <param name="limit_tpdo_rates">true</param>
+          <!-- Exits with code 74, so the driver needs a restart-always policy -->
+          <param name="canopen_resync_watchdog">true</param>
+          <param name="canopen_resync_watchdog_timeout_s">30</param>
 
           <!-- It will be rounded to the closest value taking into account current controller frequency -->
           <param name="driver_states_update_frequency">20.0</param>

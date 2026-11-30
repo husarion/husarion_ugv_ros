@@ -137,9 +137,9 @@ void LynxSystem::DiagnoseStatus(diagnostic_updater::DiagnosticStatusWrapper & st
   DiagnoseDriversStatus(status, "Lynx");
 }
 
-std::vector<UGVSystem::DriverDiagnosticData> LynxSystem::GetDriversDiagnosticData()
+std::vector<UGVSystem::DriverDiagnosticData> LynxSystem::CreateDriversDiagnosticData()
 {
-  return {{"Driver", "right", "left", robot_driver_->GetData(DriverNames::DEFAULT)}};
+  return {{DriverNames::DEFAULT, "Driver", "right", "left", DriverData(drivetrain_settings_)}};
 }
 
 std::vector<float> LynxSystem::GetSpeedCommands() const

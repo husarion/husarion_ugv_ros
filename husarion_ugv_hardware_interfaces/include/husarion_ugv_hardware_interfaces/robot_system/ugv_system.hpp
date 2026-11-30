@@ -19,6 +19,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -133,17 +134,18 @@ protected:
 
   struct DriverDiagnosticData
   {
+    DriverNames id;
     std::string name;
     std::string right_motor;
     std::string left_motor;
     DriverData data;
   };
 
-  // A known race, accepted for now: the copy is made without a lock while the control loop may
-  // write the same data, as the diagnostics did before. A lock would put the diagnostic thread in
-  // the way of the control loop. This covers the motor states timeout ages too: a torn copy only
-  // shows an age pair that never existed at one instant.
-  virtual std::vector<DriverDiagnosticData> GetDriversDiagnosticData() = 0;
+  virtual std::vector<DriverDiagnosticData> CreateDriversDiagnosticData() = 0;
+  // The control loop is the only writer of the driver data, so the diagnostic thread reads a copy
+  // the loop makes when the lock is free. The loop never waits for the diagnostics.
+  void UpdateDriversDiagnosticData();
+  std::vector<DriverDiagnosticData> GetDriversDiagnosticData();
 
   void DiagnoseDriversStatus(
     diagnostic_updater::DiagnosticStatusWrapper & status, const std::string & robot_name);
@@ -196,6 +198,9 @@ protected:
   // Same for the IO lines, which live in system_ros_interface_.
   std::shared_ptr<const IOStateDiagnosticsStore> io_state_diagnostics_;
   SystemDiagnosticsState diagnostics_state_;
+  std::mutex drivers_diagnostic_data_mtx_;
+  std::vector<DriverDiagnosticData> drivers_diagnostic_data_;
+  bool drivers_diagnostic_data_valid_ = false;
 
   DrivetrainSettings drivetrain_settings_;
   CANopenSettings canopen_settings_;

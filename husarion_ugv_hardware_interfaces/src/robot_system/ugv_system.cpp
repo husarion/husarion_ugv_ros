@@ -95,6 +95,11 @@ CallbackReturn UGVSystem::on_configure(const rclcpp_lifecycle::State &)
   }
 
   e_stop_diagnostics_ = e_stop_->GetDiagnostics();
+  {
+    std::lock_guard<std::mutex> lck(drivers_diagnostic_data_mtx_);
+    drivers_diagnostic_data_ = CreateDriversDiagnosticData();
+    drivers_diagnostic_data_valid_ = false;
+  }
 
   // The new drivers count their PDO timeouts from zero.
   diagnostics_state_.pdo_timeouts_reported = 0;
@@ -301,6 +306,7 @@ return_type UGVSystem::read(const rclcpp::Time & time, const rclcpp::Duration & 
   }
 
   UpdateEStopState();
+  UpdateDriversDiagnosticData();
 
   return return_type::OK;
 }
@@ -947,6 +953,31 @@ void UGVSystem::DiagnoseEStop(diagnostic_updater::DiagnosticStatusWrapper & stat
   }
 
   status.summary(level, message);
+}
+
+void UGVSystem::UpdateDriversDiagnosticData()
+{
+  std::unique_lock<std::mutex> lck(drivers_diagnostic_data_mtx_, std::try_to_lock);
+  if (!lck.owns_lock()) {
+    return;
+  }
+  try {
+    for (auto & driver : drivers_diagnostic_data_) {
+      driver.data = robot_driver_->GetData(driver.id);
+    }
+    drivers_diagnostic_data_valid_ = true;
+  } catch (const std::exception &) {
+    drivers_diagnostic_data_valid_ = false;
+  }
+}
+
+std::vector<UGVSystem::DriverDiagnosticData> UGVSystem::GetDriversDiagnosticData()
+{
+  std::lock_guard<std::mutex> lck(drivers_diagnostic_data_mtx_);
+  if (!drivers_diagnostic_data_valid_) {
+    throw std::runtime_error("driver data not read yet");
+  }
+  return drivers_diagnostic_data_;
 }
 
 void UGVSystem::DiagnoseDriversStatus(

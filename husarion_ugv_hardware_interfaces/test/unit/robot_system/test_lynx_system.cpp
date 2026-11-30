@@ -16,8 +16,11 @@
 
 #include <chrono>
 #include <cstdint>
+#include <future>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <gmock/gmock.h>
@@ -66,13 +69,21 @@ public:
       std::chrono::nanoseconds(std::chrono::hours(1)).count();
   }
   void ResetEStop() { LynxSystem::ResetEStop(); }
+  void UpdateDriversDiagnosticData() { LynxSystem::UpdateDriversDiagnosticData(); }
+  std::vector<DriverDiagnosticData> GetDriversDiagnosticData()
+  {
+    return LynxSystem::GetDriversDiagnosticData();
+  }
+  std::mutex & DriversDiagnosticDataMutex() { return drivers_diagnostic_data_mtx_; }
   void MarkRelatchAfterRefusedReset() { LynxSystem::MarkRelatchAfterRefusedReset(); }
   void DiagnoseErrors(diagnostic_updater::DiagnosticStatusWrapper & status)
   {
+    UpdateDriversDiagnosticData();
     LynxSystem::DiagnoseErrors(status);
   }
   void DiagnoseStatus(diagnostic_updater::DiagnosticStatusWrapper & status)
   {
+    UpdateDriversDiagnosticData();
     LynxSystem::DiagnoseStatus(status);
   }
   std::vector<float> GetSpeedCommands() const { return LynxSystem::GetSpeedCommands(); }
@@ -786,6 +797,41 @@ TEST_F(TestLynxSystem, ResetEStopRefusalWhenInactiveIsRecorded)
   EXPECT_THAT(
     lynx_system_->e_stop_diagnostics->Get().last_refused_reset,
     ::testing::HasSubstr("not in ACTIVE state"));
+}
+
+TEST_F(TestLynxSystem, DriversDiagnosticDataUpdateDoesNotWaitForTheDiagnostics)
+{
+  using husarion_ugv_hardware_interfaces_test::MakeDriverState;
+
+  husarion_ugv_hardware_interfaces::DriverData data(
+    husarion_ugv_hardware_interfaces_test::kDrivetrainSettings);
+  data.SetDriverState(MakeDriverState(40), false);
+  ON_CALL(*lynx_system_->mock_robot_driver, GetData(::testing::_))
+    .WillByDefault(::testing::ReturnRef(data));
+  lynx_system_->UpdateDriversDiagnosticData();
+  constexpr std::uint8_t kOverheat = 0b00000001;
+  data.SetDriverState(MakeDriverState(50, kOverheat), false);
+
+  std::promise<void> locked;
+  std::promise<void> release;
+  std::thread diagnostics([&]() {
+    std::lock_guard<std::mutex> lck(lynx_system_->DriversDiagnosticDataMutex());
+    locked.set_value();
+    release.get_future().wait();
+  });
+  locked.get_future().wait();
+  lynx_system_->UpdateDriversDiagnosticData();
+  release.set_value();
+  diagnostics.join();
+
+  auto snapshot = lynx_system_->GetDriversDiagnosticData();
+  ASSERT_EQ(1u, snapshot.size());
+  EXPECT_FLOAT_EQ(40.0, snapshot[0].data.GetDriverState().GetHeatsinkTemperature());
+
+  lynx_system_->UpdateDriversDiagnosticData();
+  snapshot = lynx_system_->GetDriversDiagnosticData();
+  EXPECT_FLOAT_EQ(50.0, snapshot[0].data.GetDriverState().GetHeatsinkTemperature());
+  EXPECT_TRUE(snapshot[0].data.GetFaultFlag().IsError());
 }
 
 TEST(TorqueRequestState, ReplaceKeepsANewerRequest)

@@ -110,6 +110,16 @@ public:
 
   virtual ~FlagError() = default;
 
+  FlagError(const FlagError &) = default;
+  // The names are fixed per flag type, so an assignment copies only the bits and never allocates:
+  // the control loop copies driver data for the diagnostics.
+  FlagError & operator=(const FlagError & other)
+  {
+    suppressed_flags_ = other.suppressed_flags_;
+    flags_ = other.flags_;
+    return *this;
+  }
+
   void SetData(const std::uint8_t flags) { flags_ = flags; }
 
   bool IsError() const { return (flags_ & (~suppressed_flags_)).any(); }

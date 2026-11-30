@@ -179,11 +179,13 @@ void PantherSystem::DiagnoseStatus(diagnostic_updater::DiagnosticStatusWrapper &
   DiagnoseDriversStatus(status, "Panther");
 }
 
-std::vector<UGVSystem::DriverDiagnosticData> PantherSystem::GetDriversDiagnosticData()
+std::vector<UGVSystem::DriverDiagnosticData> PantherSystem::CreateDriversDiagnosticData()
 {
   return {
-    {"Front driver", "front right", "front left", robot_driver_->GetData(DriverNames::FRONT)},
-    {"Rear driver", "rear right", "rear left", robot_driver_->GetData(DriverNames::REAR)}};
+    {DriverNames::FRONT, "Front driver", "front right", "front left",
+     DriverData(drivetrain_settings_)},
+    {DriverNames::REAR, "Rear driver", "rear right", "rear left",
+     DriverData(drivetrain_settings_)}};
 }
 
 std::vector<float> PantherSystem::GetSpeedCommands() const

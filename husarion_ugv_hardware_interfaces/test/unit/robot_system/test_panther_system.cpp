@@ -74,10 +74,12 @@ public:
   }
   void DiagnoseErrors(diagnostic_updater::DiagnosticStatusWrapper & status)
   {
+    UpdateDriversDiagnosticData();
     PantherSystem::DiagnoseErrors(status);
   }
   void DiagnoseStatus(diagnostic_updater::DiagnosticStatusWrapper & status)
   {
+    UpdateDriversDiagnosticData();
     PantherSystem::DiagnoseStatus(status);
   }
   std::vector<float> GetSpeedCommands() const { return PantherSystem::GetSpeedCommands(); }

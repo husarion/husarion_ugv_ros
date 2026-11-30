@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -198,8 +198,7 @@ CallbackReturn UGVSystem::on_deactivate(const rclcpp_lifecycle::State &)
 
 CallbackReturn UGVSystem::on_shutdown(const rclcpp_lifecycle::State &)
 {
-  // e_stop_ is null when configure failed before it was created. A failed trigger still tears
-  // down, which latches the e-stop through the watchdog anyway.
+  // e_stop_ is null if configure failed early. A failed trigger still tears down.
   bool trigger_failed = false;
   if (e_stop_) {
     try {
@@ -218,8 +217,7 @@ CallbackReturn UGVSystem::on_shutdown(const rclcpp_lifecycle::State &)
 
 CallbackReturn UGVSystem::on_error(const rclcpp_lifecycle::State &)
 {
-  // e_stop_ is null when configure failed before it was created. A failed trigger still tears
-  // down, which latches the e-stop through the watchdog anyway.
+  // e_stop_ is null if configure failed early. A failed trigger still tears down.
   bool trigger_failed = false;
   if (e_stop_) {
     try {
@@ -426,15 +424,6 @@ void UGVSystem::ReadCANopenSettings()
   ReadCANopenResyncWatchdogTimeout();
 
   ReadCANopenSettingsDriverCANIDs();
-
-  if (
-    canopen_settings_.canopen_resync_watchdog &&
-    canopen_settings_.driver_can_ids.count(DriverNames::DEFAULT)) {
-    RCLCPP_WARN(
-      logger_,
-      "canopen_resync_watchdog is on: when it exits, only the Roboteq command watchdog (RWD) stops "
-      "the wheels of a Lynx. Make sure it is set in the motor controller configuration.");
-  }
 }
 
 void UGVSystem::ReadRTThreadPriorities()
@@ -594,7 +583,7 @@ void UGVSystem::ConfigureEStop()
   RCLCPP_INFO(logger_, "Successfully configured E-Stop");
 }
 
-bool UGVSystem::IsRoboteqEStopSet()
+bool UGVSystem::ReadRoboteqEStopSet()
 {
   for (const auto & [name, can_id] : canopen_settings_.driver_can_ids) {
     try {
@@ -683,6 +672,7 @@ void UGVSystem::UpdateDriverState()
 {
   try {
     robot_driver_->UpdateDriversState();
+    roboteq_e_stop_set_.store(ReadRoboteqEStopSet());
     UpdateFlagErrors();
     UpdateDriverStateDataTimedOut();
   } catch (const std::runtime_error & e) {
@@ -722,8 +712,8 @@ void UGVSystem::UpdateCANopenResyncWatchdog(const bool data_timed_out)
     logger_, "CANopen resync watchdog: " << canopen_resync_watchdog_timeout_.count()
                                          << " s of continuous PDO timeout - exiting to restart.");
 
-  // Best effort, at most 100 ms: latch the motor controllers if the master can still send. On a
-  // Lynx nothing else stops the wheels after the exit, unless the Roboteq's own RWD is set.
+  // Best effort, at most 100 ms: latch the motor controllers if the master can still send. After
+  // the exit the safety board stops the wheels when the GPIO watchdog stops toggling.
   if (robot_driver_) {
     auto latched = std::make_shared<std::promise<void>>();
     auto latched_future = latched->get_future();

@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -116,8 +116,8 @@ protected:
   virtual bool UpdateMotorsStateDataTimedOut() = 0;
   void UpdateCANopenResyncWatchdog(const bool data_timed_out);
   bool AreVelocityCommandsNearZero();
-  // Whether a motor controller of this robot reports its emergency stop fault.
-  bool IsRoboteqEStopSet();
+  bool IsRoboteqEStopSet() const { return roboteq_e_stop_set_.load(); }
+  bool ReadRoboteqEStopSet();
 
   virtual void UpdateDriverStateMsg() = 0;
   virtual void UpdateFlagErrors() = 0;               // possible but needs changes in robot driver
@@ -165,6 +165,9 @@ protected:
   int gpio_monitor_cpu_ = -1;
 
   std::unique_ptr<SystemROSInterface> system_ros_interface_;
+  // Written by the control loop after each driver state update and read by the e_stop_reset
+  // service, which must not touch the driver data the loop is writing.
+  std::atomic_bool roboteq_e_stop_set_ = false;
   // What the GPIO edge callback publishes through, cleared before system_ros_interface_ is reset.
   std::mutex ros_interface_for_callbacks_mtx_;
   SystemROSInterface * ros_interface_for_callbacks_ = nullptr;

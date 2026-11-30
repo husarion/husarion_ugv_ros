@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -134,7 +134,6 @@ protected:
   std::shared_ptr<std::mutex> robot_driver_write_mtx_;
 
   std::function<bool()> ZeroVelocityCheck;
-  // Whether a motor controller reports its emergency stop fault, read from its driver state.
   std::function<bool()> RoboteqEStopSet;
 
   std::mutex e_stop_manipulation_mtx_;

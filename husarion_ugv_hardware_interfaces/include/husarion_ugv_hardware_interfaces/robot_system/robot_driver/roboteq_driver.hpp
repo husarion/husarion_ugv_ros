@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -37,10 +37,6 @@ namespace husarion_ugv_hardware_interfaces
 // Forward declaration
 class RoboteqMotorDriver;
 
-/**
- * @brief Hardware implementation of Driver with lely LoopDriver for Roboteq drivers
- * control
- */
 // What SyncSDOWrite does with a write the master has not run when the caller stops waiting.
 enum class SdoLateWrite {
   // Dropped: a release that goes out after the caller reported a failure must never happen.
@@ -49,6 +45,10 @@ enum class SdoLateWrite {
   kKeepQueued,
 };
 
+/**
+ * @brief Hardware implementation of Driver with lely LoopDriver for Roboteq drivers
+ * control
+ */
 class RoboteqDriver : public DriverInterface,
                       public lely::canopen::LoopDriver,
                       public std::enable_shared_from_this<RoboteqDriver>

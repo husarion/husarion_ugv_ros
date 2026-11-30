@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -125,8 +125,6 @@ void CANopenManager::Initialize()
 
   canopen_communication_started_.store(false);
 
-  // The calling thread, and every thread it creates afterwards, inherits this priority. With 0 it
-  // keeps the scheduling it has.
   try {
     husarion_ugv_utils::ConfigureRT(canopen_settings_.configure_thread_sched_priority);
   } catch (const std::runtime_error & e) {

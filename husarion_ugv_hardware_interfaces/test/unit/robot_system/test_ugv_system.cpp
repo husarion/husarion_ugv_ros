@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -17,8 +17,10 @@
 #include <cstdint>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <gmock/gmock.h>
@@ -100,6 +102,11 @@ public:
   }
 
   bool HasSystemROSInterface() const { return system_ros_interface_ != nullptr; }
+  bool CallbacksReachROSInterface()
+  {
+    std::lock_guard<std::mutex> lck(ros_interface_for_callbacks_mtx_);
+    return ros_interface_for_callbacks_ != nullptr;
+  }
   bool HasEStop() const { return e_stop_ != nullptr; }
   bool HasGPIOController() const { return gpio_controller_ != nullptr; }
 
@@ -362,19 +369,39 @@ TEST_F(TestUGVSystem, GPIOEdgeCallbackDuringTeardown)
   ASSERT_TRUE(edge_callback);
 
   std::atomic_bool stop{false};
+  std::atomic<int> fired{0};
+  const husarion_ugv_hardware_interfaces::GPIOInfo info{
+    husarion_ugv_hardware_interfaces::GPIOPin::FAN_SW, gpiod::line::direction::OUTPUT};
   auto firing = std::async(std::launch::async, [&]() {
-    const husarion_ugv_hardware_interfaces::GPIOInfo info{
-      husarion_ugv_hardware_interfaces::GPIOPin::FAN_SW, gpiod::line::direction::OUTPUT};
     while (!stop) {
       edge_callback(info);
+      fired++;
     }
   });
+  // Declared after firing, so it stops the worker before firing waits for it, also when an
+  // assertion below returns early.
+  struct StopOnExit
+  {
+    std::atomic_bool & stop;
+    ~StopOnExit() { stop = true; }
+  } stop_on_exit{stop};
+
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (fired == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::yield();
+  }
+  ASSERT_GT(fired, 0) << "The edge callback did not run before the teardown.";
+  ASSERT_TRUE(ugv_system_->CallbacksReachROSInterface());
+
   EXPECT_EQ(
     ugv_system_->on_shutdown(rclcpp_lifecycle::State()),
     hardware_interface::CallbackReturn::SUCCESS);
   stop = true;
   firing.get();
   EXPECT_FALSE(ugv_system_->HasSystemROSInterface());
+  EXPECT_FALSE(ugv_system_->CallbacksReachROSInterface());
+  // A callback after the teardown must not reach the destroyed interface.
+  EXPECT_NO_THROW(edge_callback(info));
 
   rclcpp::shutdown();
 }

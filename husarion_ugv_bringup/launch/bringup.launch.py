@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Copyright 2024 Husarion sp. z o.o.
+# Copyright 2024 Husarion S.A.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -60,6 +60,14 @@ def generate_launch_description():
         "common_dir_path",
         default_value="",
         description="Path to the common configuration directory.",
+    )
+
+    launch_gamepad = LaunchConfiguration("launch_gamepad")
+    declare_launch_gamepad_arg = DeclareLaunchArgument(
+        "launch_gamepad",
+        default_value="True",
+        description="Launch gamepad node.",
+        choices=["True", "true", "False", "false"],
     )
 
     disable_manager = LaunchConfiguration("disable_manager")
@@ -171,7 +179,7 @@ def generate_launch_description():
                 [FindPackageShare("husarion_ugv_teleop"), "launch", "teleop.launch.py"]
             )
         ),
-        launch_arguments={"launch_gamepad": "True"}.items(),
+        launch_arguments={"launch_gamepad": launch_gamepad}.items(),
     )
 
     hw_config_correct = EnvironmentVariable(name="ROBOT_HW_CONFIG_CORRECT", default_value="false")
@@ -228,6 +236,7 @@ def generate_launch_description():
         SetEnvironmentVariable(name="RCUTILS_COLORIZED_OUTPUT", value="1"),
         declare_exit_on_wrong_hw_arg,
         declare_common_dir_path_arg,
+        declare_launch_gamepad_arg,
         declare_disable_manager_arg,
         declare_log_level_arg,
         declare_namespace_arg,

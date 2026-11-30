@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 # Copyright 2020 ros2_control Development Team
-# Copyright 2024 Husarion sp. z o.o.
+# Copyright 2024 Husarion S.A.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -71,136 +71,6 @@ def generate_launch_description():
         choices=["True", "true", "False", "false"],
     )
 
-    use_mag = LaunchConfiguration("use_mag")
-    declare_use_mag_arg = DeclareLaunchArgument(
-        "use_mag",
-        default_value="True",
-        description="Use the IMU magnetometer in the Madgwick filter.",
-        choices=["True", "true", "False", "false"],
-    )
-
-    configure_thread_priority = LaunchConfiguration("configure_thread_priority")
-    declare_configure_thread_priority_arg = DeclareLaunchArgument(
-        "configure_thread_priority",
-        default_value="0",
-        description=(
-            "SCHED_FIFO priority of the thread that configures the hardware. Threads it creates"
-            " afterwards inherit it. 0 leaves it unchanged, so only the four RT threads run RT"
-        ),
-    )
-
-    canopen_thread_priority = LaunchConfiguration("canopen_thread_priority")
-    declare_canopen_thread_priority_arg = DeclareLaunchArgument(
-        "canopen_thread_priority",
-        default_value="70",
-        description=(
-            "SCHED_FIFO priority of the CANopen communication thread, 1-98. Keep it above the"
-            " control loop"
-        ),
-    )
-
-    rpdo_dispatch_priority = LaunchConfiguration("rpdo_dispatch_priority")
-    declare_rpdo_dispatch_priority_arg = DeclareLaunchArgument(
-        "rpdo_dispatch_priority",
-        default_value="65",
-        description=(
-            "SCHED_FIFO priority of the RPDO dispatch threads. 0 sets none, so they keep the"
-            " priority they inherit"
-        ),
-    )
-
-    gpio_watchdog_priority = LaunchConfiguration("gpio_watchdog_priority")
-    declare_gpio_watchdog_priority_arg = DeclareLaunchArgument(
-        "gpio_watchdog_priority",
-        default_value="60",
-        description=(
-            "SCHED_FIFO priority of the safety watchdog thread, 1-98. Keep it above the control loop"
-        ),
-    )
-
-    gpio_monitor_priority = LaunchConfiguration("gpio_monitor_priority")
-    declare_gpio_monitor_priority_arg = DeclareLaunchArgument(
-        "gpio_monitor_priority",
-        default_value="60",
-        description=(
-            "SCHED_FIFO priority of the GPIO monitor thread. 0 sets none, so it keeps the priority"
-            " it inherits"
-        ),
-    )
-
-    canopen_thread_cpu = LaunchConfiguration("canopen_thread_cpu")
-    declare_canopen_thread_cpu_arg = DeclareLaunchArgument(
-        "canopen_thread_cpu",
-        default_value="-1",
-        description="CPU the CANopen communication thread pins itself to. -1 leaves it unpinned",
-    )
-
-    rpdo_dispatch_cpu = LaunchConfiguration("rpdo_dispatch_cpu")
-    declare_rpdo_dispatch_cpu_arg = DeclareLaunchArgument(
-        "rpdo_dispatch_cpu",
-        default_value="-1",
-        description="CPU the RPDO dispatch threads pin themselves to. -1 leaves them unpinned",
-    )
-
-    gpio_watchdog_cpu = LaunchConfiguration("gpio_watchdog_cpu")
-    declare_gpio_watchdog_cpu_arg = DeclareLaunchArgument(
-        "gpio_watchdog_cpu",
-        default_value="-1",
-        description="CPU the safety watchdog thread pins itself to. -1 leaves it unpinned",
-    )
-
-    gpio_monitor_cpu = LaunchConfiguration("gpio_monitor_cpu")
-    declare_gpio_monitor_cpu_arg = DeclareLaunchArgument(
-        "gpio_monitor_cpu",
-        default_value="-1",
-        description="CPU the GPIO monitor thread pins itself to. -1 leaves it unpinned",
-    )
-
-    pdo_motor_states_timeout_ms = LaunchConfiguration("pdo_motor_states_timeout_ms")
-    declare_pdo_motor_states_timeout_ms_arg = DeclareLaunchArgument(
-        "pdo_motor_states_timeout_ms",
-        default_value="15",
-        description="Allowed age of the motor state PDOs in ms",
-    )
-
-    pdo_driver_state_timeout_ms = LaunchConfiguration("pdo_driver_state_timeout_ms")
-    declare_pdo_driver_state_timeout_ms_arg = DeclareLaunchArgument(
-        "pdo_driver_state_timeout_ms",
-        default_value="75",
-        description="Allowed age of the driver state PDOs in ms",
-    )
-
-    limit_tpdo_rates = LaunchConfiguration("limit_tpdo_rates")
-    declare_limit_tpdo_rates_arg = DeclareLaunchArgument(
-        "limit_tpdo_rates",
-        default_value="False",
-        description=(
-            "Write TPDO inhibit and event timers into the motor controllers at boot. It caps the"
-            " battery and temperature TPDO at about 25 Hz and gives the motor state TPDOs a 5 ms"
-            " timer"
-        ),
-        choices=["True", "true", "False", "false"],
-    )
-
-    canopen_resync_watchdog = LaunchConfiguration("canopen_resync_watchdog")
-    declare_canopen_resync_watchdog_arg = DeclareLaunchArgument(
-        "canopen_resync_watchdog",
-        default_value="False",
-        description=(
-            "Exit the driver with code 74 after canopen_resync_watchdog_timeout_s of continuous"
-            " PDO timeout or 3 lost SDO confirmations within a minute, so that a restart policy"
-            " initializes the CANopen master again"
-        ),
-        choices=["True", "true", "False", "false"],
-    )
-
-    canopen_resync_watchdog_timeout_s = LaunchConfiguration("canopen_resync_watchdog_timeout_s")
-    declare_canopen_resync_watchdog_timeout_s_arg = DeclareLaunchArgument(
-        "canopen_resync_watchdog_timeout_s",
-        default_value="30",
-        description="Seconds of continuous PDO timeout after which canopen_resync_watchdog exits",
-    )
-
     wheel_type = LaunchConfiguration("wheel_type")
     controller_config_path = LaunchConfiguration("controller_config_path")
     declare_controller_config_path_arg = DeclareLaunchArgument(
@@ -216,6 +86,18 @@ def generate_launch_description():
             "Path to controller configuration file. By default, it is located in"
             " 'husarion_ugv_controller/config/{wheel_type}_controller.yaml'. You can also specify"
             " the path to your custom controller configuration file here. "
+        ),
+    )
+
+    controller_overlay_config_path = LaunchConfiguration("controller_overlay_config_path")
+    declare_controller_overlay_config_path_arg = DeclareLaunchArgument(
+        "controller_overlay_config_path",
+        default_value=PathJoinSubstitution(
+            [FindPackageShare("husarion_ugv_controller"), "config", "controller_overlay.yaml"]
+        ),
+        description=(
+            "Path to a parameter file that ros2_control_node loads after controller_config_path,"
+            " so its values override the ones there."
         ),
     )
 
@@ -265,21 +147,6 @@ def generate_launch_description():
             "robot_model": robot_model,
             "log_level": log_level,
             "use_madgwick_filter": use_madgwick_filter,
-            "use_mag": use_mag,
-            "configure_thread_priority": configure_thread_priority,
-            "canopen_thread_priority": canopen_thread_priority,
-            "rpdo_dispatch_priority": rpdo_dispatch_priority,
-            "gpio_watchdog_priority": gpio_watchdog_priority,
-            "gpio_monitor_priority": gpio_monitor_priority,
-            "canopen_thread_cpu": canopen_thread_cpu,
-            "rpdo_dispatch_cpu": rpdo_dispatch_cpu,
-            "gpio_watchdog_cpu": gpio_watchdog_cpu,
-            "gpio_monitor_cpu": gpio_monitor_cpu,
-            "pdo_motor_states_timeout_ms": pdo_motor_states_timeout_ms,
-            "pdo_driver_state_timeout_ms": pdo_driver_state_timeout_ms,
-            "limit_tpdo_rates": limit_tpdo_rates,
-            "canopen_resync_watchdog": canopen_resync_watchdog,
-            "canopen_resync_watchdog_timeout_s": canopen_resync_watchdog_timeout_s,
         }.items(),
     )
 
@@ -324,7 +191,10 @@ def generate_launch_description():
     control_node = Node(
         package="controller_manager",
         executable="ros2_control_node",
-        parameters=[ns_controller_config_path],
+        parameters=[
+            ns_controller_config_path,
+            ReplaceString(controller_overlay_config_path, {"<namespace>/": ns}),
+        ],
         namespace=namespace,
         remappings=[
             ("/diagnostics", "diagnostics"),
@@ -390,28 +260,13 @@ def generate_launch_description():
         declare_common_dir_path_arg,
         declare_robot_model_arg,  # robot_model is used by wheel_type
         declare_use_madgwick_filter_arg,
-        declare_use_mag_arg,
-        declare_configure_thread_priority_arg,
-        declare_canopen_thread_priority_arg,
-        declare_rpdo_dispatch_priority_arg,
-        declare_gpio_watchdog_priority_arg,
-        declare_gpio_monitor_priority_arg,
-        declare_canopen_thread_cpu_arg,
-        declare_rpdo_dispatch_cpu_arg,
-        declare_gpio_watchdog_cpu_arg,
-        declare_gpio_monitor_cpu_arg,
-        declare_pdo_motor_states_timeout_ms_arg,
-        declare_pdo_driver_state_timeout_ms_arg,
-        declare_limit_tpdo_rates_arg,
-        declare_canopen_resync_watchdog_arg,
-        declare_canopen_resync_watchdog_timeout_s_arg,
         declare_wheel_type_arg,  # wheel_type is used by controller_config_path
         declare_controller_config_path_arg,
+        declare_controller_overlay_config_path_arg,
         declare_namespace_arg,
         declare_use_sim_arg,
         declare_log_level_arg,
         SetParameter(name="use_sim_time", value=use_sim),
-        # Unscoped, load_urdf's empty battery_config_path default leaks to battery.launch.py.
         GroupAction([load_urdf], scoped=True),
         control_node,
         controllers_spawner,

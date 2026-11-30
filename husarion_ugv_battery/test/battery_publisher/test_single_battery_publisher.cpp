@@ -219,6 +219,15 @@ TEST_F(TestSingleBatteryPublisherDiagnostics, ChargerNotChargingWarns)
   EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::OK, DiagnoseStatus().level);
 }
 
+TEST_F(TestSingleBatteryPublisherDiagnostics, LowAndNotChargingKeepsBothReasons)
+{
+  fake_battery_->State().percentage = 0.15f;
+  fake_battery_->State().power_supply_status = BatteryStateMsg::POWER_SUPPLY_STATUS_NOT_CHARGING;
+  const auto status = DiagnoseStatus();
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::WARN, status.level);
+  EXPECT_EQ("Battery low. Charger plugged in, but the battery is not charging.", status.message);
+}
+
 TEST_F(TestSingleBatteryPublisherDiagnostics, NearlyFullOnTheChargerIsNotAWarning)
 {
   // The charge current tapers at the end of a charge, below the charging threshold.

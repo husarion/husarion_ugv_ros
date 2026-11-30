@@ -82,6 +82,9 @@ protected:
   void WarnOnBatteryState(
     const BatteryStateMsg & battery_state, unsigned char & level, std::string & message) const;
 
+  // The first warning replaces the OK message, later ones are appended once each.
+  static void AddWarning(unsigned char & level, std::string & message, const std::string & reason);
+
   static std::string MapPowerSupplyHealthToString(const std::uint8_t power_supply_health);
 
   // At the end of a charge the current tapers below the charging threshold while the battery is

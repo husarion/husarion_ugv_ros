@@ -14,6 +14,7 @@
 
 #include "husarion_ugv_battery/battery_publisher/battery_publisher.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
@@ -152,8 +153,7 @@ void BatteryPublisher::WarnOnBatteryState(
   const BatteryStateMsg & battery_state, unsigned char & level, std::string & message) const
 {
   if (battery_state.percentage < low_battery_percentage_) {
-    level = diagnostic_updater::DiagnosticStatusWrapper::WARN;
-    message = "Battery low.";
+    AddWarning(level, message, "Battery low.");
   }
 
   // A charger disabled on request does not charge on purpose, and a nearly full battery takes only
@@ -162,9 +162,20 @@ void BatteryPublisher::WarnOnBatteryState(
     charger_enabled_ &&
     battery_state.power_supply_status == BatteryStateMsg::POWER_SUPPLY_STATUS_NOT_CHARGING &&
     !(battery_state.percentage >= kNearFullPercentage)) {
-    level = diagnostic_updater::DiagnosticStatusWrapper::WARN;
-    message = "Charger plugged in, but the battery is not charging.";
+    AddWarning(level, message, "Charger plugged in, but the battery is not charging.");
   }
+}
+
+void BatteryPublisher::AddWarning(
+  unsigned char & level, std::string & message, const std::string & reason)
+{
+  if (level == diagnostic_updater::DiagnosticStatusWrapper::OK) {
+    message = reason;
+  } else if (message.find(reason) == std::string::npos) {
+    message += " " + reason;
+  }
+  level = std::max(
+    level, static_cast<unsigned char>(diagnostic_updater::DiagnosticStatusWrapper::WARN));
 }
 
 std::string BatteryPublisher::MapPowerSupplyHealthToString(const std::uint8_t power_supply_health)

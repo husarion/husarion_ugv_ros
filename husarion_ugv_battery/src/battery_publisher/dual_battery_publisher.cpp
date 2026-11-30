@@ -299,8 +299,7 @@ void DualBatteryPublisher::DiagnoseStatus(diagnostic_updater::DiagnosticStatusWr
      status_2 == BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING) ||
     (status_1 == BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING &&
      status_2 == BatteryStateMsg::POWER_SUPPLY_STATUS_CHARGING)) {
-    level = diagnostic_updater::DiagnosticStatusWrapper::WARN;
-    message = "One battery is charging while the other is discharging.";
+    AddWarning(level, message, "One battery is charging while the other is discharging.");
   }
 
   status.summary(level, message);

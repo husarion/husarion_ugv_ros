@@ -62,7 +62,7 @@ Real-time thread priorities. Each is a SCHED_FIFO priority from 1 to 98. For the
 - `gpio_watchdog_priority` [*int*, default: **60**]: Safety watchdog thread (`gpio-wdog`). It toggles the watchdog pin every 10 ms while the e-stop is released, and the safety board cuts motor power when the toggling stops. A trigger waits for this thread to stop the toggling, as it did on earlier versions, so a thread kept off the CPU delays the trigger and it has to stay above the control loop too. 0 is not accepted, and a value of 50 or less (the default control loop priority) logs a warning.
 - `gpio_monitor_priority` [*int*, default: **60**]: GPIO edge event monitor thread (`gpio-monit`).
 
-Real-time thread CPUs. Each thread pins itself to the given CPU when it starts, and -1 leaves it unpinned. A value that is not -1 or a CPU of this machine leaves the thread unpinned with a warning, and so does a failed pin. All of them are unpinned by default and set in the robot description like the priorities.
+Real-time thread CPUs. Each thread pins itself to the given CPU when it starts, and -1 leaves it unpinned. A value that is not -1 or a CPU of this machine leaves the thread unpinned with a warning, and so does a failed pin. A missing parameter leaves the thread unpinned. The robot description sets them like the priorities: the CANopen threads on CPU 0 and the GPIO threads on CPU 3, the cores UGV OS reserves for them (`RT_CAN_CORE` and `RT_CONTROL_CORE` in `rt-tuning.env`).
 
 - `canopen_thread_cpu` [*int*, default: **-1**]: CPU of the CANopen communication thread.
 - `rpdo_dispatch_cpu` [*int*, default: **-1**]: CPU of the RPDO dispatch threads.

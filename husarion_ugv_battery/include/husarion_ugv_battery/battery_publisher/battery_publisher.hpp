@@ -62,17 +62,11 @@ protected:
   bool TimeoutReached();
 
   /**
-   * @brief Reports the battery STALE while no battery data has arrived for longer than the
-   * battery timeout, with the last read error. Adds the failed reads since the last report.
-   *
    * @return True when it reported STALE, so the caller has nothing left to diagnose.
    */
   bool DiagnoseMissingData(diagnostic_updater::DiagnosticStatusWrapper & status);
 
-  /**
-   * @brief Raises the summary to WARN when reads failed since the last report, as the failed
-   * reads did before they were counted. Call it after the summary is set.
-   */
+  // Call it after the summary is set.
   void WarnOnReadFailures(diagnostic_updater::DiagnosticStatusWrapper & status) const;
 
   // Adds a measured value, or "n/a" when the battery source does not measure it (NaN).
@@ -80,18 +74,11 @@ protected:
     diagnostic_updater::DiagnosticStatusWrapper & status, const std::string & key,
     const float value);
 
-  /**
-   * @brief Adds one battery's voltage, percentage, temperature and health, each key prefixed with
-   * key_prefix (empty for a single battery).
-   */
   static void AddBatteryState(
     diagnostic_updater::DiagnosticStatusWrapper & status, const BatteryStateMsg & battery_state,
     const std::string & key_prefix = "");
 
-  /**
-   * @brief Raises the level to WARN for a low battery or a charger that is plugged in and enabled
-   * but does not charge. A dead, overheated or overvoltage battery is the errors task's job.
-   */
+  // A dead, overheated or overvoltage battery is left to the errors task.
   void WarnOnBatteryState(
     const BatteryStateMsg & battery_state, unsigned char & level, std::string & message) const;
 
@@ -112,7 +99,6 @@ protected:
   rclcpp::Node::WeakPtr node_;
   std::shared_ptr<diagnostic_updater::Updater> diagnostic_updater_;
 
-  // Below this the battery status task warns.
   const float low_battery_percentage_;
   bool charger_enabled_ = true;
 

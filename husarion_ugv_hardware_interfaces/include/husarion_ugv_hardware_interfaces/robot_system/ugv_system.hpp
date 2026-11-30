@@ -132,7 +132,6 @@ protected:
   virtual void DiagnoseStatus(diagnostic_updater::DiagnosticStatusWrapper & status) = 0;
   void DiagnoseEStop(diagnostic_updater::DiagnosticStatusWrapper & status);
 
-  // A copy of one motor driver's data, with the names the diagnostics show for it.
   struct DriverDiagnosticData
   {
     std::string name;
@@ -146,16 +145,12 @@ protected:
   // the way of the control loop.
   virtual std::vector<DriverDiagnosticData> GetDriversDiagnosticData() = 0;
 
-  /**
-   * @brief Fills the system status task from the drivers' data.
-   */
   void DiagnoseDriversStatus(
     diagnostic_updater::DiagnosticStatusWrapper & status, const std::string & robot_name);
 
   /**
-   * @brief Fills the system errors task. The level comes from the error filter and from faults
-   * the drivers report themselves. A single late PDO is a WARN: the filter escalates it to an
-   * ERROR once it repeats.
+   * @brief A single late PDO is a WARN: the error filter escalates it to an ERROR once it
+   * repeats.
    */
   void DiagnoseDriversErrors(diagnostic_updater::DiagnosticStatusWrapper & status);
 
@@ -164,7 +159,6 @@ protected:
   // Called by UpdateFlagErrors() before the error filter update, with whether any driver reports
   // the emergency stop fault. Ends a torque request once the flags confirm it.
   void UpdateTorqueRequest(const bool emergency_stop_set);
-  // True when every flag error of the driver comes from a torque disable this driver asked for.
   bool IsFlagErrorOnlyTorqueDisable(const DriverData & data) const;
   void SetTorqueRequest(const TorqueRequest request);
   void MarkRelatchAfterRefusedReset();

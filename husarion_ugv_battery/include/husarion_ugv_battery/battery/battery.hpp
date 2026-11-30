@@ -44,15 +44,12 @@ public:
   virtual void Reset(const rclcpp::Time & header_stamp) = 0;
 
   virtual float GetLoadCurrent() = 0;
-  // Where the battery data comes from, as the diagnostics show it.
   virtual std::string GetSourceName() const { return "unknown"; }
 
   bool HasErrorMsg() const { return !error_msg_.empty(); }
   bool HasWarningMsg() const { return !warning_msg_.empty(); }
 
   std::string GetErrorMsg() const { return error_msg_; }
-  // A condition worth the operator's attention that does not stop the robot, such as a cold
-  // battery.
   std::string GetWarningMsg() const { return warning_msg_; }
   BatteryStateMsg GetBatteryMsg() const { return battery_state_; }
   BatteryStateMsg GetBatteryMsgRaw() const { return battery_state_raw_; }

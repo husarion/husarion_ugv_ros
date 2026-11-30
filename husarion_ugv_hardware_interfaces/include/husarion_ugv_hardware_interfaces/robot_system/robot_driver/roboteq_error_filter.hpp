@@ -68,7 +68,6 @@ const std::map<ErrorsFilterIds, std::string> error_filter_id_names = {
   {ErrorsFilterIds::ROBOTEQ_DRIVER, "ROBOTEQ_DRIVER"},
 };
 
-// What each filter means, in the words the diagnostics show to an operator.
 const std::map<ErrorsFilterIds, std::string> error_filter_id_descriptions = {
   {ErrorsFilterIds::WRITE_PDO_CMDS, "Motor command writes failing"},
   {ErrorsFilterIds::READ_PDO_MOTOR_STATES, "Motor state data timing out"},
@@ -111,9 +110,6 @@ public:
    */
   std::map<std::string, bool> GetErrorMap() const;
 
-  /**
-   * @brief Same as GetErrorMap, keyed by the operator description of each error.
-   */
   std::map<std::string, bool> GetErrorDescriptionMap() const;
 
   /**

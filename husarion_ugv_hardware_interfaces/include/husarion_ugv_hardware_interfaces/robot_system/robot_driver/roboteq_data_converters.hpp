@@ -116,7 +116,6 @@ public:
 
   std::string GetErrorLog() const;
 
-  // Names of the set flags that do not count as an error.
   std::vector<std::string> GetSetSuppressedFlags() const;
 
   // Error map keys of bits that have no name, e.g. "script_flag.bit_5". A set bit counts as an
@@ -127,7 +126,6 @@ protected:
   void AddUnnamedErrorBits(
     std::map<std::string, bool> & error_map, const std::string & key_prefix) const;
 
-  // Flags that are set and not suppressed - what counts as an error.
   std::bitset<8> GetErrorFlags() const { return flags_ & (~suppressed_flags_); }
 
   const std::vector<std::string> flag_names_;
@@ -145,7 +143,6 @@ public:
 
   bool IsEmergencyStopSet() const { return flags_.test(4); }
 
-  // The emergency stop's key in GetErrorMap and DriverData::GetFlagErrorMap.
   static constexpr const char * kEmergencyStopKey = "fault_flag.emergency_stop (torque disabled)";
 };
 
@@ -165,9 +162,6 @@ public:
   std::map<std::string, bool> GetErrorMap() const;
 
   /**
-   * @brief Describes the set flags that are not errors (current limiting, limit switches) for
-   * the operator, e.g. "current limit active". Empty when none is set.
-   *
    * @param include_safety_stop false leaves the safety stop out, for when the e-stop holds it.
    */
   std::string GetWarningDescription(const bool include_safety_stop = true) const;
@@ -228,7 +222,6 @@ public:
     const MotorDriverState & channel_1_state, const MotorDriverState & channel_2_state,
     const bool data_timed_out);
   void SetDriverState(const DriverState & state, const bool data_timed_out);
-  // Ages of the oldest and the freshest motor state timestamp, kept from the last timed out read.
   void SetMotorsStatesTimeoutAges(const float oldest_ms, const float freshest_ms)
   {
     motor_states_timeout_oldest_age_ms_ = oldest_ms;
@@ -261,7 +254,6 @@ public:
   const RoboteqDriverState & GetDriverState() const { return driver_state_; }
 
   bool IsMotorStatesDataTimedOut() const { return motor_states_data_timed_out_; }
-  // How many times the motor state data went from fresh to timed out.
   std::uint32_t GetMotorStatesTimeouts() const { return motor_states_timeouts_; }
   float GetMotorStatesTimeoutOldestAgeMs() const { return motor_states_timeout_oldest_age_ms_; }
   float GetMotorStatesTimeoutFreshestAgeMs() const { return motor_states_timeout_freshest_age_ms_; }

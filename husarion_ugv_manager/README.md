@@ -43,7 +43,7 @@ Node responsible for managing Bumper Lights animation scheduling.
 - `battery.anim_period.low` [*float*, default: **30.0**]: Time in **[s]** to wait before repeating the animation, indicating a low Battery state.
 - `battery.charging_anim_step` [*float*, default: **0.1**]: This parameter defines the minimum change in battery percentage required to trigger an update in the battery charging animation.
 - `battery.percent.threshold.critical` [*float*, default: **0.1**]: If the Battery percentage drops below this value, an animation indicating a critical Battery state will start being displayed.
-- `battery.percent.threshold.low` [*float*, default: **0.4**]: If the Battery percentage drops below this value, the animation indicating a low Battery state will start being displayed.
+- `battery.percent.threshold.low` [*float*, default: **0.35**]: If the Battery percentage drops below this value, the animation indicating a low Battery state will start being displayed.
 - `battery.percent.window_len` [*int*, default: **6**]: Moving average window length used to smooth out Battery percentage readings.
 - `bt_project_path` [*string*, default: **$(find husarion_ugv_manager)/config/PantherBT.btproj**]: Path to a BehaviorTree project.
 - `use_groot` [*bool*, default: **true**]: Start the Groot2 publisher of the behavior trees. Set it with the `use_groot` launch argument. Turn it off when nothing attaches Groot2.

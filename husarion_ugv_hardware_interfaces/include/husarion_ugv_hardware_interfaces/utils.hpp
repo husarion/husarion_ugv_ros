@@ -82,10 +82,6 @@ std::optional<unsigned> ParseRTPriority(const std::string & text);
  */
 std::optional<int> ParseCPU(const std::string & text, const int cpu_count);
 
-/**
- * @brief Rewrites every relative UploadFile= path of a DCF to an absolute path in dcf_dir. Other
- * lines pass through unchanged, a CR line ending is dropped, and every line ends with LF.
- */
 std::string MakeDCFUploadFilesAbsolute(
   const std::string & dcf, const std::filesystem::path & dcf_dir);
 

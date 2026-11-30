@@ -247,8 +247,7 @@ private:
   static constexpr std::chrono::milliseconds kSdoConfirmationTimeoutMargin{1000};
 
   // The master can stop running SDO writes while PDOs and heartbeats keep flowing, which the PDO
-  // resync watchdog cannot see. With exit_on_sdo_wedge_, kMaxSdoDeadlineMisses missed deadlines
-  // within kSdoDeadlineMissWindow exit the process.
+  // resync watchdog cannot see.
   void HandleSdoDeadlineMiss();
 
   static constexpr unsigned kMaxSdoDeadlineMisses = 3;

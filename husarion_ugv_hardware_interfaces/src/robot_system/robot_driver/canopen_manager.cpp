@@ -43,8 +43,6 @@ namespace husarion_ugv_hardware_interfaces
 namespace
 {
 
-// Writes dcf_dir/master.dcf, with every relative UploadFile path made absolute against dcf_dir, to
-// a new private temporary file and returns its path.
 std::filesystem::path WriteDCFWithAbsoluteUploadFiles(const std::filesystem::path & dcf_dir)
 {
   const auto source_path = dcf_dir / "master.dcf";
@@ -97,7 +95,6 @@ std::filesystem::path WriteDCFWithAbsoluteUploadFiles(const std::filesystem::pat
   return copy_path;
 }
 
-// Removes the file when it goes out of scope, also when the constructor that reads it throws.
 struct ScopedFileRemover
 {
   std::filesystem::path path;

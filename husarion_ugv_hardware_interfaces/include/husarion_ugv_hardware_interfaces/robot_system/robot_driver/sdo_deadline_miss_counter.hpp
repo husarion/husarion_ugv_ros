@@ -41,7 +41,6 @@ public:
   }
 
   /**
-   * @brief Records a missed deadline.
    * @return true when this miss trips the counter
    */
   bool OnMiss()
@@ -55,9 +54,6 @@ public:
     return ++misses_ >= max_misses_;
   }
 
-  /**
-   * @brief Records a confirmation that arrived in time.
-   */
   void OnDelivered()
   {
     std::lock_guard<std::mutex> lck(mtx_);

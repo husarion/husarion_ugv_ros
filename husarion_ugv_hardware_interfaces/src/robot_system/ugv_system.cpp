@@ -184,8 +184,7 @@ CallbackReturn UGVSystem::on_deactivate(const rclcpp_lifecycle::State &)
 
 CallbackReturn UGVSystem::on_shutdown(const rclcpp_lifecycle::State &)
 {
-  // e_stop_ is null when configure failed before it was created. A failed trigger still tears
-  // down, which latches the e-stop through the watchdog anyway.
+  // e_stop_ is null if configure failed early. A failed trigger still tears down.
   bool trigger_failed = false;
   if (e_stop_) {
     try {
@@ -204,8 +203,7 @@ CallbackReturn UGVSystem::on_shutdown(const rclcpp_lifecycle::State &)
 
 CallbackReturn UGVSystem::on_error(const rclcpp_lifecycle::State &)
 {
-  // e_stop_ is null when configure failed before it was created. A failed trigger still tears
-  // down, which latches the e-stop through the watchdog anyway.
+  // e_stop_ is null if configure failed early. A failed trigger still tears down.
   bool trigger_failed = false;
   if (e_stop_) {
     try {
@@ -537,7 +535,7 @@ void UGVSystem::ConfigureEStop()
   RCLCPP_INFO(logger_, "Successfully configured E-Stop");
 }
 
-bool UGVSystem::IsRoboteqEStopSet()
+bool UGVSystem::ReadRoboteqEStopSet()
 {
   for (const auto & [name, can_id] : canopen_settings_.driver_can_ids) {
     try {
@@ -621,6 +619,7 @@ void UGVSystem::UpdateDriverState()
 {
   try {
     robot_driver_->UpdateDriversState();
+    roboteq_e_stop_set_.store(ReadRoboteqEStopSet());
     UpdateFlagErrors();
     UpdateDriverStateDataTimedOut();
   } catch (const std::runtime_error & e) {

@@ -38,7 +38,7 @@ class BatteryPublisher
 {
 public:
   // The default of the low_battery_percentage parameter, the manager's low battery threshold.
-  static constexpr float kDefaultLowBatteryPercentage = 0.35f;
+  static constexpr float kDefaultLowBatteryPercentage = 0.3f;
 
   BatteryPublisher(
     const rclcpp::Node::SharedPtr & node,

@@ -53,6 +53,6 @@ battery:
 
   low_battery_percentage:
     type: double
-    default_value: 0.35
+    default_value: 0.3
     description: "Battery percentage, from 0 to 1, below which the battery status diagnostic warns. The default matches the low battery threshold of the manager."
     validation: { bounds<>: [0.0, 1.0] }

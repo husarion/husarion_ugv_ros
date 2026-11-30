@@ -71,7 +71,7 @@ protected:
   static constexpr float kLowBatteryAnimPeriod = 1.0;
   static constexpr float kCriticalBatteryAnimPeriod = 0.5;
   static constexpr float kBatteryMaxPercent = 1.0;
-  static constexpr float kBatteryLowPercent = 0.34;
+  static constexpr float kBatteryLowPercent = 0.29;
   static constexpr float kBatteryCriticalPercent = 0.09;
   static constexpr float kBatteryOptimalPercent = 0.8;
 

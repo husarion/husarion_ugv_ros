@@ -107,7 +107,7 @@ Default constant blackboard entries:
 - `BATTERY_STATE_ANIM_PERIOD` [*float*, default: **120.0**]: refers to `battery_state_anim_period` ROS parameter.
 - `CRITICAL_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.1**]: refers to `critical_battery_threshold_percent` ROS parameter.
 - `LOW_BATTERY_ANIM_PERIOD` [*float*, default: **30.0**]: refers to `low_battery_anim_period` ROS parameter.
-- `LOW_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.35**]: refers to `low_battery_threshold_percent` ROS parameter.
+- `LOW_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.3**]: refers to `low_battery_threshold_percent` ROS parameter.
 - `E_STOP_ANIM_ID` [*unsigned*, value: **0**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::E_STOP`.
 - `READY_ANIM_ID` [*unsigned*, value: **1**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::READY`.
 - `ERROR_ANIM_ID` [*unsigned*, value: **2**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::ERROR`.

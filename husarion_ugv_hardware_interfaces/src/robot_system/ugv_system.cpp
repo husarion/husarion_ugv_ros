@@ -257,7 +257,11 @@ return_type UGVSystem::read(const rclcpp::Time & time, const rclcpp::Duration & 
     UpdateDriverState();
     UpdateDriverStateMsg();
     system_ros_interface_->PublishRobotDriverState();
-    next_driver_state_update_time_ = time + driver_states_update_period_;
+    // Step from the planned time so late reads do not stretch the period
+    next_driver_state_update_time_ = next_driver_state_update_time_ + driver_states_update_period_;
+    if (next_driver_state_update_time_ <= time) {
+      next_driver_state_update_time_ = time + driver_states_update_period_;
+    }
   }
 
   UpdateEStopState();
@@ -462,7 +466,7 @@ void UGVSystem::ConfigureEStop()
   RCLCPP_INFO(logger_, "Successfully configured E-Stop");
 }
 
-bool UGVSystem::IsRoboteqEStopSet()
+bool UGVSystem::ReadRoboteqEStopSet()
 {
   for (const auto & [name, can_id] : canopen_settings_.driver_can_ids) {
     try {
@@ -546,6 +550,7 @@ void UGVSystem::UpdateDriverState()
 {
   try {
     robot_driver_->UpdateDriversState();
+    roboteq_e_stop_set_.store(ReadRoboteqEStopSet());
     UpdateFlagErrors();
     UpdateDriverStateDataTimedOut();
   } catch (const std::runtime_error & e) {

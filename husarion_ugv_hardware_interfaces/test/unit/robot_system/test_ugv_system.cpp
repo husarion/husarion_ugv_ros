@@ -13,11 +13,14 @@
 // limitations under the License.
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <future>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <gmock/gmock.h>
@@ -99,6 +102,11 @@ public:
   }
 
   bool HasSystemROSInterface() const { return system_ros_interface_ != nullptr; }
+  bool CallbacksReachROSInterface()
+  {
+    std::lock_guard<std::mutex> lck(ros_interface_for_callbacks_mtx_);
+    return ros_interface_for_callbacks_ != nullptr;
+  }
   bool HasEStop() const { return e_stop_ != nullptr; }
   bool HasGPIOController() const { return gpio_controller_ != nullptr; }
 
@@ -338,19 +346,39 @@ TEST_F(TestUGVSystem, GPIOEdgeCallbackDuringTeardown)
   ASSERT_TRUE(edge_callback);
 
   std::atomic_bool stop{false};
+  std::atomic<int> fired{0};
+  const husarion_ugv_hardware_interfaces::GPIOInfo info{
+    husarion_ugv_hardware_interfaces::GPIOPin::FAN_SW, gpiod::line::direction::OUTPUT};
   auto firing = std::async(std::launch::async, [&]() {
-    const husarion_ugv_hardware_interfaces::GPIOInfo info{
-      husarion_ugv_hardware_interfaces::GPIOPin::FAN_SW, gpiod::line::direction::OUTPUT};
     while (!stop) {
       edge_callback(info);
+      fired++;
     }
   });
+  // Declared after firing, so it stops the worker before firing waits for it, also when an
+  // assertion below returns early.
+  struct StopOnExit
+  {
+    std::atomic_bool & stop;
+    ~StopOnExit() { stop = true; }
+  } stop_on_exit{stop};
+
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (fired == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::yield();
+  }
+  ASSERT_GT(fired, 0) << "The edge callback did not run before the teardown.";
+  ASSERT_TRUE(ugv_system_->CallbacksReachROSInterface());
+
   EXPECT_EQ(
     ugv_system_->on_shutdown(rclcpp_lifecycle::State()),
     hardware_interface::CallbackReturn::SUCCESS);
   stop = true;
   firing.get();
   EXPECT_FALSE(ugv_system_->HasSystemROSInterface());
+  EXPECT_FALSE(ugv_system_->CallbacksReachROSInterface());
+  // A callback after the teardown must not reach the destroyed interface.
+  EXPECT_NO_THROW(edge_callback(info));
 
   rclcpp::shutdown();
 }
@@ -526,6 +554,31 @@ TEST_F(TestUGVSystem, Read)
     rclcpp::Time(0, 0, RCL_STEADY_TIME), rclcpp::Duration(0, 0));
 
   EXPECT_EQ(callback_return, hardware_interface::return_type::OK);
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, ReadKeepsDriverStateRate)
+{
+  rclcpp::init(0, nullptr);
+
+  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  ASSERT_NO_THROW(ugv_system_->on_activate(rclcpp_lifecycle::State()));
+
+  int driver_state_updates = 0;
+  ON_CALL(*ugv_system_, UpdateDriverStateMsg()).WillByDefault([&]() { ++driver_state_updates; });
+
+  // 100 Hz reads up to 0.4 ms late for one second, 20 Hz driver state expected
+  const int64_t start_ns = 1'000'000'000;
+  for (int i = 0; i < 100; ++i) {
+    const int64_t jitter_ns = (i % 3) * 200'000;
+    ugv_system_->read(
+      rclcpp::Time(start_ns + i * 10'000'000 + jitter_ns, RCL_STEADY_TIME),
+      rclcpp::Duration(0, 10'000'000));
+  }
+
+  EXPECT_EQ(driver_state_updates, 20);
 
   rclcpp::shutdown();
 }

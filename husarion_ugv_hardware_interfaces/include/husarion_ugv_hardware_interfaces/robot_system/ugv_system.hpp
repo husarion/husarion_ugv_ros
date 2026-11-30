@@ -106,7 +106,8 @@ protected:
   virtual void UpdateHwStates() = 0;
   virtual void UpdateMotorsStateDataTimedOut() = 0;  // possible but needs changes in robot driver
   bool AreVelocityCommandsNearZero();
-  bool IsRoboteqEStopSet();
+  bool IsRoboteqEStopSet() const { return roboteq_e_stop_set_.load(); }
+  bool ReadRoboteqEStopSet();
 
   virtual void UpdateDriverStateMsg() = 0;
   virtual void UpdateFlagErrors() = 0;               // possible but needs changes in robot driver
@@ -146,6 +147,9 @@ protected:
   CANopenSettings canopen_settings_;
 
   std::unique_ptr<SystemROSInterface> system_ros_interface_;
+  // Written by the control loop after each driver state update and read by the e_stop_reset
+  // service, which must not touch the driver data the loop is writing.
+  std::atomic_bool roboteq_e_stop_set_ = false;
   // What the GPIO edge callback publishes through, cleared before system_ros_interface_ is reset.
   std::mutex ros_interface_for_callbacks_mtx_;
   SystemROSInterface * ros_interface_for_callbacks_ = nullptr;

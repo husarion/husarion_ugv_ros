@@ -466,7 +466,7 @@ void UGVSystem::ConfigureEStop()
   RCLCPP_INFO(logger_, "Successfully configured E-Stop");
 }
 
-bool UGVSystem::IsRoboteqEStopSet()
+bool UGVSystem::ReadRoboteqEStopSet()
 {
   for (const auto & [name, can_id] : canopen_settings_.driver_can_ids) {
     try {
@@ -550,6 +550,7 @@ void UGVSystem::UpdateDriverState()
 {
   try {
     robot_driver_->UpdateDriversState();
+    roboteq_e_stop_set_.store(ReadRoboteqEStopSet());
     UpdateFlagErrors();
     UpdateDriverStateDataTimedOut();
   } catch (const std::runtime_error & e) {

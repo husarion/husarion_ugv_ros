@@ -101,6 +101,20 @@
           <param name="max_write_pdo_cmds_errors_count">2</param>
           <param name="max_read_pdo_motor_states_errors_count">2</param>
           <param name="max_read_pdo_driver_state_errors_count">2</param>
+
+          <!-- SCHED_FIFO priorities of the driver's real-time threads, 1-98. Which ones accept 0
+            is in the hardware interfaces README -->
+          <param name="configure_thread_priority">0</param>
+          <param name="canopen_thread_priority">70</param>
+          <param name="rpdo_dispatch_priority">65</param>
+          <param name="gpio_watchdog_priority">60</param>
+          <param name="gpio_monitor_priority">60</param>
+          <!-- CPUs the same threads pin themselves to, -1 to not pin. Keep them equal to
+            RT_CAN_CORE (0) and RT_CONTROL_CORE (3) in UGV OS rt-tuning.env -->
+          <param name="canopen_thread_cpu">0</param>
+          <param name="rpdo_dispatch_cpu">0</param>
+          <param name="gpio_watchdog_cpu">3</param>
+          <param name="gpio_monitor_cpu">3</param>
         </xacro:unless>
       </hardware>
 

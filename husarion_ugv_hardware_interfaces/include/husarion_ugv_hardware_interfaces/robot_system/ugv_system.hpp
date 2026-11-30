@@ -112,7 +112,6 @@ protected:
   void UpdateEStopState();
 
   virtual void UpdateHwStates() = 0;
-  // Possible but needs changes in robot driver.
   virtual bool UpdateMotorsStateDataTimedOut() = 0;
   void UpdateCANopenResyncWatchdog(const bool data_timed_out);
   bool AreVelocityCommandsNearZero();

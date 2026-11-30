@@ -122,11 +122,11 @@ void EStop::TriggerEStop()
     try {
       newly_triggered = !software_e_stop_triggered_;
       software_e_stop_triggered_ = true;
-      // Only a trigger on a released line causes the next edge.
+      gpio_controller_->EStopTrigger();
+      // Only a trigger that reached a released line causes the next edge.
       if (!hardware_line_latched_) {
         software_trigger_requested_ = true;
       }
-      gpio_controller_->EStopTrigger();
     } catch (const std::runtime_error & e) {
       throw std::runtime_error("Setting E-stop failed: " + std::string(e.what()));
     }

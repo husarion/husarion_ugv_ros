@@ -452,6 +452,19 @@ TEST_F(TestEStop, TriggerWithAFailedGPIOWriteStaysLatched)
   EXPECT_FALSE(e_stop_->ReadEStopState());
 }
 
+TEST_F(TestEStop, FailedTriggerDoesNotClaimTheNextOutsideStop)
+{
+  ReleaseLine();
+
+  EXPECT_CALL(*gpio_controller_, EStopTrigger())
+    .WillOnce(testing::Throw(std::runtime_error("GPIO write failed")))
+    .WillRepeatedly(testing::Return());
+  EXPECT_THROW(e_stop_->TriggerEStop(), std::runtime_error);
+
+  SetLineAsserted(true);
+  EXPECT_THAT(ReadAndCaptureLog(), testing::HasSubstr("No software trigger was requested"));
+}
+
 TEST_F(TestEStop, ResetOfReleasedEStopReleasesALatchedMotorController)
 {
   // A torque disable that raced a successful reset leaves the motor controllers latched behind a

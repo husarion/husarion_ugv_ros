@@ -939,6 +939,46 @@ TEST_F(TestLynxSystem, DiagnoseErrorsTorqueBackWithoutEnableClearsTheDisable)
   EXPECT_EQ("<missing>", GetDiagnosticValue(status, "Motor controller fault"));
 }
 
+TEST_F(TestLynxSystem, DiagnoseErrorsTorqueDisableNextToAnotherLatchedErrorNamesOnlyThatError)
+{
+  using husarion_ugv_hardware_interfaces::ErrorsFilterIds;
+  using husarion_ugv_hardware_interfaces_test::GetDiagnosticValue;
+  using husarion_ugv_hardware_interfaces_test::MakeDriverState;
+  constexpr std::uint8_t kEmergencyStopFault = 0b00010000;
+
+  husarion_ugv_hardware_interfaces::DriverData data(
+    husarion_ugv_hardware_interfaces_test::kDrivetrainSettings);
+  data.SetDriverState(MakeDriverState(40, kEmergencyStopFault), false);
+  ON_CALL(*lynx_system_->mock_robot_driver, GetData(::testing::_))
+    .WillByDefault(::testing::ReturnRef(data));
+  ON_CALL(*lynx_system_->mock_e_stop, ReadEStopState()).WillByDefault(::testing::Return(true));
+
+  lynx_system_->MotorTorqueEnable(false);
+  lynx_system_->UpdateFlagErrors();
+  lynx_system_->UpdateFlagErrors();
+  lynx_system_->GetRoboteqErrorFilter()->UpdateError(ErrorsFilterIds::READ_PDO_MOTOR_STATES, true);
+
+  diagnostic_updater::DiagnosticStatusWrapper status;
+  lynx_system_->DiagnoseErrors(status);
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::ERROR, status.level);
+  EXPECT_EQ("Motor state data timing out.", status.message);
+  EXPECT_EQ("<missing>", GetDiagnosticValue(status, "Motor controller fault"));
+
+  // The torque comes back without an enable: the disable's latch ends, the other one stays.
+  data.SetDriverState(MakeDriverState(40), false);
+  lynx_system_->UpdateFlagErrors();
+  lynx_system_->UpdateFlagErrors();
+  EXPECT_FALSE(lynx_system_->GetRoboteqErrorFilter()->IsError(ErrorsFilterIds::ROBOTEQ_DRIVER));
+  EXPECT_TRUE(
+    lynx_system_->GetRoboteqErrorFilter()->IsError(ErrorsFilterIds::READ_PDO_MOTOR_STATES));
+
+  status.clearSummary();
+  status.values.clear();
+  lynx_system_->DiagnoseErrors(status);
+  EXPECT_EQ("Motor state data timing out.", status.message);
+  EXPECT_EQ("<missing>", GetDiagnosticValue(status, "Motor controller fault"));
+}
+
 TEST_F(TestLynxSystem, DiagnoseErrorsFaultLatchedDuringTorqueDisableIsAnError)
 {
   using husarion_ugv_hardware_interfaces_test::GetDiagnosticValue;
@@ -1066,7 +1106,7 @@ TEST_F(TestLynxSystem, DiagnoseErrorsTorqueDisabledByRequestIsAWarning)
   EXPECT_EQ("True", GetDiagnosticValue(status, "Motor controller fault"));
 }
 
-TEST_F(TestLynxSystem, DiagnoseErrorsTorqueToggleWithTheEStopLatchedIsOK)
+TEST_F(TestLynxSystem, DiagnoseErrorsTorqueToggleWithTheEStopLatchedEndsOK)
 {
   using husarion_ugv_hardware_interfaces::EStopLatchSource;
   using husarion_ugv_hardware_interfaces_test::GetDiagnosticValue;

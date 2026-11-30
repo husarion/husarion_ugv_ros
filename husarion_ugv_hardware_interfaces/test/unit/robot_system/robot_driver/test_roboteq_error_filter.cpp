@@ -306,6 +306,25 @@ TEST(TestRoboteqErrorFilter, UnexcusedError)
   EXPECT_FALSE(roboteq_error_filter.IsUnexcusedError(ErrorsFilterIds::ROBOTEQ_DRIVER));
 }
 
+TEST(TestRoboteqErrorFilter, ClearOneErrorKeepsTheOthers)
+{
+  using husarion_ugv_hardware_interfaces::ErrorsFilterIds;
+
+  husarion_ugv_hardware_interfaces::RoboteqErrorFilter roboteq_error_filter(1, 1, 1, 1);
+  roboteq_error_filter.UpdateError(ErrorsFilterIds::ROBOTEQ_DRIVER, true, true);
+  roboteq_error_filter.UpdateError(ErrorsFilterIds::READ_PDO_MOTOR_STATES, true);
+
+  roboteq_error_filter.SetClearErrorFlag(ErrorsFilterIds::ROBOTEQ_DRIVER);
+  roboteq_error_filter.UpdateError(ErrorsFilterIds::WRITE_PDO_CMDS, false);
+  EXPECT_FALSE(roboteq_error_filter.IsError(ErrorsFilterIds::ROBOTEQ_DRIVER));
+  EXPECT_TRUE(roboteq_error_filter.IsError(ErrorsFilterIds::READ_PDO_MOTOR_STATES));
+
+  roboteq_error_filter.SetClearErrorFlag(ErrorsFilterIds::ROBOTEQ_DRIVER);
+  roboteq_error_filter.SetClearErrorsFlag();
+  roboteq_error_filter.UpdateError(ErrorsFilterIds::WRITE_PDO_CMDS, false);
+  EXPECT_FALSE(roboteq_error_filter.IsError());
+}
+
 TEST(TestRoboteqErrorFilter, UnexcusedErrorInARunThatLatches)
 {
   using husarion_ugv_hardware_interfaces::ErrorsFilterIds;

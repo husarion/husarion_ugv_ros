@@ -479,7 +479,7 @@ husarion_ugv_hardware_interfaces::DriverState MakeParkedDriverState(const bool e
 }
 }  // namespace
 
-TEST_F(TestPantherSystem, DiagnoseErrorsTorqueToggleWithTheEStopLatchedIsOK)
+TEST_F(TestPantherSystem, DiagnoseErrorsTorqueToggleWithTheEStopLatchedEndsOK)
 {
   using husarion_ugv_hardware_interfaces::DriverNames;
   using husarion_ugv_hardware_interfaces::EStopLatchSource;

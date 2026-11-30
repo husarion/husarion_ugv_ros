@@ -98,11 +98,11 @@ std::map<std::string, bool> RoboteqErrorFilter::GetErrorDescriptionMap() const
 
 void RoboteqErrorFilter::ClearErrorsIfFlagSet()
 {
-  if (clear_errors_) {
-    std::for_each(error_filters_.begin(), error_filters_.end(), [](auto & filter) {
-      filter.second.ClearError();
-    });
-    clear_errors_.store(false);
+  const auto mask = clear_errors_mask_.exchange(0);
+  for (auto & [id, filter] : error_filters_) {
+    if (mask & (1u << static_cast<unsigned>(id))) {
+      filter.ClearError();
+    }
   }
 }
 

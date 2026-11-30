@@ -116,12 +116,17 @@ public:
    * @brief Sets clear errors flag - errors will be cleared upon the next Update (any) method.
    * This makes sure that the operation is multithread-safe.
    */
-  void SetClearErrorsFlag() { clear_errors_.store(true); }
+  void SetClearErrorsFlag() { clear_errors_mask_.fetch_or(~0u); }
+
+  void SetClearErrorFlag(const ErrorsFilterIds id)
+  {
+    clear_errors_mask_.fetch_or(1u << static_cast<unsigned>(id));
+  }
 
 private:
   void ClearErrorsIfFlagSet();
 
-  std::atomic_bool clear_errors_ = false;
+  std::atomic<unsigned> clear_errors_mask_ = 0;
 
   std::map<ErrorsFilterIds, ErrorFilter> error_filters_;
 };

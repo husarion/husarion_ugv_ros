@@ -744,16 +744,11 @@ void UGVSystem::UpdateTorqueRequest(
     roboteq_error_filter_->SetClearErrorsFlag();
   }
   // The torque came back without an enable. A motor controller fault latched only by the disable
-  // ends with it; a real fault next to it stays.
-  const bool only_the_disable_latched =
-    !roboteq_error_filter_->IsUnexcusedError(ErrorsFilterIds::ROBOTEQ_DRIVER) &&
-    !roboteq_error_filter_->IsError(ErrorsFilterIds::WRITE_PDO_CMDS) &&
-    !roboteq_error_filter_->IsError(ErrorsFilterIds::READ_PDO_MOTOR_STATES) &&
-    !roboteq_error_filter_->IsError(ErrorsFilterIds::READ_PDO_DRIVER_STATE);
+  // ends with it; a real fault, in that filter or another, stays.
   if (
     (request == TorqueRequest::DISABLED || request == TorqueRequest::RELATCHED) &&
-    only_the_disable_latched) {
-    roboteq_error_filter_->SetClearErrorsFlag();
+    !roboteq_error_filter_->IsUnexcusedError(ErrorsFilterIds::ROBOTEQ_DRIVER)) {
+    roboteq_error_filter_->SetClearErrorFlag(ErrorsFilterIds::ROBOTEQ_DRIVER);
   }
 }
 
@@ -1149,20 +1144,20 @@ void UGVSystem::DiagnoseDriversErrors(diagnostic_updater::DiagnosticStatusWrappe
 
     // The filter latches: these stay set after the cause went away, until it is cleared.
     // A fault that latched while the torque was off and cleared since is still a fault.
-    const bool only_torque_disable_latched =
+    auto latched_errors = roboteq_error_filter_->GetErrorDescriptionMap();
+    if (
       torque_disabled_by_request && !flag_error_not_torque_disable &&
-      roboteq_error_filter_->IsError(ErrorsFilterIds::ROBOTEQ_DRIVER) &&
-      !roboteq_error_filter_->IsUnexcusedError(ErrorsFilterIds::ROBOTEQ_DRIVER) &&
-      !roboteq_error_filter_->IsError(ErrorsFilterIds::WRITE_PDO_CMDS) &&
-      !roboteq_error_filter_->IsError(ErrorsFilterIds::READ_PDO_MOTOR_STATES) &&
-      !roboteq_error_filter_->IsError(ErrorsFilterIds::READ_PDO_DRIVER_STATE);
-    if (roboteq_error_filter_->IsError() && !only_torque_disable_latched) {
-      const auto latched_errors = roboteq_error_filter_->GetErrorDescriptionMap();
-      for (const auto & [description, is_set] : latched_errors) {
-        if (is_set) {
-          raise(diagnostic_updater::DiagnosticStatusWrapper::ERROR, description + ".");
-        }
+      !roboteq_error_filter_->IsUnexcusedError(ErrorsFilterIds::ROBOTEQ_DRIVER)) {
+      latched_errors.at(error_filter_id_descriptions.at(ErrorsFilterIds::ROBOTEQ_DRIVER)) = false;
+    }
+    bool any_latched = false;
+    for (const auto & [description, is_set] : latched_errors) {
+      if (is_set) {
+        any_latched = true;
+        raise(diagnostic_updater::DiagnosticStatusWrapper::ERROR, description + ".");
       }
+    }
+    if (any_latched) {
       husarion_ugv_utils::diagnostics::AddKeyValueIfTrue(status, latched_errors);
       status.add(
         "Latched errors clear on",

@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -53,7 +53,7 @@ public:
 
   void ReadCANopenSettingsDriverCANIDs() { LynxSystem::ReadCANopenSettingsDriverCANIDs(); }
   void UpdateHwStates() { LynxSystem::UpdateHwStates(); }
-  void UpdateMotorsStateDataTimedOut() { LynxSystem::UpdateMotorsStateDataTimedOut(); }
+  bool UpdateMotorsStateDataTimedOut() { return LynxSystem::UpdateMotorsStateDataTimedOut(); }
   void UpdateDriverStateDataTimedOut() { LynxSystem::UpdateDriverStateDataTimedOut(); }
 
   void UpdateDriverStateMsg() { LynxSystem::UpdateDriverStateMsg(); }

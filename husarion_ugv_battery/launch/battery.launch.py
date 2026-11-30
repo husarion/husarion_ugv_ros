@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Copyright 2024 Husarion sp. z o.o.
+# Copyright 2024 Husarion S.A.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -48,7 +48,7 @@ def generate_launch_description():
         default_value=PathJoinSubstitution(
             [FindPackageShare("husarion_ugv_battery"), "config", "battery.yaml"]
         ),
-        description="Specify the path to the system monitor configuration file.",
+        description="Path to the battery driver configuration file.",
     )
 
     battery_driver_node = Node(

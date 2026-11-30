@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,6 +16,7 @@
 #define HUSARION_UGV_HARDWARE_INTERFACES_HUSARION_UGV_HARDWARE_INTERFACES_ROBOT_SYSTEM_UGV_SYSTEM_HPP_
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
@@ -86,6 +87,7 @@ protected:
 
   void ReadDrivetrainSettings();
   void ReadCANopenSettings();
+  void ReadCANopenResyncWatchdogTimeout();
   void ReadRTThreadPriorities();
   unsigned ReadRTPriority(
     const std::string & name, const unsigned default_priority,
@@ -110,10 +112,13 @@ protected:
   void UpdateEStopState();
 
   virtual void UpdateHwStates() = 0;
-  virtual void UpdateMotorsStateDataTimedOut() = 0;  // possible but needs changes in robot driver
+  // Possible but needs changes in robot driver. Returns whether motor states PDO data is currently
+  // timed out.
+  virtual bool UpdateMotorsStateDataTimedOut() = 0;
+  void UpdateCANopenResyncWatchdog(const bool data_timed_out);
   bool AreVelocityCommandsNearZero();
-  // Whether a motor controller of this robot reports its emergency stop fault.
-  bool IsRoboteqEStopSet();
+  bool IsRoboteqEStopSet() const { return roboteq_e_stop_set_.load(); }
+  bool ReadRoboteqEStopSet();
 
   virtual void UpdateDriverStateMsg() = 0;
   virtual void UpdateFlagErrors() = 0;               // possible but needs changes in robot driver
@@ -209,6 +214,9 @@ protected:
   int gpio_monitor_cpu_ = -1;
 
   std::unique_ptr<SystemROSInterface> system_ros_interface_;
+  // Written by the control loop after each driver state update and read by the e_stop_reset
+  // service, which must not touch the driver data the loop is writing.
+  std::atomic_bool roboteq_e_stop_set_ = false;
   // What the GPIO edge callback publishes through, cleared before system_ros_interface_ is reset.
   std::mutex ros_interface_for_callbacks_mtx_;
   SystemROSInterface * ros_interface_for_callbacks_ = nullptr;
@@ -232,6 +240,14 @@ protected:
 
   rclcpp::Time next_driver_state_update_time_{0, 0, RCL_STEADY_TIME};
   rclcpp::Duration driver_states_update_period_{0, 0};
+
+  // A PDO timeout that lasts this long means the master stopped receiving, which only a new
+  // initialization heals. Host-side stalls that delay PDOs last milliseconds.
+  static constexpr std::chrono::seconds kDefaultCANopenResyncWatchdogTimeout{30};
+  std::chrono::seconds canopen_resync_watchdog_timeout_ = kDefaultCANopenResyncWatchdogTimeout;
+
+  std::chrono::steady_clock::time_point pdo_timeout_since_;
+  bool pdo_timeout_ongoing_ = false;
 };
 
 }  // namespace husarion_ugv_hardware_interfaces

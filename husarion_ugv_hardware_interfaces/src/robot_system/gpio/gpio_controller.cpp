@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -134,9 +134,8 @@ bool Watchdog::StopHeartbeat(std::unique_lock<PIMutex> & lck)
 {
   enabled_ = false;
   NotifyAll();
-  // Returns only once the heartbeat has stopped and driven the pin low, as the join did when the
-  // thread lived only while the watchdog was on. The heartbeat wakes at once instead of finishing
-  // its period.
+  // Returns only once the heartbeat has stopped and driven the pin low. The heartbeat wakes at
+  // once instead of finishing its period.
   const auto stops = heartbeat_stops_;
   while (heartbeat_running_ && heartbeat_stops_ == stops) {
     Wait(lck);

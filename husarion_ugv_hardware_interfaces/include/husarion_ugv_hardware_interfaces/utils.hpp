@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,6 +16,7 @@
 #define HUSARION_UGV_HARDWARE_INTERFACES_HUSARION_UGV_HARDWARE_INTERFACES_UTILS_HPP_
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <stdexcept>
@@ -80,6 +81,13 @@ std::optional<unsigned> ParseRTPriority(const std::string & text);
  * cpu_count - 1]
  */
 std::optional<int> ParseCPU(const std::string & text, const int cpu_count);
+
+/**
+ * @brief Rewrites every relative UploadFile= path of a DCF to an absolute path in dcf_dir. Other
+ * lines pass through unchanged, a CR line ending is dropped, and every line ends with LF.
+ */
+std::string MakeDCFUploadFilesAbsolute(
+  const std::string & dcf, const std::filesystem::path & dcf_dir);
 
 }  // namespace husarion_ugv_hardware_interfaces
 

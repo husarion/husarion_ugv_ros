@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Copyright 2024 Husarion sp. z o.o.
+# Copyright 2024 Husarion S.A.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -43,8 +43,8 @@ def generate_launch_description():
         choices=["True", "true", "False", "false"],
     )
 
-    declare_battery_config_path_arg = DeclareLaunchArgument(
-        "battery_config_path",
+    declare_gz_battery_config_path_arg = DeclareLaunchArgument(
+        "gz_battery_config_path",
         description=(
             "Path to the Ignition LinearBatteryPlugin configuration file. "
             "This configuration is intended for use in simulations only."
@@ -255,7 +255,7 @@ def generate_launch_description():
 
     actions = [
         declare_add_world_transform_arg,
-        declare_battery_config_path_arg,
+        declare_gz_battery_config_path_arg,
         declare_robot_model_arg,  # robot_model is used by components_config_path
         declare_components_config_path_arg,
         declare_disable_manager_arg,

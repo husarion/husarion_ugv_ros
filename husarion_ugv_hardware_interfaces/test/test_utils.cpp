@@ -1,4 +1,4 @@
-// Copyright 2023 Husarion sp. z o.o.
+// Copyright 2023 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -132,6 +132,24 @@ TEST(TestUtils, ParseCPU)
   EXPECT_FALSE(ParseCPU("1.0", 4));
   EXPECT_FALSE(ParseCPU("cpu0", 4));
   EXPECT_FALSE(ParseCPU("99999999999", 4));
+}
+
+TEST(TestUtils, MakeDCFUploadFilesAbsolute)
+{
+  const std::string dcf =
+    "[1F22sub1]\nUploadFile=slave_1.bin\nUploadFile=/opt/slave_2.bin\nParameterName=x\n";
+  EXPECT_EQ(
+    husarion_ugv_hardware_interfaces::MakeDCFUploadFilesAbsolute(dcf, "/share/config"),
+    "[1F22sub1]\nUploadFile=/share/config/slave_1.bin\nUploadFile=/opt/slave_2.bin\n"
+    "ParameterName=x\n");
+}
+
+TEST(TestUtils, MakeDCFUploadFilesAbsoluteDropsCR)
+{
+  const std::string dcf = "[1F22sub1]\r\nUploadFile=slave_1.bin\r\nLast=1";
+  EXPECT_EQ(
+    husarion_ugv_hardware_interfaces::MakeDCFUploadFilesAbsolute(dcf, "/share/config"),
+    "[1F22sub1]\nUploadFile=/share/config/slave_1.bin\nLast=1\n");
 }
 
 int main(int argc, char ** argv)

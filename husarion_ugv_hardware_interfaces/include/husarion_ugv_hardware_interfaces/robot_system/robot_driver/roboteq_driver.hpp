@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -29,6 +29,7 @@
 
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/cmd_write_status.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/driver.hpp"
+#include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/sdo_deadline_miss_counter.hpp"
 
 namespace husarion_ugv_hardware_interfaces
 {
@@ -36,10 +37,6 @@ namespace husarion_ugv_hardware_interfaces
 // Forward declaration
 class RoboteqMotorDriver;
 
-/**
- * @brief Hardware implementation of Driver with lely LoopDriver for Roboteq drivers
- * control
- */
 // What SyncSDOWrite does with a write the master has not run when the caller stops waiting.
 enum class SdoLateWrite {
   // Dropped: a release that goes out after the caller reported a failure must never happen.
@@ -48,6 +45,10 @@ enum class SdoLateWrite {
   kKeepQueued,
 };
 
+/**
+ * @brief Hardware implementation of Driver with lely LoopDriver for Roboteq drivers
+ * control
+ */
 class RoboteqDriver : public DriverInterface,
                       public lely::canopen::LoopDriver,
                       public std::enable_shared_from_this<RoboteqDriver>
@@ -59,7 +60,8 @@ public:
   RoboteqDriver(
     const std::shared_ptr<lely::canopen::AsyncMaster> & async_master, const std::uint8_t id,
     const std::chrono::milliseconds & sdo_operation_timeout_ms,
-    const unsigned rpdo_dispatch_sched_priority = 65, const int rpdo_dispatch_cpu = -1);
+    const unsigned rpdo_dispatch_sched_priority = 65, const int rpdo_dispatch_cpu = -1,
+    const bool exit_on_sdo_wedge = false);
 
   /**
    * @brief Triggers boot operations
@@ -243,6 +245,16 @@ private:
   // within sdo_operation_timeout_ms_, so the margin only matters when the master is not running or
   // is starved for longer than the margin, which then also reports the write as not sent.
   static constexpr std::chrono::milliseconds kSdoConfirmationTimeoutMargin{1000};
+
+  // The master can stop running SDO writes while PDOs and heartbeats keep flowing, which the PDO
+  // resync watchdog cannot see. With exit_on_sdo_wedge_, kMaxSdoDeadlineMisses missed deadlines
+  // within kSdoDeadlineMissWindow exit the process.
+  void HandleSdoDeadlineMiss();
+
+  static constexpr unsigned kMaxSdoDeadlineMisses = 3;
+  static constexpr std::chrono::seconds kSdoDeadlineMissWindow{60};
+  const bool exit_on_sdo_wedge_;
+  SdoDeadlineMissCounter sdo_deadline_misses_{kMaxSdoDeadlineMisses, kSdoDeadlineMissWindow};
 
   std::unordered_map<MotorNames, std::shared_ptr<MotorDriverInterface>> motor_drivers_;
 };

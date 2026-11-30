@@ -15,6 +15,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -57,7 +58,13 @@ public:
       2, 2, 2, 2);
     e_stop_ = std::make_unique<EStopWrapper>(
       gpio_controller_, error_filter, robot_driver_, robot_driver_write_mtx_,
-      [this]() { return zero_velocity_.load(); }, [this]() { return roboteq_e_stop_set_.load(); });
+      [this]() { return zero_velocity_.load(); },
+      [this]() {
+        if (on_roboteq_e_stop_query_) {
+          on_roboteq_e_stop_query_();
+        }
+        return roboteq_e_stop_set_.load();
+      });
     // The E-stop line is not latched by the hardware.
     ON_CALL(gpio_controller_->GetMockGPIODriver(), IsPinActive(testing::_))
       .WillByDefault(testing::Return(true));
@@ -120,7 +127,12 @@ protected:
   std::unique_ptr<EStopWrapper> e_stop_;
   std::atomic_bool zero_velocity_{true};
   std::atomic_bool roboteq_e_stop_set_{false};
+  // Runs when a reset of a released E-stop asks the motor controllers, after it sampled its start
+  // state and before it takes the driver write mutex.
+  std::function<void()> on_roboteq_e_stop_query_;
 };
+
+constexpr auto kTestTimeout = std::chrono::seconds(5);
 
 TEST_F(TestEStop, ResetWaitsForTheStateRead)
 {
@@ -135,7 +147,10 @@ TEST_F(TestEStop, ResetWaitsForTheStateRead)
 
   std::unique_lock<std::mutex> reader_lock(e_stop_->GetManipulationMutex());
   auto reset = std::async(std::launch::async, [&]() { e_stop_->ResetEStop(); });
-  reset_started.get_future().wait();
+  if (reset_started.get_future().wait_for(kTestTimeout) != std::future_status::ready) {
+    reader_lock.unlock();
+    FAIL() << "The reset did not release the motor controllers.";
+  }
   EXPECT_EQ(reset.wait_for(std::chrono::milliseconds(50)), std::future_status::timeout);
   testing::Mock::VerifyAndClearExpectations(gpio_controller_.get());
 
@@ -156,13 +171,17 @@ TEST_F(TestEStop, ResetRefusedWhenTriggeredWhileWaiting)
 
   std::unique_lock<std::mutex> reader_lock(e_stop_->GetManipulationMutex());
   auto reset = std::async(std::launch::async, [&]() { e_stop_->ResetEStop(); });
-  reset_started.get_future().wait();
+  if (reset_started.get_future().wait_for(kTestTimeout) != std::future_status::ready) {
+    reader_lock.unlock();
+    FAIL() << "The reset did not release the motor controllers.";
+  }
 
   // The trigger counts itself before it waits for the mutex, so whichever of the two gets the
   // mutex first, the reset must be refused.
   auto trigger = std::async(std::launch::async, [&]() { e_stop_->TriggerEStop(); });
-  ASSERT_TRUE(WaitForTriggerCount(1));
+  const bool trigger_requested = WaitForTriggerCount(1);
   reader_lock.unlock();
+  ASSERT_TRUE(trigger_requested);
 
   EXPECT_THROW(reset.get(), std::runtime_error);
   EXPECT_NO_THROW(trigger.get());
@@ -182,7 +201,10 @@ TEST_F(TestEStop, ResetRefusedWhileTriggerIsPending)
   EXPECT_CALL(*robot_driver_, TurnOnEStop()).Times(1);
 
   auto trigger = std::async(std::launch::async, [&]() { e_stop_->TriggerEStop(); });
-  ASSERT_TRUE(WaitForTriggerCount(1));
+  if (!WaitForTriggerCount(1)) {
+    release_trigger.set_value();
+    FAIL() << "The trigger was not requested.";
+  }
 
   EXPECT_THROW(e_stop_->ResetEStop(), std::runtime_error);
 
@@ -277,9 +299,19 @@ TEST_F(TestEStop, HardwareLatchWhileResetWaitsIsLeftToGPIOReset)
   EXPECT_CALL(*robot_driver_, TurnOffEStop()).Times(0);
   EXPECT_CALL(*robot_driver_, TurnOnEStop()).Times(0);
 
+  std::promise<void> reset_sampled;
+  on_roboteq_e_stop_query_ = [&]() { reset_sampled.set_value(); };
+
   auto read = std::async(std::launch::async, [&]() { return e_stop_->ReadEStopState(); });
-  read_started.get_future().wait();
+  if (read_started.get_future().wait_for(kTestTimeout) != std::future_status::ready) {
+    release_read.set_value();
+    FAIL() << "The state read did not start.";
+  }
   auto reset = std::async(std::launch::async, [&]() { e_stop_->ResetEStop(); });
+  // The read records the latch only after the reset sampled the released state.
+  const bool sampled = reset_sampled.get_future().wait_for(kTestTimeout) ==
+                       std::future_status::ready;
+  EXPECT_TRUE(sampled);
   EXPECT_EQ(reset.wait_for(std::chrono::milliseconds(50)), std::future_status::timeout);
   release_read.set_value();
 
@@ -308,7 +340,12 @@ TEST_F(TestEStop, RefusedResetOfReleasedEStopByATriggerDoesNotLatch)
 
 TEST_F(TestEStop, ResetWritesUnderTheDriverWriteMutex)
 {
-  // MotorTorqueEnable writes the same objects under this mutex.
+  // MotorTorqueEnable writes the same objects under this mutex. A released E-stop with a latched
+  // motor controller makes the reset ask the controllers right before it takes the mutex.
+  ReleaseEStop();
+  roboteq_e_stop_set_ = true;
+  std::promise<void> reaching_lock;
+  on_roboteq_e_stop_query_ = [&]() { reaching_lock.set_value(); };
   std::promise<void> release_started;
   EXPECT_CALL(*robot_driver_, TurnOffEStop()).WillOnce(Invoke([&]() {
     release_started.set_value();
@@ -316,6 +353,10 @@ TEST_F(TestEStop, ResetWritesUnderTheDriverWriteMutex)
 
   std::unique_lock<std::mutex> torque_lock(*robot_driver_write_mtx_);
   auto reset = std::async(std::launch::async, [&]() { e_stop_->ResetEStop(); });
+  if (reaching_lock.get_future().wait_for(kTestTimeout) != std::future_status::ready) {
+    torque_lock.unlock();
+    FAIL() << "The reset did not reach the motor controller release.";
+  }
   auto release_started_future = release_started.get_future();
   EXPECT_EQ(
     release_started_future.wait_for(std::chrono::milliseconds(50)), std::future_status::timeout);
@@ -347,10 +388,22 @@ TEST_F(TestEStop, CloseWaitsForAResetInFlight)
     finish_gpio_reset_future.wait();
   }));
   EXPECT_CALL(*robot_driver_, TurnOnEStop()).Times(1);
+  // Close() triggers the E-stop, which interrupts the GPIO reset before it waits for the mutex.
+  std::promise<void> close_requested;
+  EXPECT_CALL(*gpio_controller_, InterruptEStopReset()).WillOnce(Invoke([&]() {
+    close_requested.set_value();
+  }));
 
   auto reset = std::async(std::launch::async, [&]() { e_stop_->ResetEStop(); });
-  gpio_reset_started.get_future().wait();
+  if (gpio_reset_started.get_future().wait_for(kTestTimeout) != std::future_status::ready) {
+    finish_gpio_reset.set_value();
+    FAIL() << "The GPIO reset did not start.";
+  }
   auto close = std::async(std::launch::async, [&]() { e_stop_->Close(); });
+  if (close_requested.get_future().wait_for(kTestTimeout) != std::future_status::ready) {
+    finish_gpio_reset.set_value();
+    FAIL() << "Close() did not request the trigger.";
+  }
   EXPECT_EQ(close.wait_for(std::chrono::milliseconds(50)), std::future_status::timeout);
   finish_gpio_reset.set_value();
 

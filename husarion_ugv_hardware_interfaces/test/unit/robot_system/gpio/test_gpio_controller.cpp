@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -195,7 +195,10 @@ TEST_F(TestGPIOController, StopTurnsOffWatchdogAndMonitor)
   gpio_controller_wrapper_->WatchdogEnable();
   ASSERT_TRUE(gpio_controller_wrapper_->IsWatchdogEnabled());
 
-  EXPECT_CALL(*gpio_driver_, GPIOMonitorDisable()).Times(1);
+  // The watchdog reads pins through the monitor, so it must be off before the monitor stops.
+  EXPECT_CALL(*gpio_driver_, GPIOMonitorDisable()).WillOnce(testing::Invoke([&]() {
+    EXPECT_FALSE(gpio_controller_wrapper_->IsWatchdogEnabled());
+  }));
   gpio_controller_wrapper_->Stop();
 
   EXPECT_FALSE(gpio_controller_wrapper_->IsWatchdogEnabled());

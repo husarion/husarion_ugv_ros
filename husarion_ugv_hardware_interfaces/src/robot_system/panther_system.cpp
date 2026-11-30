@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -65,16 +65,18 @@ void PantherSystem::UpdateHwStates()
   hw_states_efforts_[3] = rr_motor_state.GetTorque();
 }
 
-void PantherSystem::UpdateMotorsStateDataTimedOut()
+bool PantherSystem::UpdateMotorsStateDataTimedOut()
 {
   if (
     robot_driver_->GetData(DriverNames::FRONT).IsMotorStatesDataTimedOut() ||
     robot_driver_->GetData(DriverNames::REAR).IsMotorStatesDataTimedOut()) {
     RCLCPP_WARN_STREAM_THROTTLE(logger_, steady_clock_, 1000, "PDO motor state data timeout.");
     roboteq_error_filter_->UpdateError(ErrorsFilterIds::READ_PDO_MOTOR_STATES, true);
-  } else {
-    roboteq_error_filter_->UpdateError(ErrorsFilterIds::READ_PDO_MOTOR_STATES, false);
+    return true;
   }
+
+  roboteq_error_filter_->UpdateError(ErrorsFilterIds::READ_PDO_MOTOR_STATES, false);
+  return false;
 }
 
 void PantherSystem::UpdateDriverStateMsg()

@@ -102,7 +102,7 @@ CallbackReturn UGVSystem::on_configure(const rclcpp_lifecycle::State &)
   diagnostics_state_.pdo_timeout_history.clear();
   diagnostics_state_.read_period_max_us.store(0);
   diagnostics_state_.last_read_ts = {0, 0};
-  diagnostics_state_.torque_request.store(TorqueRequest::NONE);
+  diagnostics_state_.torque_request.Set(TorqueRequest::NONE);
 
   std::fill(hw_commands_velocities_.begin(), hw_commands_velocities_.end(), 0.0);
   std::fill(hw_states_positions_.begin(), hw_states_positions_.end(), 0.0);
@@ -659,16 +659,22 @@ void UGVSystem::ResetEStop()
   const auto lifecycle_state = this->get_lifecycle_state().id();
 
   if (lifecycle_state != lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
-    throw std::runtime_error(
-      "Can't reset E-Stop when the hardware interface is not in ACTIVE state.");
+    const std::string message =
+      "Can't reset E-Stop when the hardware interface is not in ACTIVE state.";
+    if (e_stop_diagnostics_) {
+      e_stop_diagnostics_->SetResetRefused(message);
+    }
+    throw std::runtime_error(message);
   }
 
   RCLCPP_INFO(logger_, "Resetting E-Stop.");
 
-  // A refused reset of a latched E-stop marks its latch through MarkRelatchAfterRefusedReset.
+  // The reset turns the Roboteq emergency stop off, which ends the torque request it found. A
+  // request made after it started, such as a disable once the line is released, stays. A refused
+  // reset of a latched E-stop marks its latch through MarkRelatchAfterRefusedReset.
+  const auto superseded = diagnostics_state_.torque_request.Load().generation;
   e_stop_->ResetEStop();
-  // The reset turns the Roboteq emergency stop off, which enables the motor torque again.
-  SetTorqueRequest(TorqueRequest::NONE);
+  diagnostics_state_.torque_request.ClearGeneration(superseded);
 }
 
 void UGVSystem::MarkRelatchAfterRefusedReset()
@@ -681,16 +687,18 @@ void UGVSystem::MarkRelatchAfterRefusedReset()
 void UGVSystem::SetTorqueRequest(const TorqueRequest request)
 {
   diagnostics_state_.torque_request_ns.store(EStopDiagnostics::SteadyNowNs());
-  diagnostics_state_.torque_request.store(request);
+  diagnostics_state_.torque_request.Set(request);
 }
 
-void UGVSystem::UpdateTorqueRequest(const bool emergency_stop_set)
+void UGVSystem::UpdateTorqueRequest(
+  const bool emergency_stop_set_on_all, const bool emergency_stop_set_on_any)
 {
   // The fault flags arrive in a TPDO up to 50 ms after a torque change was written, and on a
   // Panther the two drivers report it at different times. A request ends when every driver
-  // confirms it, or after kTorqueRequestTimeout when they never do. A compare-exchange keeps a
-  // request the service writes meanwhile.
-  auto request = diagnostics_state_.torque_request.load();
+  // confirms it, or after kTorqueRequestTimeout when they never do. Loaded before its time, so a
+  // request stored meanwhile is never judged by the old time.
+  const auto snapshot = diagnostics_state_.torque_request.Load();
+  auto request = snapshot.request;
   if (request == TorqueRequest::NONE) {
     return;
   }
@@ -702,22 +710,23 @@ void UGVSystem::UpdateTorqueRequest(const bool emergency_stop_set)
   switch (request) {
     case TorqueRequest::DISABLE_PENDING:
     case TorqueRequest::RELATCH_PENDING:
-      if (emergency_stop_set) {
+      // A confirmation after the deadline is not one: the flag may come from another stop.
+      if (timed_out) {
+        next = TorqueRequest::NONE;
+      } else if (emergency_stop_set_on_all) {
         next = request == TorqueRequest::DISABLE_PENDING ? TorqueRequest::DISABLED
                                                          : TorqueRequest::RELATCHED;
-      } else if (timed_out) {
-        next = TorqueRequest::NONE;
       }
       break;
     case TorqueRequest::DISABLED:
     case TorqueRequest::RELATCHED:
       // The torque came back without an enable request, the request is over.
-      if (!emergency_stop_set) {
+      if (!emergency_stop_set_on_all) {
         next = TorqueRequest::NONE;
       }
       break;
     case TorqueRequest::ENABLE_PENDING:
-      if (!emergency_stop_set || timed_out) {
+      if (!emergency_stop_set_on_any || timed_out) {
         next = TorqueRequest::NONE;
       }
       break;
@@ -725,8 +734,7 @@ void UGVSystem::UpdateTorqueRequest(const bool emergency_stop_set)
       break;
   }
 
-  if (
-    next == request || !diagnostics_state_.torque_request.compare_exchange_strong(request, next)) {
+  if (next == request || !diagnostics_state_.torque_request.Replace(snapshot, next)) {
     return;
   }
 
@@ -752,7 +760,7 @@ void UGVSystem::UpdateTorqueRequest(const bool emergency_stop_set)
 bool UGVSystem::IsFlagErrorOnlyTorqueDisable(const DriverData & data) const
 {
   if (
-    diagnostics_state_.torque_request.load() == TorqueRequest::NONE ||
+    diagnostics_state_.torque_request.Get() == TorqueRequest::NONE ||
     !data.GetFaultFlag().IsEmergencyStopSet()) {
     return false;
   }
@@ -1041,7 +1049,7 @@ void UGVSystem::DiagnoseDriversErrors(diagnostic_updater::DiagnosticStatusWrappe
     // A torque disable on request sets the Roboteq emergency stop fault, and the error filter
     // latches it. That is the robot doing what it was asked, so it is a WARN while it is the only
     // fault.
-    const auto torque_request = diagnostics_state_.torque_request.load();
+    const auto torque_request = diagnostics_state_.torque_request.Get();
     const bool torque_disabled_by_request = torque_request != TorqueRequest::NONE;
     const bool relatched = torque_request == TorqueRequest::RELATCH_PENDING ||
                            torque_request == TorqueRequest::RELATCHED;

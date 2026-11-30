@@ -119,7 +119,7 @@ public:
   MOCK_METHOD(void, ResetEStop, (), (override));
   MOCK_METHOD(void, Close, (), (override));
   MOCK_METHOD(
-    std::shared_ptr<const husarion_ugv_hardware_interfaces::EStopDiagnostics>, GetDiagnostics, (),
+    std::shared_ptr<husarion_ugv_hardware_interfaces::EStopDiagnostics>, GetDiagnostics, (),
     (const, override));
 
   using NiceMock = testing::NiceMock<MockEStop>;

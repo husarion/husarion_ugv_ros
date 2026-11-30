@@ -25,7 +25,7 @@ The `diagnostics` topic carries three tasks of the `hardware_controller` node:
 - `System errors`: the motor controller faults and the latched driver errors. Conditions that do not stop the robot, such as a late PDO, an active current limit or a safety stop with the E-stop released, are WARN. Motor torque disabled on request is a WARN too. While it is off on request, a real emergency stop fault of a motor controller looks the same as the request.
 - `System status`: voltages, currents and temperatures of each motor controller, the IO lines, the longest period between two reads since the last report and the PDO timeouts in the last hour.
 
-Earlier versions named the tasks `system errors` and `system status`, keyed the latched driver errors by their internal id (`READ_PDO_MOTOR_STATES error`) and reported the Lynx values as `Default driver ...`. Anything that matches on those names needs updating.
+Earlier versions named the tasks `system errors` and `system status`, keyed the latched driver errors by their internal id (`READ_PDO_MOTOR_STATES error`) and reported the Lynx values as `Default driver ...`. The driver current keys name the battery current now: `Default driver current (A)` is `Driver battery current (A)` on Lynx, and `Front driver current (A)` and `Rear driver current (A)` are `Front driver battery current (A)` and `Rear driver battery current (A)` on Panther. Anything that matches on those names needs updating.
 
 #### Service Servers
 

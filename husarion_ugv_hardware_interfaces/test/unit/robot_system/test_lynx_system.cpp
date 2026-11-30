@@ -565,6 +565,11 @@ TEST_F(TestLynxSystem, DiagnoseErrorsDriverFaultIsAnError)
     "confirm it",
     GetDiagnosticValue(status, "Latched errors clear on"));
 
+  // Clear the overheat latch, so only the CAN error can make this an error.
+  lynx_system_->GetRoboteqErrorFilter()->SetClearErrorsFlag();
+  lynx_system_->GetRoboteqErrorFilter()->UpdateError(
+    husarion_ugv_hardware_interfaces::ErrorsFilterIds::ROBOTEQ_DRIVER, false);
+  ASSERT_FALSE(lynx_system_->GetRoboteqErrorFilter()->IsError());
   data.SetDriverState(MakeDriverState(40), false);
   data.SetCANError(true);
   status.clearSummary();
@@ -719,6 +724,88 @@ TEST_F(TestLynxSystem, DiagnoseErrorsTorqueRequestEndsWhenNotConfirmed)
   lynx_system_->DiagnoseErrors(status);
   EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::ERROR, status.level);
   EXPECT_EQ("<missing>", GetDiagnosticValue(status, "Driver warning: motor torque"));
+}
+
+TEST_F(TestLynxSystem, DiagnoseErrorsTorqueConfirmationAfterTheDeadlineIsNotOne)
+{
+  using husarion_ugv_hardware_interfaces_test::GetDiagnosticValue;
+  using husarion_ugv_hardware_interfaces_test::MakeDriverState;
+  constexpr std::uint8_t kEmergencyStopFault = 0b00010000;
+
+  husarion_ugv_hardware_interfaces::DriverData data(
+    husarion_ugv_hardware_interfaces_test::kDrivetrainSettings);
+  data.SetDriverState(MakeDriverState(40), false);
+  ON_CALL(*lynx_system_->mock_robot_driver, GetData(::testing::_))
+    .WillByDefault(::testing::ReturnRef(data));
+  ON_CALL(*lynx_system_->mock_e_stop, ReadEStopState()).WillByDefault(::testing::Return(true));
+
+  lynx_system_->MotorTorqueEnable(false);
+  lynx_system_->AgeTorqueRequest();
+  data.SetDriverState(MakeDriverState(40, kEmergencyStopFault), false);
+  lynx_system_->UpdateFlagErrors();
+
+  diagnostic_updater::DiagnosticStatusWrapper status;
+  lynx_system_->DiagnoseErrors(status);
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::ERROR, status.level);
+  EXPECT_EQ("<missing>", GetDiagnosticValue(status, "Driver warning: motor torque"));
+}
+
+TEST_F(TestLynxSystem, DiagnoseErrorsResetKeepsARequestMadeDuringIt)
+{
+  using husarion_ugv_hardware_interfaces_test::GetDiagnosticValue;
+  using husarion_ugv_hardware_interfaces_test::MakeDriverState;
+  constexpr std::uint8_t kEmergencyStopFault = 0b00010000;
+
+  husarion_ugv_hardware_interfaces::DriverData data(
+    husarion_ugv_hardware_interfaces_test::kDrivetrainSettings);
+  data.SetDriverState(MakeDriverState(40), false);
+  ON_CALL(*lynx_system_->mock_robot_driver, GetData(::testing::_))
+    .WillByDefault(::testing::ReturnRef(data));
+  lynx_system_->set_lifecycle_state(
+    rclcpp_lifecycle::State(lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, "test_active"));
+
+  // Another service thread latches the controllers again after the reset released the line.
+  EXPECT_CALL(*lynx_system_->mock_e_stop, ResetEStop()).WillOnce(::testing::Invoke([this]() {
+    lynx_system_->MarkRelatchAfterRefusedReset();
+  }));
+  lynx_system_->ResetEStop();
+  data.SetDriverState(MakeDriverState(40, kEmergencyStopFault), false);
+  lynx_system_->UpdateFlagErrors();
+
+  diagnostic_updater::DiagnosticStatusWrapper status;
+  lynx_system_->DiagnoseErrors(status);
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::WARN, status.level);
+  EXPECT_EQ(
+    "disabled after a refused E-stop reset",
+    GetDiagnosticValue(status, "Driver warning: motor torque"));
+}
+
+TEST_F(TestLynxSystem, ResetEStopRefusalWhenInactiveIsRecorded)
+{
+  EXPECT_THROW(lynx_system_->ResetEStop(), std::runtime_error);
+  EXPECT_THAT(
+    lynx_system_->e_stop_diagnostics->Get().last_refused_reset,
+    ::testing::HasSubstr("not in ACTIVE state"));
+}
+
+TEST(TorqueRequestState, ReplaceKeepsANewerRequest)
+{
+  using husarion_ugv_hardware_interfaces::TorqueRequest;
+  husarion_ugv_hardware_interfaces::TorqueRequestState state;
+
+  state.Set(TorqueRequest::DISABLE_PENDING);
+  const auto old_request = state.Load();
+  state.Set(TorqueRequest::DISABLE_PENDING);
+  EXPECT_FALSE(state.Replace(old_request, TorqueRequest::NONE));
+  EXPECT_EQ(TorqueRequest::DISABLE_PENDING, state.Get());
+
+  state.ClearGeneration(old_request.generation);
+  EXPECT_EQ(TorqueRequest::DISABLE_PENDING, state.Get());
+
+  const auto current = state.Load();
+  EXPECT_TRUE(state.Replace(current, TorqueRequest::DISABLED));
+  state.ClearGeneration(current.generation);
+  EXPECT_EQ(TorqueRequest::NONE, state.Get());
 }
 
 TEST_F(TestLynxSystem, DiagnoseErrorsTorqueRequestAfterRefusedReset)

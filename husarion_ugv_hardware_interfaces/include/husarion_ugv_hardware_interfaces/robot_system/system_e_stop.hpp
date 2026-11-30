@@ -95,7 +95,7 @@ public:
    * @brief Triggers the emergency stop and refuses every later reset, for the teardown.
    */
   virtual void Close() = 0;
-  virtual std::shared_ptr<const EStopDiagnostics> GetDiagnostics() const = 0;
+  virtual std::shared_ptr<EStopDiagnostics> GetDiagnostics() const = 0;
 };
 
 /**
@@ -174,7 +174,7 @@ public:
    * @throws std::runtime_error if triggering the E-stop using GPIO fails.
    */
   void Close() override;
-  std::shared_ptr<const EStopDiagnostics> GetDiagnostics() const override { return diagnostics_; }
+  std::shared_ptr<EStopDiagnostics> GetDiagnostics() const override { return diagnostics_; }
 
 protected:
   void ResetEStopImpl(const std::uint64_t triggers_before);

@@ -142,7 +142,8 @@ protected:
 
   // A known race, accepted for now: the copy is made without a lock while the control loop may
   // write the same data, as the diagnostics did before. A lock would put the diagnostic thread in
-  // the way of the control loop.
+  // the way of the control loop. This covers the motor states timeout ages too: a torn copy only
+  // shows an age pair that never existed at one instant.
   virtual std::vector<DriverDiagnosticData> GetDriversDiagnosticData() = 0;
 
   void DiagnoseDriversStatus(
@@ -156,9 +157,11 @@ protected:
 
   void UpdateReadCycleMax();
 
-  // Called by UpdateFlagErrors() before the error filter update, with whether any driver reports
-  // the emergency stop fault. Ends a torque request once the flags confirm it.
-  void UpdateTorqueRequest(const bool emergency_stop_set);
+  // Called by UpdateFlagErrors() before the error filter update, with whether every driver and
+  // whether any driver reports the emergency stop fault. Ends a torque request once the flags
+  // confirm it.
+  void UpdateTorqueRequest(
+    const bool emergency_stop_set_on_all, const bool emergency_stop_set_on_any);
   bool IsFlagErrorOnlyTorqueDisable(const DriverData & data) const;
   void SetTorqueRequest(const TorqueRequest request);
   void MarkRelatchAfterRefusedReset();
@@ -190,7 +193,7 @@ protected:
   std::shared_ptr<EStopInterface> e_stop_;
   // Kept apart from e_stop_, so the diagnostic tasks do not depend on the teardown joining the
   // diagnostic executor before it resets e_stop_.
-  std::shared_ptr<const EStopDiagnostics> e_stop_diagnostics_;
+  std::shared_ptr<EStopDiagnostics> e_stop_diagnostics_;
   // Same for the IO lines, which live in system_ros_interface_.
   std::shared_ptr<const IOStateDiagnosticsStore> io_state_diagnostics_;
   SystemDiagnosticsState diagnostics_state_;

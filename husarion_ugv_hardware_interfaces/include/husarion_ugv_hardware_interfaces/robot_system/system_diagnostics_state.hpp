@@ -44,6 +44,59 @@ enum class TorqueRequest : std::uint8_t {
 constexpr std::chrono::seconds kTorqueRequestTimeout{1};
 
 /**
+ * @brief The current torque request with a generation that every new request bumps, in one
+ * atomic. The control loop ends a request with a compare-exchange on both, so it never ends a
+ * request a service stored after the control loop read the old one.
+ */
+class TorqueRequestState
+{
+public:
+  struct Snapshot
+  {
+    TorqueRequest request = TorqueRequest::NONE;
+    std::uint64_t generation = 0;
+  };
+
+  Snapshot Load() const { return Unpack(packed_.load()); }
+  TorqueRequest Get() const { return Load().request; }
+
+  void Set(const TorqueRequest request)
+  {
+    auto old = packed_.load();
+    while (!packed_.compare_exchange_weak(old, Pack({request, Unpack(old).generation + 1}))) {
+    }
+  }
+
+  // Moves the request on within its generation. False when a new request replaced it meanwhile.
+  bool Replace(const Snapshot & expected, const TorqueRequest next)
+  {
+    auto old = Pack(expected);
+    return packed_.compare_exchange_strong(old, Pack({next, expected.generation}));
+  }
+
+  // Ends the request of this generation in whatever state it is now.
+  void ClearGeneration(const std::uint64_t generation)
+  {
+    auto old = packed_.load();
+    while (Unpack(old).generation == generation &&
+           !packed_.compare_exchange_weak(old, Pack({TorqueRequest::NONE, generation}))) {
+    }
+  }
+
+private:
+  static std::uint64_t Pack(const Snapshot & snapshot)
+  {
+    return (snapshot.generation << 8) | static_cast<std::uint64_t>(snapshot.request);
+  }
+  static Snapshot Unpack(const std::uint64_t packed)
+  {
+    return {static_cast<TorqueRequest>(packed & 0xFF), packed >> 8};
+  }
+
+  std::atomic<std::uint64_t> packed_{0};
+};
+
+/**
  * @brief What the system diagnostics keep between two reports. The control loop writes the
  * atomics, the diagnostic thread alone uses the rest.
  */
@@ -63,7 +116,7 @@ struct SystemDiagnosticsState
   // New timeouts per status report over the last hour.
   std::deque<std::pair<std::chrono::steady_clock::time_point, std::uint32_t>> pdo_timeout_history;
 
-  std::atomic<TorqueRequest> torque_request{TorqueRequest::NONE};
+  TorqueRequestState torque_request;
   // Steady clock time of the request, written before torque_request.
   std::atomic<std::int64_t> torque_request_ns{0};
 };

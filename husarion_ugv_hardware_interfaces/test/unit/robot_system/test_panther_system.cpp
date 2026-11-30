@@ -66,6 +66,12 @@ public:
   void UpdateDriverStateMsg() { PantherSystem::UpdateDriverStateMsg(); }
   void UpdateFlagErrors() { PantherSystem::UpdateFlagErrors(); }
   void MotorTorqueEnable(const bool enable) { PantherSystem::MotorTorqueEnable(enable); }
+  void AgeTorqueRequest()
+  {
+    diagnostics_state_.torque_request_ns =
+      husarion_ugv_hardware_interfaces::EStopDiagnostics::SteadyNowNs() -
+      std::chrono::nanoseconds(std::chrono::hours(1)).count();
+  }
   void DiagnoseErrors(diagnostic_updater::DiagnosticStatusWrapper & status)
   {
     PantherSystem::DiagnoseErrors(status);
@@ -547,6 +553,44 @@ TEST_F(TestPantherSystem, DiagnoseErrorsTorqueToggleWithTheEStopLatchedIsOK)
   EXPECT_EQ(
     "True",
     GetDiagnosticValue(status, "Rear driver error: fault_flag.emergency_stop (torque disabled)"));
+  EXPECT_EQ("True", GetDiagnosticValue(status, "Motor controller fault"));
+}
+
+TEST_F(TestPantherSystem, DiagnoseErrorsTorqueDisableConfirmedByOneDriverOnlyExpires)
+{
+  using husarion_ugv_hardware_interfaces::DriverNames;
+  using husarion_ugv_hardware_interfaces_test::GetDiagnosticValue;
+
+  husarion_ugv_hardware_interfaces::DriverData front_data(
+    husarion_ugv_hardware_interfaces_test::kDrivetrainSettings);
+  husarion_ugv_hardware_interfaces::DriverData rear_data(
+    husarion_ugv_hardware_interfaces_test::kDrivetrainSettings);
+  front_data.SetDriverState(MakeParkedDriverState(false), false);
+  rear_data.SetDriverState(MakeParkedDriverState(false), false);
+  ON_CALL(*panther_system_->mock_robot_driver, GetData(::testing::Eq(DriverNames::FRONT)))
+    .WillByDefault(::testing::ReturnRef(front_data));
+  ON_CALL(*panther_system_->mock_robot_driver, GetData(::testing::Eq(DriverNames::REAR)))
+    .WillByDefault(::testing::ReturnRef(rear_data));
+  ON_CALL(*panther_system_->mock_e_stop, ReadEStopState()).WillByDefault(::testing::Return(true));
+
+  const auto diagnose = [this]() {
+    diagnostic_updater::DiagnosticStatusWrapper status;
+    panther_system_->UpdateFlagErrors();
+    panther_system_->DiagnoseErrors(status);
+    return diagnostic_msgs::msg::DiagnosticStatus(status);
+  };
+
+  // The disable reached the front driver only.
+  panther_system_->MotorTorqueEnable(false);
+  front_data.SetDriverState(MakeParkedDriverState(true), false);
+  auto status = diagnose();
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::WARN, status.level);
+
+  // Without the rear driver's confirmation the request expires, and the front driver's emergency
+  // stop is a fault.
+  panther_system_->AgeTorqueRequest();
+  status = diagnose();
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::ERROR, status.level);
   EXPECT_EQ("True", GetDiagnosticValue(status, "Motor controller fault"));
 }
 

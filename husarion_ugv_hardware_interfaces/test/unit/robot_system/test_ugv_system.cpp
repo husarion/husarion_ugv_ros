@@ -159,7 +159,14 @@ public:
     hardware_info_ = husarion_ugv_hardware_interfaces_test::GenerateDefaultHardwareInfo();
   }
 
-  ~TestUGVSystem() {}
+  // A failed ASSERT leaves the test before its own rclcpp::shutdown(), and the next init would
+  // throw.
+  ~TestUGVSystem()
+  {
+    if (rclcpp::ok()) {
+      rclcpp::shutdown();
+    }
+  }
 
 protected:
   std::shared_ptr<MockUGVSystem::NiceMock> ugv_system_;

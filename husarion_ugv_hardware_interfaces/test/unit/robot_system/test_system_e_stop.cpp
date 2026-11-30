@@ -559,9 +559,9 @@ TEST_F(TestEStop, SoftwareTriggerDoesNotCoverLaterOutsideStops)
 
 TEST_F(TestEStop, ResetClearsAPendingSoftwareTrigger)
 {
-  // Triggered while the line was already asserted, so no edge consumed it.
-  SetLineAsserted(true);
-  ReadAndCaptureLog();
+  // Triggered while the line was released and reset before any read saw the assertion, so no
+  // edge consumed the trigger.
+  ReleaseLine();
   TriggerQuietly();
 
   ReleaseLine();

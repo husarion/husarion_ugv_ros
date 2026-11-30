@@ -124,9 +124,11 @@ void PantherSystem::UpdateFlagErrors()
 {
   const auto front_driver_data = robot_driver_->GetData(DriverNames::FRONT);
   const auto rear_driver_data = robot_driver_->GetData(DriverNames::REAR);
+  const bool front_emergency_stop_set = front_driver_data.GetFaultFlag().IsEmergencyStopSet();
+  const bool rear_emergency_stop_set = rear_driver_data.GetFaultFlag().IsEmergencyStopSet();
   UpdateTorqueRequest(
-    front_driver_data.GetFaultFlag().IsEmergencyStopSet() ||
-    rear_driver_data.GetFaultFlag().IsEmergencyStopSet());
+    front_emergency_stop_set && rear_emergency_stop_set,
+    front_emergency_stop_set || rear_emergency_stop_set);
   if (front_driver_data.IsFlagError() || rear_driver_data.IsFlagError()) {
     if (front_driver_data.IsFlagError()) {
       RCLCPP_WARN_STREAM_THROTTLE(

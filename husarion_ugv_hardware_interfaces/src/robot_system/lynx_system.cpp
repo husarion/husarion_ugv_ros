@@ -101,7 +101,8 @@ void LynxSystem::UpdateDriverStateMsg()
 void LynxSystem::UpdateFlagErrors()
 {
   const auto driver_data = robot_driver_->GetData(DriverNames::DEFAULT);
-  UpdateTorqueRequest(driver_data.GetFaultFlag().IsEmergencyStopSet());
+  const bool emergency_stop_set = driver_data.GetFaultFlag().IsEmergencyStopSet();
+  UpdateTorqueRequest(emergency_stop_set, emergency_stop_set);
   if (driver_data.IsFlagError()) {
     RCLCPP_WARN_STREAM_THROTTLE(
       logger_, steady_clock_, 1000,

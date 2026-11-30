@@ -181,7 +181,10 @@ TEST_F(TestGPIOController, StopTurnsOffWatchdogAndMonitor)
   gpio_controller_wrapper_->WatchdogEnable();
   ASSERT_TRUE(gpio_controller_wrapper_->IsWatchdogEnabled());
 
-  EXPECT_CALL(*gpio_driver_, GPIOMonitorDisable()).Times(1);
+  // The watchdog reads pins through the monitor, so it must be off before the monitor stops.
+  EXPECT_CALL(*gpio_driver_, GPIOMonitorDisable()).WillOnce(testing::Invoke([&]() {
+    EXPECT_FALSE(gpio_controller_wrapper_->IsWatchdogEnabled());
+  }));
   gpio_controller_wrapper_->Stop();
 
   EXPECT_FALSE(gpio_controller_wrapper_->IsWatchdogEnabled());

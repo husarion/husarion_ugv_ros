@@ -8,8 +8,9 @@ teardown, and the process ends in std::terminate with "run: No such file or
 directory". A loop that fails while not stopped is still reported, through
 diag().
 
-Applies to lely-core v2.3.3. Not submitted to lely-core yet; drop it once an
-upstream release carries an equivalent fix.
+Applies to lely-core v2.3.3. Proposed upstream in
+https://gitlab.com/lely_industries/lely-core/-/merge_requests/153; drop it once
+an upstream release carries an equivalent fix.
 
 diff --git a/src/coapp/loop_driver.cpp b/src/coapp/loop_driver.cpp
 --- a/src/coapp/loop_driver.cpp

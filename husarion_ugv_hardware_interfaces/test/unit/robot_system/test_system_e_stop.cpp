@@ -644,7 +644,7 @@ TEST_F(TestEStop, RepeatedSoftwareTriggerLogsOnce)
   }
   const auto log = testing::internal::GetCapturedStderr();
 
-  const std::string line = "E-Stop triggered in software";
+  const std::string line = "E-stop triggered in software";
   std::size_t count = 0;
   for (auto pos = log.find(line); pos != std::string::npos; pos = log.find(line, pos + 1)) {
     ++count;

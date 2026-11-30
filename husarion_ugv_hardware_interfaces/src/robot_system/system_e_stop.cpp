@@ -71,15 +71,15 @@ bool EStop::ReadEStopState()
       if (hardware_line_latched_ && software_trigger_requested_) {
         software_trigger_requested_ = false;
         edge_message =
-          "E-Stop ASSERTED on the hardware line after the software trigger requested by this "
+          "E-stop ASSERTED on the hardware line after the software trigger requested by this "
           "driver.";
       } else if (hardware_line_latched_) {
         diagnostics_->SetSource(EStopLatchSource::HARDWARE);
         edge_message =
-          "E-Stop ASSERTED on the hardware line - stopped by a device outside this driver (e-stop "
+          "E-stop ASSERTED on the hardware line - stopped by a device outside this driver (e-stop "
           "button, Roboteq fault or the safety board watchdog). No software trigger was requested.";
       } else {
-        edge_message = "E-Stop hardware line released.";
+        edge_message = "E-stop hardware line released.";
       }
     }
 
@@ -142,7 +142,7 @@ void EStop::TriggerEStop()
 
   // Only the trigger that latches it is logged: a communication error triggers on every cycle.
   if (newly_triggered) {
-    std::cerr << "E-Stop triggered in software by this driver." << std::endl;
+    std::cerr << "E-stop triggered in software by this driver." << std::endl;
   }
 }
 
@@ -193,7 +193,7 @@ void EStop::ResetEStop()
   }
 
   // The reset marks the line released itself, so the read path sees no edge for it.
-  std::cerr << "E-Stop reset, hardware line released." << std::endl;
+  std::cerr << "E-stop reset, hardware line released." << std::endl;
 }
 
 bool EStop::TriggerSince(const std::uint64_t triggers_before) const

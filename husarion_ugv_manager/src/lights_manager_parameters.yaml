@@ -35,7 +35,7 @@ lights_manager:
 
         low:
           type: double
-          default_value: 0.4
+          default_value: 0.3
           description: If the battery percentage drops below this value, the animation indicating a low battery state will start being displayed.
           validation: { bounds<>: [0.0, 1.0] }
 

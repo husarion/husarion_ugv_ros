@@ -19,6 +19,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,7 @@
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/canopen_manager.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/robot_driver.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/roboteq_error_filter.hpp"
+#include "husarion_ugv_hardware_interfaces/robot_system/system_diagnostics_state.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/system_e_stop.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/system_ros_interface.hpp"
 
@@ -111,8 +113,6 @@ protected:
   void UpdateEStopState();
 
   virtual void UpdateHwStates() = 0;
-  // Possible but needs changes in robot driver. Returns whether motor states PDO data is currently
-  // timed out.
   virtual bool UpdateMotorsStateDataTimedOut() = 0;
   void UpdateCANopenResyncWatchdog(const bool data_timed_out);
   bool AreVelocityCommandsNearZero();
@@ -130,6 +130,46 @@ protected:
 
   virtual void DiagnoseErrors(diagnostic_updater::DiagnosticStatusWrapper & status) = 0;
   virtual void DiagnoseStatus(diagnostic_updater::DiagnosticStatusWrapper & status) = 0;
+  void DiagnoseEStop(diagnostic_updater::DiagnosticStatusWrapper & status);
+
+  struct DriverDiagnosticData
+  {
+    DriverNames id;
+    std::string name;
+    std::string right_motor;
+    std::string left_motor;
+    DriverData data;
+  };
+
+  virtual std::vector<DriverDiagnosticData> CreateDriversDiagnosticData() = 0;
+  // The control loop is the only writer of the driver data, so the diagnostic thread reads a copy
+  // the loop makes when the lock is free. The loop never waits for the diagnostics.
+  void UpdateDriversDiagnosticData();
+  std::vector<DriverDiagnosticData> GetDriversDiagnosticData();
+
+  void DiagnoseDriversStatus(
+    diagnostic_updater::DiagnosticStatusWrapper & status, const std::string & robot_name);
+
+  /**
+   * @brief A single late PDO is a WARN: the error filter escalates it to an ERROR once it
+   * repeats.
+   */
+  void DiagnoseDriversErrors(diagnostic_updater::DiagnosticStatusWrapper & status);
+
+  void UpdateReadCycleMax();
+
+  // Called by UpdateFlagErrors() before the error filter update, with whether every driver and
+  // whether any driver reports the emergency stop fault. Ends a torque request once the flags
+  // confirm it.
+  void UpdateTorqueRequest(
+    const bool emergency_stop_set_on_all, const bool emergency_stop_set_on_any);
+  bool IsFlagErrorOnlyTorqueDisable(const DriverData & data) const;
+  void SetTorqueRequest(const TorqueRequest request);
+  void MarkRelatchAfterRefusedReset();
+
+  // 10 C below the 85 C overheat limit of the Roboteq configuration the robots ship with, at which
+  // the controller stops the motors.
+  static constexpr float kHeatsinkTemperatureWarn = 75.0F;
 
   const size_t joint_size_;
 
@@ -152,6 +192,15 @@ protected:
   std::shared_ptr<GPIOControllerInterface> gpio_controller_;
   std::shared_ptr<RobotDriverInterface> robot_driver_;
   std::shared_ptr<EStopInterface> e_stop_;
+  // Kept apart from e_stop_, so the diagnostic tasks do not depend on the teardown joining the
+  // diagnostic executor before it resets e_stop_.
+  std::shared_ptr<EStopDiagnostics> e_stop_diagnostics_;
+  // Same for the IO lines, which live in system_ros_interface_.
+  std::shared_ptr<const IOStateDiagnosticsStore> io_state_diagnostics_;
+  SystemDiagnosticsState diagnostics_state_;
+  std::mutex drivers_diagnostic_data_mtx_;
+  std::vector<DriverDiagnosticData> drivers_diagnostic_data_;
+  bool drivers_diagnostic_data_valid_ = false;
 
   DrivetrainSettings drivetrain_settings_;
   CANopenSettings canopen_settings_;

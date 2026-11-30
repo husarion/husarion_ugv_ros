@@ -2,6 +2,9 @@
   ekf_filter:
     ros__parameters:
       frequency: 50.0
+      # robot_localization ticks the odometry/filtered frequency diagnostic only with it, so without
+      # it that diagnostic always reports no events.
+      print_diagnostics: true
       sensor_timeout: 0.05
       two_d_mode: true
 

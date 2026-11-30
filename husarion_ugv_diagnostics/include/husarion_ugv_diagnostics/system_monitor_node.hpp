@@ -64,6 +64,9 @@ protected:
    */
   husarion_ugv_msgs::msg::SystemStatus SystemStatusToMessage(const SystemStatus & status);
 
+  void DiagnoseSystemStatus(
+    const SystemStatus & system_status, diagnostic_updater::DiagnosticStatusWrapper & status) const;
+
 private:
   void TimerCallback();
   void DiagnoseSystem(diagnostic_updater::DiagnosticStatusWrapper & status);

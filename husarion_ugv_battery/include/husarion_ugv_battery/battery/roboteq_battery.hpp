@@ -75,6 +75,7 @@ private:
   float voltage_raw_;
   float current_raw_;
   RobotDriverStateMsg::SharedPtr driver_state_;
+  RobotDriverStateMsg::SharedPtr protection_fed_driver_state_;
 
   std::unique_ptr<husarion_ugv_utils::MovingAverage<float>> voltage_ma_;
   std::unique_ptr<husarion_ugv_utils::MovingAverage<float>> current_ma_;

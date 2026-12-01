@@ -63,6 +63,14 @@ def generate_launch_description():
         choices=["lynx", "panther"],
     )
 
+    e_stop_reset_while_charging = LaunchConfiguration("e_stop_reset_while_charging")
+    declare_e_stop_reset_while_charging_arg = DeclareLaunchArgument(
+        "e_stop_reset_while_charging",
+        default_value="False",
+        description="Allow an e-stop reset while the robot is connected to a charger.",
+        choices=["True", "true", "False", "false"],
+    )
+
     use_madgwick_filter = LaunchConfiguration("use_madgwick_filter")
     declare_use_madgwick_filter_arg = DeclareLaunchArgument(
         "use_madgwick_filter",
@@ -147,6 +155,7 @@ def generate_launch_description():
             "robot_model": robot_model,
             "log_level": log_level,
             "use_madgwick_filter": use_madgwick_filter,
+            "e_stop_reset_while_charging": e_stop_reset_while_charging,
         }.items(),
     )
 
@@ -260,6 +269,7 @@ def generate_launch_description():
         declare_common_dir_path_arg,
         declare_robot_model_arg,  # robot_model is used by wheel_type
         declare_use_madgwick_filter_arg,
+        declare_e_stop_reset_while_charging_arg,
         declare_wheel_type_arg,  # wheel_type is used by controller_config_path
         declare_controller_config_path_arg,
         declare_controller_overlay_config_path_arg,

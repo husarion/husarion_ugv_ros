@@ -17,11 +17,15 @@ Plugins for Panther and Lynx are based on an abstraction called UGVSystem. Most 
 - `hardware/io_state` [*husarion_ugv_msgs/IOState*]: Current IO state.
 - `hardware/robot_driver_state` [*husarion_ugv_msgs/RobotDriverState*]: Current motor controllers' state and error flags.
 
+#### Subscribers
+
+- `battery/protection` [*husarion_ugv_msgs/BatteryProtection*]: Battery undervoltage protection state. Only with `uvp_enable`.
+
 #### Diagnostics
 
 The `diagnostics` topic carries three tasks of the `hardware_controller` node:
 
-- `E-stop`: whether the E-stop is latched and what latched it: the driver start (the safety board powers up latched), software (a service call, a communication error, a deactivation or a shutdown), or the hardware line with no software trigger (an e-stop button, a Roboteq fault or the safety board watchdog), plus the last refused reset. Only a latch by the hardware line is a WARN.
+- `E-stop`: whether the E-stop is latched and what latched it: the driver start (the safety board powers up latched), software (a service call, a communication error, a deactivation or a shutdown), or the hardware line with no software trigger (an e-stop button, a Roboteq fault or the safety board watchdog), plus the last refused reset. Only a latch by the hardware line or by the battery undervoltage protection is a WARN. With `uvp_enable` it also shows the UVP state, the drive window and the age of the protection data.
 - `System errors`: the motor controller faults and the latched driver errors. Conditions that do not stop the robot, such as a late PDO, an active current limit or a safety stop with the E-stop released, are WARN. Motor torque disabled on request is a WARN too. While it is off on request, a real emergency stop fault of a motor controller looks the same as the request.
 - `System status`: voltages, currents and temperatures of each motor controller, the IO lines, the longest period between two reads since the last report and the PDO timeouts in the last hour.
 
@@ -32,7 +36,7 @@ Earlier versions named the tasks `system errors` and `system status`, keyed the 
 - `hardware/aux_power_enable` [*std_srvs/SetBool*]: Enables or disables AUX power.
 - `hardware/charger_enable` [*std_srvs/SetBool*]: Enables or disables charger.
 - `hardware/digital_power_enable` [*std_srvs/SetBool*]: Enables or disables digital power.
-- `hardware/e_stop_reset` [*std_srvs/Trigger*]: Resets E-stop.
+- `hardware/e_stop_reset` [*std_srvs/Trigger*]: Resets E-stop. Refused while the robot is connected to a charger (the `CHRG_SENSE` line), or when the charger state cannot be read, unless `e_stop_reset_while_charging` is true.
 - `hardware/e_stop_trigger` [*std_srvs/Trigger*]: Triggers E-stop.
 - `hardware/fan_enable` [*std_srvs/SetBool*]: Enables or disables fan.
 - `hardware/led_control_enable` [*std_srvs/SetBool*]: Enables or disables SBC (Single Board Computer) control over the LEDs.
@@ -89,6 +93,11 @@ Real-time thread CPUs. Each thread pins itself to the given CPU when it starts, 
 - `rpdo_dispatch_cpu` [*int*, default: **-1**]: CPU of the RPDO dispatch threads.
 - `gpio_watchdog_cpu` [*int*, default: **-1**]: CPU of the safety watchdog thread. The thread is created once when the GPIO controller starts and parks while the e-stop is latched, so it keeps its CPU and priority across e-stop resets.
 - `gpio_monitor_cpu` [*int*, default: **-1**]: CPU of the GPIO monitor thread.
+
+E-stop
+
+- `uvp_enable` [*bool*, default: **false**]: The e-stop guard of the battery undervoltage protection. The robot description sets it to true; it is not a launch argument. In `STOP` mode the system latches the e-stop at a UVP trip reported on `battery/protection`, and after any release of the e-stop while UVP is latched it latches it again when the drive window ends, logging the window at the trigger and at the release. It never releases the e-stop itself. The "E-stop" diagnostic task shows UVP as the cause, the drive window left and an ERROR when the protection data is stale. See [Battery undervoltage protection](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp).
+- `e_stop_reset_while_charging` [*bool*, default: **false**]: Allow an e-stop reset while the robot is connected to a charger. From the `e_stop_reset_while_charging` launch argument. With false a reset is refused while the `CHRG_SENSE` line reports a charger, and also when its state cannot be read; the refusal is in the "E-stop" diagnostic task.
 
 PantherSystem additional CAN settings
 

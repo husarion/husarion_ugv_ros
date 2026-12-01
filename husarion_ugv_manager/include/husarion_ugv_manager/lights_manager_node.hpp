@@ -27,11 +27,13 @@
 
 #include "husarion_ugv_msgs/msg/battery_protection.hpp"
 #include "husarion_ugv_msgs/msg/led_animation.hpp"
+#include "husarion_ugv_msgs/srv/set_led_animation.hpp"
 
 #include "husarion_ugv_utils/moving_average.hpp"
 
 #include "husarion_ugv_manager/behavior_tree_manager.hpp"
 #include "husarion_ugv_manager/charge_asap_indicator.hpp"
+#include "husarion_ugv_manager/drive_window_indicator.hpp"
 #include "husarion_ugv_manager/lights_manager_parameters.hpp"
 
 namespace husarion_ugv_manager
@@ -41,6 +43,7 @@ using BatteryProtectionMsg = husarion_ugv_msgs::msg::BatteryProtection;
 using BatteryStateMsg = sensor_msgs::msg::BatteryState;
 using BoolMsg = std_msgs::msg::Bool;
 using LEDAnimationMsg = husarion_ugv_msgs::msg::LEDAnimation;
+using SetLEDAnimationSrv = husarion_ugv_msgs::srv::SetLEDAnimation;
 
 /**
  * @brief This class is responsible for creating a BehaviorTree responsible for lights management,
@@ -76,6 +79,7 @@ private:
   void EStopCB(const BoolMsg::SharedPtr e_stop);
   void LightsTreeTimerCB();
   void ProtectionCB(const BatteryProtectionMsg::SharedPtr msg);
+  void DriveWindowTimerCB();
 
   float update_charging_anim_step_;
 
@@ -89,6 +93,9 @@ private:
   // Only when the battery undervoltage protection is enabled.
   rclcpp::Subscription<BatteryProtectionMsg>::SharedPtr protection_sub_;
   ChargeAsapIndicator charge_asap_indicator_;
+  rclcpp::Client<SetLEDAnimationSrv>::SharedPtr set_animation_client_;
+  rclcpp::TimerBase::SharedPtr drive_window_timer_;
+  DriveWindowIndicator drive_window_indicator_;
 
   std::unique_ptr<husarion_ugv_utils::MovingAverage<double>> battery_percent_ma_;
   BT::BehaviorTreeFactory factory_;

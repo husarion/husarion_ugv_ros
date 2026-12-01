@@ -292,6 +292,13 @@ if(BUILD_TESTING)
   target_link_libraries(${PROJECT_NAME}_test_lights_manager_uvp
                         ${PROJECT_NAME}_common lights_manager_parameters)
 
+  ament_add_gtest(${PROJECT_NAME}_test_drive_window_indicator
+                  test/test_drive_window_indicator.cpp)
+  target_include_directories(
+    ${PROJECT_NAME}_test_drive_window_indicator
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+           $<INSTALL_INTERFACE:include>)
+
   ament_add_gtest(${PROJECT_NAME}_test_charge_asap_indicator
                   test/test_charge_asap_indicator.cpp)
   target_include_directories(

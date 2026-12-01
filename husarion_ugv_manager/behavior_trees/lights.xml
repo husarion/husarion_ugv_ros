@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <root BTCPP_format="4">
   <BehaviorTree ID="BatteryAnimationSubtree">
-    <Sequence>
+    <Sequence _skipIf="uvp_drive_window">
       <Parallel name="ChargingSequence"
                 failure_count="1"
                 success_count="-1"

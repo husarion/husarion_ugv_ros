@@ -341,8 +341,11 @@ TEST_F(TestUvpDetector, TripCurrentIsTheCurrentOfTheTripRead)
   detector_->FeedCurrent(0, 3.0f);
   Feed(30.0f);
   EXPECT_FLOAT_EQ(3.0f, detector_->GetTripCurrent(0));
+  const auto latch_revision = detector_->GetLatchRevision();
   detector_->FeedCurrent(0, 12.5f);
   EXPECT_FLOAT_EQ(12.5f, detector_->GetTripCurrent(0));
+  // The completed trip record is written to the latch again.
+  EXPECT_EQ(latch_revision + 1, detector_->GetLatchRevision());
   detector_->FeedCurrent(0, 1.0f);
   EXPECT_FLOAT_EQ(12.5f, detector_->GetTripCurrent(0));
 }

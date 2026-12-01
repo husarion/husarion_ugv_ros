@@ -191,9 +191,11 @@ bool EStop::TriggerEStopFromUVP()
 {
   // Requested and not applied until it is, so a reset refuses it and ReadEStopState() reports the
   // e-stop latched from here on, also while a reset or a reader holds the mutex.
-  // Counted unapplied before requested, so a reset that sees the request finds it to apply.
-  uvp_triggers_unapplied_++;
+  // Counted requested before unapplied, so applying it can never make the applied count catch up
+  // with an ordinary trigger still waiting for the mutex. A reset that sees the request before it
+  // is counted unapplied is refused and the trigger is applied on the next cycle.
   triggers_requested_++;
+  uvp_triggers_unapplied_++;
   gpio_controller_->InterruptEStopReset();
 
   // A GPIO reset can hold the mutex for up to 200 ms, and an interrupt that lands between its two

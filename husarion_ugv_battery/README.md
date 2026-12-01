@@ -70,7 +70,7 @@ The parameters are read once at start and are read-only. A value outside its ran
 - `uvp.clear_hysteresis_v` [*float*, default: **0.5**]: Voltage above the UVP threshold needed, while charging, to clear UVP, 0.2-2.0 V.
 - `uvp.mode` [*string*, default: **STOP**]: `STOP` or `SHUTDOWN`.
 - `uvp.stop_timeout_min` [*int*, default: **5**]: Minutes without charging before the shutdown in `STOP` mode, 1-60, or 998, which turns the reactions off.
-- `uvp.aux_off_at_trip` [*bool*, default: **false**]: Turn the AUX power off at the trip in `STOP` mode.
+- `uvp.aux_off_at_trip` [*bool*, default: **false**]: Turn the AUX power off at the trip in `STOP` mode. The battery driver only publishes the setting; the safety manager of `husarion_ugv_manager` switches the AUX power off. Without the safety manager nothing does.
 - `uvp.drive_window_s` [*float*, default: **60**]: Seconds the robot may drive after an e-stop reset while UVP is latched, 10-300. The hardware system does not trust the topic either: a value that is not a finite positive number there means 60 s, and a longer one 300 s.
 - `uvp.shutdown_hosts_timeout_s` [*float*, default: **10**]: Upper bound of the wait for each user computer in the UVP shutdown, 1-30 s.
 - `uvp.charging_debounce_s` [*float*, default: **5**]: Seconds the charging must last before it counts, 1-30.

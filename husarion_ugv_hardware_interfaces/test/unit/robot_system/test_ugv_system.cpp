@@ -1032,6 +1032,19 @@ TEST_F(TestUGVSystemUVP, ReconfigureWithALatchedTripTriggersAgain)
   rclcpp::shutdown();
 }
 
+TEST_F(TestUGVSystemUVP, NegativeTripStampDoesNotThrow)
+{
+  rclcpp::init(0, nullptr);
+  Configure(true);
+  // rclcpp::Time refuses a negative stamp; the callback must still take the message.
+  auto msg = UVPMsg(60.0f);
+  msg.trip_stamp.sec = -5;
+  protection_pub_->publish(msg);
+  ASSERT_TRUE(ReadUntil([this]() { return triggers_ == 1; }, std::chrono::milliseconds(3000)));
+
+  rclcpp::shutdown();
+}
+
 TEST_F(TestUGVSystemUVP, RefusedTriggerIsRetriedNextCycle)
 {
   rclcpp::init(0, nullptr);

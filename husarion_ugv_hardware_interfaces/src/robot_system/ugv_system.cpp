@@ -966,7 +966,9 @@ void UGVSystem::ProtectionCB(const std::shared_ptr<const BatteryProtectionMsg> m
                                          << " s.");
   }
   input.trip_id = msg->trip_id;
-  input.trip_stamp_ns = rclcpp::Time(msg->trip_stamp).nanoseconds();
+  // Only an identity of the trip, and rclcpp::Time throws on a negative stamp from the topic.
+  input.trip_stamp_ns = static_cast<std::int64_t>(msg->trip_stamp.sec) * 1000000000LL +
+                        msg->trip_stamp.nanosec;
   uvp_input_.writeFromNonRT(input);
   uvp_last_msg_ns_.store(EStopDiagnostics::SteadyNowNs());
 }
@@ -1160,7 +1162,7 @@ void UGVSystem::DiagnoseUVP(
   status.add("UVP data age (s)", age);
   if (age > kUVPTopicStaleTimeout) {
     level = diagnostic_updater::DiagnosticStatusWrapper::ERROR;
-    message = "Battery protection data is stale, the protection cannot act.";
+    message = "Battery protection data is stale, the guard acts on the last state it received.";
   }
 }
 

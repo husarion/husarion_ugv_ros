@@ -193,6 +193,7 @@ void UvpDetector::FeedCurrent(const std::size_t battery_index, const float curre
     battery.trip_current_pending = false;
     battery.trip_current = current;
     ++revision_;
+    ++latch_revision_;
   }
 }
 

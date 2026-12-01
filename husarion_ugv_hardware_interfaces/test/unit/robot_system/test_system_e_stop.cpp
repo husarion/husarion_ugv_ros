@@ -578,9 +578,11 @@ TEST_F(TestEStop, UVPTriggerDuringAGPIOResetDoesNotWaitForIt)
   });
   reset_entered.get_future().wait();
 
-  const auto start = std::chrono::steady_clock::now();
-  EXPECT_FALSE(e_stop_->TriggerEStopFromUVP());
-  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(200));
+  // On a worker, so a trigger that waits for the reset fails the test instead of hanging it.
+  auto uvp_trigger = std::async(
+    std::launch::async, [this]() { return e_stop_->TriggerEStopFromUVP(); });
+  const bool returned_during_reset = uvp_trigger.wait_for(std::chrono::milliseconds(200)) ==
+                                     std::future_status::ready;
 
   std::atomic_int triggers_after_reset{0};
   ON_CALL(*gpio_controller_, EStopTrigger()).WillByDefault(Invoke([&]() {
@@ -588,6 +590,8 @@ TEST_F(TestEStop, UVPTriggerDuringAGPIOResetDoesNotWaitForIt)
   }));
   release_reset.set_value();
   reset.join();
+  ASSERT_TRUE(returned_during_reset);
+  EXPECT_FALSE(uvp_trigger.get());
   EXPECT_THAT(reset_error, testing::HasSubstr("triggered during the reset"));
   // The line the GPIO reset released is latched again before the reset lets go of the mutex.
   EXPECT_EQ(1, triggers_after_reset.load());
@@ -1186,7 +1190,12 @@ TEST_F(TestEStop, ConcurrentResetTorqueUVPAndClose)
       }
     });
 
-    ASSERT_EQ(uvp.wait_for(std::chrono::seconds(30)), std::future_status::ready);
+    // The other workers are stopped before a failed wait returns, so it fails instead of hanging.
+    const bool uvp_done = uvp.wait_for(std::chrono::seconds(30)) == std::future_status::ready;
+    if (!uvp_done) {
+      stop = true;
+    }
+    ASSERT_TRUE(uvp_done) << "round " << round;
     e_stop.Close();
     const int gpio_resets_at_close = gpio_resets.load();
     closed = true;

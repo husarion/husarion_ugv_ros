@@ -106,6 +106,12 @@ ProtectionPublisher::ProtectionPublisher(
   last_state_ = detector_->GetState();
   written_latch_revision_ = detector_->GetLatchRevision();
 
+  protection_pub_ = node->create_publisher<BatteryProtectionMsg>(
+    "battery/protection", rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
+
+  diagnostic_updater_->add("Battery protection", this, &ProtectionPublisher::Diagnose);
+
+  // Last, because a constructor that throws runs no destructor to remove the observers.
   for (std::size_t i = 0; i < batteries_.size(); ++i) {
     batteries_[i]->SetProtectionObservers(
       [this, i](const float voltage, const bool temperature_valid) {
@@ -113,11 +119,6 @@ ProtectionPublisher::ProtectionPublisher(
       },
       [this, i](const float current) { detector_->FeedCurrent(i, current); });
   }
-
-  protection_pub_ = node->create_publisher<BatteryProtectionMsg>(
-    "battery/protection", rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
-
-  diagnostic_updater_->add("Battery protection", this, &ProtectionPublisher::Diagnose);
 
   RCLCPP_INFO_STREAM(
     GetLogger(), "Battery undervoltage protection enabled: UVP at "

@@ -334,3 +334,15 @@ led_animations:
         animation:
           image: $(find husarion_ugv_lights)/animations/lynx/flood_light.png
           duration: 3
+
+  - id: 18
+    name: UVP_DRIVE_WINDOW
+    priority: 2
+    animations:
+      - type: husarion_ugv_lights::CountdownBarAnimation
+        segments: all
+        animation:
+          color: 0xFFAA00
+          warning_color: 0xFF0000
+          warning_time: 10
+          blink_frequency: 2

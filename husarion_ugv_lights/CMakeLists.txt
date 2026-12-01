@@ -47,8 +47,10 @@ target_link_libraries(
 
 pluginlib_export_plugin_description_file(${PROJECT_NAME} plugins.xml)
 
-add_library(animation_plugins SHARED src/animation/image_animation.cpp
-                                     src/animation/moving_image_animation.cpp)
+add_library(
+  animation_plugins SHARED
+  src/animation/countdown_bar_animation.cpp src/animation/image_animation.cpp
+  src/animation/moving_image_animation.cpp)
 target_link_libraries(animation_plugins ${PROJECT_NAME}_common)
 
 target_link_libraries(animation_plugins png yaml-cpp)
@@ -125,6 +127,14 @@ if(BUILD_TESTING)
                         ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_moving_image_animation png
                         yaml-cpp)
+
+  ament_add_gtest(
+    ${PROJECT_NAME}_test_countdown_bar_animation
+    test/unit/animation/test_countdown_bar_animation.cpp
+    src/animation/countdown_bar_animation.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_countdown_bar_animation
+                        ${PROJECT_NAME}_common)
+  target_link_libraries(${PROJECT_NAME}_test_countdown_bar_animation yaml-cpp)
 
   ament_add_gtest(
     ${PROJECT_NAME}_test_led_panel test/unit/led_components/test_led_panel.cpp

@@ -5,4 +5,7 @@
   <class type="husarion_ugv_lights::MovingImageAnimation" base_class_type="husarion_ugv_lights::Animation">
     <description>Animation processed from an image with ability to change animation plcement</description>
   </class>
+  <class type="husarion_ugv_lights::CountdownBarAnimation" base_class_type="husarion_ugv_lights::Animation">
+    <description>Bar that shrinks over a countdown given in the param, blinking at its end</description>
+  </class>
 </library>

@@ -42,8 +42,10 @@ public:
 class APA102Wrapper : public husarion_ugv_lights::APA102
 {
 public:
-  APA102Wrapper(std::shared_ptr<MockSPIDevice> spi_device, const std::string & device_name)
-  : APA102(spi_device, device_name)
+  APA102Wrapper(
+    std::shared_ptr<MockSPIDevice> spi_device, const std::string & device_name,
+    const std::uint32_t speed = kDefaultSPISpeedHz)
+  : APA102(spi_device, device_name, speed, false)
   {
   }
 
@@ -230,6 +232,89 @@ TEST_F(TestAPA102, RGBAFrameToBGRBufferMatchesGammaFormula)
     EXPECT_EQ(buffer[led + 2], std::uint8_t(pow(v / 255.0, gamma) * 255)) << "green " << v;
     EXPECT_EQ(buffer[led + 3], std::uint8_t(pow(v / 255.0, gamma) * 245)) << "red " << v;
   }
+}
+
+class TestAPA102Transfers : public testing::Test
+{
+protected:
+  // Sends one frame of num_led LEDs and returns the transfers the ioctl was given.
+  std::vector<struct spi_ioc_transfer> SendFrame(
+    const std::size_t num_led, const int ioctl_return = 1)
+  {
+    auto spi_device = std::make_shared<MockSPIDevice::NiceMock>();
+    APA102Wrapper apa102(spi_device, kMockDeviceName, 4000000);
+
+    std::vector<struct spi_ioc_transfer> transfers;
+    expected_bytes_ = num_led * 4 + 8;
+    ON_CALL(*spi_device, IOControl(testing::_, testing::_, testing::_))
+      .WillByDefault(testing::Return(0));
+    for (std::size_t n = 1; n <= 4; n++) {
+      ON_CALL(*spi_device, IOControl(testing::_, SPI_IOC_MESSAGE(n), testing::_))
+        .WillByDefault([&transfers, n, ioctl_return](int, unsigned long, const void * arg) {
+          const auto * tr = static_cast<const struct spi_ioc_transfer *>(arg);
+          transfers.assign(tr, tr + n);
+          return ioctl_return;
+        });
+    }
+
+    apa102.SetPanel(std::vector<std::uint8_t>(num_led * 4, 128));
+    return transfers;
+  }
+
+  void ExpectContiguous(const std::vector<struct spi_ioc_transfer> & transfers)
+  {
+    std::size_t total = 0;
+    for (std::size_t i = 0; i < transfers.size(); i++) {
+      EXPECT_EQ(transfers[i].tx_buf, transfers[0].tx_buf + total);
+      EXPECT_EQ(transfers[i].rx_buf, 0u);
+      EXPECT_EQ(transfers[i].speed_hz, 4000000u);
+      EXPECT_EQ(transfers[i].bits_per_word, 8);
+      EXPECT_EQ(transfers[i].cs_change, 0);
+      total += transfers[i].len;
+    }
+    EXPECT_EQ(total, expected_bytes_);
+  }
+
+  std::size_t expected_bytes_ = 0;
+};
+
+TEST_F(TestAPA102Transfers, WholeFrameByDefault)
+{
+  const auto transfers = SendFrame(24);
+  ASSERT_EQ(transfers.size(), 1u);
+  EXPECT_EQ(transfers[0].len, 104u);
+  ExpectContiguous(transfers);
+}
+
+TEST_F(TestAPA102Transfers, FailedTransferThrows)
+{
+  EXPECT_THROW(SendFrame(46, -1), std::ios_base::failure);
+}
+
+TEST(TestEffectiveSPISpeed, CommonClocksAtPi4CoreClock)
+{
+  constexpr std::uint64_t core = 500000000;
+  EXPECT_EQ(husarion_ugv_lights::EffectiveSPISpeed(core, 800000), 798722u);
+  EXPECT_EQ(husarion_ugv_lights::EffectiveSPISpeed(core, 1000000), 1000000u);
+  EXPECT_EQ(husarion_ugv_lights::EffectiveSPISpeed(core, 2000000), 2000000u);
+  EXPECT_EQ(husarion_ugv_lights::EffectiveSPISpeed(core, 4000000), 3968253u);
+  EXPECT_EQ(husarion_ugv_lights::EffectiveSPISpeed(core, 8000000), 7812500u);
+}
+
+TEST(TestEffectiveSPISpeed, NeverAboveRequest)
+{
+  constexpr std::uint64_t core = 500000000;
+  for (std::uint32_t hz = 100000; hz <= 20000000; hz += 99991) {
+    EXPECT_LE(husarion_ugv_lights::EffectiveSPISpeed(core, hz), hz);
+  }
+}
+
+TEST(TestEffectiveSPISpeed, DividerLimits)
+{
+  constexpr std::uint64_t core = 500000000;
+  EXPECT_EQ(husarion_ugv_lights::EffectiveSPISpeed(core, 300000000), 250000000u);
+  EXPECT_EQ(husarion_ugv_lights::EffectiveSPISpeed(core, 1000), 7629u);
+  EXPECT_EQ(husarion_ugv_lights::EffectiveSPISpeed(core, 0), 7629u);
 }
 
 int main(int argc, char ** argv)

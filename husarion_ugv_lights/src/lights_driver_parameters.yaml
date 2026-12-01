@@ -11,12 +11,19 @@ lights_driver:
     description: LED global brightness. The range should be between [0.0, 1.0].
     validation: { bounds<>: [0.0, 1.0] }
 
+  led_output_enabled:
+    type: bool
+    default_value: true
+    description: Startup state of the physical LED output. When false frames are still received
+      but not written to the strips. Switched at runtime with the lights/enable service.
+
   led_control_retry_forever:
     type: bool
     default_value: true
     description: Keep asking the hardware for LED control at startup until it is granted. When
       false the driver gives up after three attempts and exits. Control lost later, for example
       when the hardware interface restarts, is not asked for again.
+
 
   channel_1_num_led:
     type: int

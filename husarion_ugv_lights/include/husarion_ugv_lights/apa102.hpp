@@ -102,8 +102,11 @@ class APA102 : public APA102Interface
 public:
   APA102(
     SPIDeviceInterface::SharedPtr spi_device, const std::string & device_name,
-    const std::uint32_t speed = 800000, const bool cs_high = false);
+    const std::uint32_t speed = kDefaultSPISpeedHz, const bool cs_high = false);
   ~APA102();
+
+  // The SPI clock the strips run with unless configured otherwise.
+  static constexpr std::uint32_t kDefaultSPISpeedHz = 800000;
 
   /**
    * @brief Set APA102 LED global brightness
@@ -177,6 +180,19 @@ private:
   const std::uint32_t speed_;
   const int file_descriptor_;
 };
+
+/**
+ * @brief SPI clock the Raspberry Pi controller (spi-bcm2835) really runs for a requested clock
+ *
+ * The controller divides its core clock by an even divider, rounded up so the clock never exceeds
+ * the request.
+ *
+ * @param core_clock_hz Clock feeding the SPI controller
+ * @param requested_hz Requested SPI clock
+ * @return The effective SPI clock in Hz
+ */
+std::uint32_t EffectiveSPISpeed(
+  const std::uint64_t core_clock_hz, const std::uint32_t requested_hz);
 
 }  // namespace husarion_ugv_lights
 

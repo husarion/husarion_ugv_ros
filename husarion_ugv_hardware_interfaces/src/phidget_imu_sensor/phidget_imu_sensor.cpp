@@ -24,6 +24,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "imu_filter_madgwick/imu_filter.h"
@@ -48,9 +49,10 @@
 namespace husarion_ugv_hardware_interfaces
 {
 
-CallbackReturn PhidgetImuSensor::on_init(const hardware_interface::HardwareInfo & hardware_info)
+CallbackReturn PhidgetImuSensor::on_init(
+  const hardware_interface::HardwareComponentInterfaceParams & params)
 {
-  if (hardware_interface::SensorInterface::on_init(hardware_info) != CallbackReturn::SUCCESS) {
+  if (hardware_interface::SensorInterface::on_init(params) != CallbackReturn::SUCCESS) {
     return CallbackReturn::ERROR;
   }
 
@@ -164,14 +166,15 @@ CallbackReturn PhidgetImuSensor::on_error(const rclcpp_lifecycle::State &)
   return CallbackReturn::SUCCESS;
 }
 
-std::vector<StateInterface> PhidgetImuSensor::export_state_interfaces()
+std::vector<StateInterface::ConstSharedPtr> PhidgetImuSensor::on_export_state_interfaces()
 {
-  std::vector<StateInterface> state_interfaces;
+  auto state_interfaces = SensorInterface::on_export_state_interfaces();
 
+  imu_state_handles_.clear();
+  const auto & sensor = info_.sensors.at(0);
   for (size_t i = 0; i < kImuInterfacesSize; i++) {
-    state_interfaces.emplace_back(
-      info_.sensors.at(0).name, info_.sensors.at(0).state_interfaces.at(i).name,
-      &imu_sensor_state_.at(i));
+    imu_state_handles_.push_back(
+      get_state_interface_handle(sensor.name + "/" + sensor.state_interfaces.at(i).name));
   }
 
   return state_interfaces;
@@ -182,6 +185,10 @@ return_type PhidgetImuSensor::read(
 {
   if (!imu_connected_) {
     return return_type::ERROR;
+  }
+
+  for (size_t i = 0; i < imu_state_handles_.size(); i++) {
+    std::ignore = set_state(imu_state_handles_[i], imu_sensor_state_[i], false);
   }
   return return_type::OK;
 }

@@ -23,6 +23,7 @@
 #include <gmock/gmock.h>
 
 #include <diagnostic_updater/diagnostic_status_wrapper.hpp>
+#include <hardware_interface/types/hardware_component_interface_params.hpp>
 
 #include "husarion_ugv_hardware_interfaces/robot_system/gpio/gpio_controller.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/driver.hpp"
@@ -33,6 +34,14 @@
 
 namespace husarion_ugv_hardware_interfaces_test
 {
+
+inline hardware_interface::HardwareComponentInterfaceParams MakeHardwareComponentParams(
+  const hardware_interface::HardwareInfo & hardware_info)
+{
+  hardware_interface::HardwareComponentInterfaceParams params;
+  params.hardware_info = hardware_info;
+  return params;
+}
 
 class MockRobotDriver : public husarion_ugv_hardware_interfaces::RobotDriverInterface
 {
@@ -130,6 +139,7 @@ hardware_interface::HardwareInfo GenerateDefaultHardwareInfo()
 {
   hardware_interface::HardwareInfo hardware_info;
   hardware_info.name = "test";
+  hardware_info.type = "system";
   hardware_info.hardware_plugin_name = "UGVSystem";
 
   hardware_interface::InterfaceInfo vel_command_interface;

@@ -31,13 +31,20 @@ foreach(PACKAGE IN ITEMS ${PACKAGE_DEPENDENCIES})
   find_package(${PACKAGE} REQUIRED)
 endforeach()
 
+add_library(${PROJECT_NAME}_common INTERFACE)
+target_include_directories(
+  ${PROJECT_NAME}_common
+  INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
+target_link_libraries(
+  ${PROJECT_NAME}_common
+  INTERFACE rclcpp::rclcpp realtime_tools::realtime_tools ${std_msgs_TARGETS}
+            ${std_srvs_TARGETS})
+
 find_package(Qt5 REQUIRED COMPONENTS Core Quick QuickControls2)
 
 add_library(EStopSystem SHARED src/estop_system.cpp)
-target_include_directories(
-  EStopSystem PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-                     $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
-ament_target_dependencies(EStopSystem rclcpp std_msgs std_srvs)
+target_link_libraries(EStopSystem ${PROJECT_NAME}_common)
 target_link_libraries(EStopSystem gz-sim8 gz-plugin2)
 
 set(CMAKE_AUTOMOC ON)
@@ -45,10 +52,7 @@ qt5_add_resources(resources_rcc src/gui/EStop.qrc)
 
 add_library(EStop SHARED include/husarion_ugv_gazebo/gui/e_stop.hpp
                          src/gui/e_stop.cpp ${resources_rcc})
-target_include_directories(
-  EStop PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-               $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
-ament_target_dependencies(EStop rclcpp std_msgs std_srvs)
+target_link_libraries(EStop ${PROJECT_NAME}_common)
 target_link_libraries(
   EStop
   gz-sim8
@@ -59,14 +63,11 @@ target_link_libraries(
   ${Qt5QuickControls2_LIBRARIES})
 
 add_library(LEDStrip SHARED src/led_strip.cpp)
-target_include_directories(
-  LEDStrip PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-                  $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
-ament_target_dependencies(LEDStrip realtime_tools)
+target_link_libraries(LEDStrip ${PROJECT_NAME}_common)
 target_link_libraries(LEDStrip gz-sim8 gz-msgs10 gz-plugin2 gz-transport13)
 
 install(
-  TARGETS EStopSystem EStop LEDStrip
+  TARGETS ${PROJECT_NAME}_common EStopSystem EStop LEDStrip
   EXPORT export_${PROJECT_NAME}
   RUNTIME DESTINATION bin
   LIBRARY DESTINATION lib

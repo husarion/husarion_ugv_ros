@@ -27,10 +27,26 @@ foreach(PACKAGE IN ITEMS ${PACKAGE_DEPENDENCIES})
   find_package(${PACKAGE} REQUIRED)
 endforeach()
 
-function(target_project_include_directories target)
-  target_include_directories(${target}
-                             PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-endfunction()
+add_library(${PROJECT_NAME}_common INTERFACE)
+target_include_directories(
+  ${PROJECT_NAME}_common
+  INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
+target_link_libraries(
+  ${PROJECT_NAME}_common
+  INTERFACE ament_index_cpp::ament_index_cpp
+            behaviortree_cpp::behaviortree_cpp
+            behaviortree_ros2::behaviortree_ros2
+            ${geometry_msgs_TARGETS}
+            ${husarion_ugv_msgs_TARGETS}
+            husarion_ugv_utils::husarion_ugv_utils
+            rclcpp::rclcpp
+            rclcpp_action::rclcpp_action
+            ${sensor_msgs_TARGETS}
+            ${std_msgs_TARGETS}
+            ${std_srvs_TARGETS}
+            tf2_geometry_msgs::tf2_geometry_msgs
+            yaml-cpp::yaml-cpp)
 
 add_library(call_set_bool_service_bt_node SHARED
             src/plugins/action/call_set_bool_service_node.cpp)
@@ -74,24 +90,13 @@ add_library(execute_command_bt_node SHARED
 list(APPEND plugin_libs execute_command_bt_node)
 
 foreach(bt_plugin ${plugin_libs})
-  target_project_include_directories(${bt_plugin})
+  target_link_libraries(${bt_plugin} ${PROJECT_NAME}_common)
   target_compile_definitions(${bt_plugin} PRIVATE BT_PLUGIN_EXPORT)
-  ament_target_dependencies(${bt_plugin} ${PACKAGE_DEPENDENCIES})
 endforeach()
 
 add_executable(safety_manager_node src/safety_manager_node_main.cpp
                                    src/safety_manager_node.cpp)
-target_project_include_directories(safety_manager_node)
-ament_target_dependencies(
-  safety_manager_node
-  behaviortree_ros2
-  geometry_msgs
-  husarion_ugv_msgs
-  husarion_ugv_utils
-  rclcpp
-  sensor_msgs
-  std_msgs
-  tf2_geometry_msgs)
+target_link_libraries(safety_manager_node ${PROJECT_NAME}_common)
 
 generate_parameter_library(safety_manager_parameters
                            src/safety_manager_parameters.yaml)
@@ -100,17 +105,7 @@ target_link_libraries(safety_manager_node ${plugin_libs}
 
 add_executable(lights_manager_node src/lights_manager_node_main.cpp
                                    src/lights_manager_node.cpp)
-target_project_include_directories(lights_manager_node)
-ament_target_dependencies(
-  lights_manager_node
-  behaviortree_ros2
-  geometry_msgs
-  husarion_ugv_msgs
-  husarion_ugv_utils
-  rclcpp
-  sensor_msgs
-  std_msgs
-  tf2_geometry_msgs)
+target_link_libraries(lights_manager_node ${PROJECT_NAME}_common)
 
 generate_parameter_library(lights_manager_parameters
                            src/lights_manager_parameters.yaml)
@@ -214,25 +209,14 @@ if(BUILD_TESTING)
       ${bt_node_test} PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
                              $<INSTALL_INTERFACE:include>)
 
-    ament_target_dependencies(${bt_node_test} ${PACKAGE_DEPENDENCIES})
+    target_link_libraries(${bt_node_test} ${PROJECT_NAME}_common)
     target_link_libraries(${bt_node_test} yaml-cpp)
   endforeach()
 
   ament_add_gtest(${PROJECT_NAME}_test_behavior_tree_utils
                   test/test_behavior_tree_utils.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_behavior_tree_utils
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(
-    ${PROJECT_NAME}_test_behavior_tree_utils
-    behaviortree_cpp
-    behaviortree_ros2
-    husarion_ugv_utils
-    geometry_msgs
-    rclcpp
-    std_srvs
-    tf2_geometry_msgs)
+  target_link_libraries(${PROJECT_NAME}_test_behavior_tree_utils
+                        ${PROJECT_NAME}_common)
 
   ament_add_gtest(${PROJECT_NAME}_test_behavior_tree_manager
                   test/test_behavior_tree_manager.cpp)
@@ -240,26 +224,13 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_behavior_tree_manager
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
            $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(${PROJECT_NAME}_test_behavior_tree_manager
-                            behaviortree_cpp husarion_ugv_utils)
+  target_link_libraries(${PROJECT_NAME}_test_behavior_tree_manager
+                        ${PROJECT_NAME}_common)
 
   ament_add_gtest(${PROJECT_NAME}_test_lights_manager_node
                   test/test_lights_manager_node.cpp src/lights_manager_node.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_lights_manager_node
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(
-    ${PROJECT_NAME}_test_lights_manager_node
-    behaviortree_cpp
-    behaviortree_ros2
-    geometry_msgs
-    husarion_ugv_msgs
-    husarion_ugv_utils
-    rclcpp
-    sensor_msgs
-    std_msgs
-    tf2_geometry_msgs)
+  target_link_libraries(${PROJECT_NAME}_test_lights_manager_node
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_lights_manager_node
                         lights_manager_parameters)
 
@@ -270,38 +241,15 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_lights_behavior_tree
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
            $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(
-    ${PROJECT_NAME}_test_lights_behavior_tree
-    behaviortree_cpp
-    behaviortree_ros2
-    geometry_msgs
-    husarion_ugv_msgs
-    husarion_ugv_utils
-    rclcpp
-    sensor_msgs
-    std_msgs
-    tf2_geometry_msgs)
+  target_link_libraries(${PROJECT_NAME}_test_lights_behavior_tree
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_lights_behavior_tree
                         lights_manager_parameters)
 
   ament_add_gtest(${PROJECT_NAME}_test_safety_manager_node
                   test/test_safety_manager_node.cpp src/safety_manager_node.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_safety_manager_node
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(
-    ${PROJECT_NAME}_test_safety_manager_node
-    behaviortree_cpp
-    behaviortree_ros2
-    geometry_msgs
-    husarion_ugv_msgs
-    husarion_ugv_utils
-    rclcpp
-    sensor_msgs
-    std_msgs
-    std_srvs
-    tf2_geometry_msgs)
+  target_link_libraries(${PROJECT_NAME}_test_safety_manager_node
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_safety_manager_node
                         safety_manager_parameters OpenSSL::SSL)
 
@@ -312,32 +260,11 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_safety_behavior_tree
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
            $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(
-    ${PROJECT_NAME}_test_safety_behavior_tree
-    behaviortree_cpp
-    behaviortree_ros2
-    geometry_msgs
-    husarion_ugv_msgs
-    husarion_ugv_utils
-    rclcpp
-    sensor_msgs
-    std_msgs
-    std_srvs
-    tf2_geometry_msgs)
+  target_link_libraries(${PROJECT_NAME}_test_safety_behavior_tree
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_safety_behavior_tree
                         safety_manager_parameters OpenSSL::SSL)
 
-  set(PROJECT_TEST_TARGETS
-      ${plugin_tests}
-      ${PROJECT_NAME}_test_behavior_tree_utils
-      ${PROJECT_NAME}_test_behavior_tree_manager
-      ${PROJECT_NAME}_test_lights_manager_node
-      ${PROJECT_NAME}_test_lights_behavior_tree
-      ${PROJECT_NAME}_test_safety_manager_node
-      ${PROJECT_NAME}_test_safety_behavior_tree)
-  foreach(TEST_TARGET IN LISTS PROJECT_TEST_TARGETS)
-    target_project_include_directories(${TEST_TARGET})
-  endforeach()
 endif()
 
 ament_export_libraries(${plugin_libs})

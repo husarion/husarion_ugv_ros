@@ -18,6 +18,18 @@ foreach(PACKAGE IN ITEMS ${PACKAGE_DEPENDENCIES})
   find_package(${PACKAGE} REQUIRED)
 endforeach()
 
+add_library(${PROJECT_NAME} INTERFACE)
+target_include_directories(
+  ${PROJECT_NAME}
+  INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
+target_link_libraries(
+  ${PROJECT_NAME}
+  INTERFACE diagnostic_updater::diagnostic_updater
+            realtime_tools::realtime_tools rclcpp::rclcpp ${std_msgs_TARGETS}
+            yaml-cpp::yaml-cpp)
+
+install(TARGETS ${PROJECT_NAME} EXPORT export_${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 
 if(BUILD_TESTING)
@@ -29,70 +41,39 @@ if(BUILD_TESTING)
 
   ament_add_gtest(${PROJECT_NAME}_test_common_utilities
                   test/test_common_utilities.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_common_utilities
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
+  target_link_libraries(${PROJECT_NAME}_test_common_utilities ${PROJECT_NAME})
 
   ament_add_gtest(${PROJECT_NAME}_test_diagnostics test/test_diagnostics.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_diagnostics
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(${PROJECT_NAME}_test_diagnostics diagnostic_updater)
+  target_link_libraries(${PROJECT_NAME}_test_diagnostics ${PROJECT_NAME})
 
   ament_add_gtest(${PROJECT_NAME}_test_moving_average
                   test/test_moving_average.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_moving_average
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
+  target_link_libraries(${PROJECT_NAME}_test_moving_average ${PROJECT_NAME})
 
   ament_add_gtest(${PROJECT_NAME}_test_test_utils test/test_test_utils.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_test_utils
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
+  target_link_libraries(${PROJECT_NAME}_test_test_utils ${PROJECT_NAME})
 
   ament_add_gtest(${PROJECT_NAME}_test_ros_utils test/test_ros_utils.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_ros_utils
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(${PROJECT_NAME}_test_ros_utils std_msgs)
+  target_link_libraries(${PROJECT_NAME}_test_ros_utils ${PROJECT_NAME})
 
   ament_add_gtest(${PROJECT_NAME}_test_ros_test_utils
                   test/test_ros_test_utils.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_ros_test_utils
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(${PROJECT_NAME}_test_ros_test_utils rclcpp std_msgs)
+  target_link_libraries(${PROJECT_NAME}_test_ros_test_utils ${PROJECT_NAME})
 
   ament_add_gtest(${PROJECT_NAME}_test_yaml_utils test/test_yaml_utils.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_yaml_utils
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  target_link_libraries(${PROJECT_NAME}_test_yaml_utils yaml-cpp)
+  target_link_libraries(${PROJECT_NAME}_test_yaml_utils ${PROJECT_NAME})
 
   ament_add_gtest(${PROJECT_NAME}_test_configure_rt test/test_configure_rt.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_configure_rt
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(${PROJECT_NAME}_test_configure_rt realtime_tools)
+  target_link_libraries(${PROJECT_NAME}_test_configure_rt ${PROJECT_NAME})
 
   ament_add_gtest(${PROJECT_NAME}_test_networking_utils
                   test/test_networking_utils.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_networking_utils
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
+  target_link_libraries(${PROJECT_NAME}_test_networking_utils ${PROJECT_NAME})
 endif()
 
 ament_export_dependencies(${PACKAGE_DEPENDENCIES})
 ament_export_include_directories(include/${PROJECT_NAME})
+ament_export_targets(export_${PROJECT_NAME})
 
 ament_python_install_package(${PROJECT_NAME})
 

@@ -18,6 +18,17 @@ foreach(PACKAGE IN ITEMS ${PACKAGE_DEPENDENCIES})
   find_package(${PACKAGE} REQUIRED)
 endforeach()
 
+add_library(${PROJECT_NAME}_common INTERFACE)
+target_include_directories(
+  ${PROJECT_NAME}_common
+  INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
+target_link_libraries(
+  ${PROJECT_NAME}_common
+  INTERFACE diagnostic_updater::diagnostic_updater ${husarion_ugv_msgs_TARGETS}
+            husarion_ugv_utils::husarion_ugv_utils rclcpp::rclcpp
+            ${sensor_msgs_TARGETS})
+
 add_executable(
   battery_driver_node
   src/main.cpp
@@ -27,9 +38,7 @@ add_executable(
   src/battery_publisher/battery_publisher.cpp
   src/battery_publisher/dual_battery_publisher.cpp
   src/battery_publisher/single_battery_publisher.cpp)
-target_include_directories(battery_driver_node
-                           PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-ament_target_dependencies(battery_driver_node ${PACKAGE_DEPENDENCIES})
+target_link_libraries(battery_driver_node ${PROJECT_NAME}_common)
 
 generate_parameter_library(battery_parameters src/battery_parameters.yaml)
 target_link_libraries(battery_driver_node battery_parameters)
@@ -43,49 +52,28 @@ if(BUILD_TESTING)
 
   ament_add_gtest(${PROJECT_NAME}_test_adc_data_reader
                   test/test_adc_data_reader.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_adc_data_reader
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
+  target_link_libraries(${PROJECT_NAME}_test_adc_data_reader
+                        ${PROJECT_NAME}_common)
 
   ament_add_gtest(${PROJECT_NAME}_test_battery test/battery/test_battery.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_battery
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(${PROJECT_NAME}_test_battery rclcpp sensor_msgs
-                            husarion_ugv_msgs husarion_ugv_utils)
+  target_link_libraries(${PROJECT_NAME}_test_battery ${PROJECT_NAME}_common)
 
   ament_add_gtest(${PROJECT_NAME}_test_adc_battery
                   test/battery/test_adc_battery.cpp src/battery/adc_battery.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_adc_battery
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(${PROJECT_NAME}_test_adc_battery rclcpp sensor_msgs
-                            husarion_ugv_msgs husarion_ugv_utils)
+  target_link_libraries(${PROJECT_NAME}_test_adc_battery ${PROJECT_NAME}_common)
 
   ament_add_gtest(
     ${PROJECT_NAME}_test_roboteq_battery test/battery/test_roboteq_battery.cpp
     src/battery/roboteq_battery.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_roboteq_battery
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(
-    ${PROJECT_NAME}_test_roboteq_battery husarion_ugv_msgs husarion_ugv_utils
-    rclcpp sensor_msgs)
+  target_link_libraries(${PROJECT_NAME}_test_roboteq_battery
+                        ${PROJECT_NAME}_common)
 
   ament_add_gtest(
     ${PROJECT_NAME}_test_battery_publisher
     test/battery_publisher/test_battery_publisher.cpp
     src/battery_publisher/battery_publisher.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_battery_publisher
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(${PROJECT_NAME}_test_battery_publisher
-                            ${PACKAGE_DEPENDENCIES})
+  target_link_libraries(${PROJECT_NAME}_test_battery_publisher
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_battery_publisher
                         battery_parameters)
 
@@ -95,12 +83,8 @@ if(BUILD_TESTING)
     src/battery/adc_battery.cpp
     src/battery_publisher/battery_publisher.cpp
     src/battery_publisher/single_battery_publisher.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_single_battery_publisher
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(${PROJECT_NAME}_test_single_battery_publisher
-                            ${PACKAGE_DEPENDENCIES})
+  target_link_libraries(${PROJECT_NAME}_test_single_battery_publisher
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_single_battery_publisher
                         battery_parameters)
 
@@ -110,12 +94,8 @@ if(BUILD_TESTING)
     src/battery/adc_battery.cpp
     src/battery_publisher/battery_publisher.cpp
     src/battery_publisher/dual_battery_publisher.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_dual_battery_publisher
-    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-           $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(${PROJECT_NAME}_test_dual_battery_publisher
-                            ${PACKAGE_DEPENDENCIES})
+  target_link_libraries(${PROJECT_NAME}_test_dual_battery_publisher
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_dual_battery_publisher
                         battery_parameters)
 
@@ -128,12 +108,10 @@ if(BUILD_TESTING)
     src/battery_publisher/dual_battery_publisher.cpp
     src/battery_publisher/single_battery_publisher.cpp
     src/battery/roboteq_battery.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_battery_driver_node_adc_dual
-    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include
-            ${CMAKE_CURRENT_SOURCE_DIR}/test)
-  ament_target_dependencies(${PROJECT_NAME}_test_battery_driver_node_adc_dual
-                            ${PACKAGE_DEPENDENCIES})
+  target_include_directories(${PROJECT_NAME}_test_battery_driver_node_adc_dual
+                             PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/test)
+  target_link_libraries(${PROJECT_NAME}_test_battery_driver_node_adc_dual
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_battery_driver_node_adc_dual
                         battery_parameters)
 
@@ -146,12 +124,10 @@ if(BUILD_TESTING)
     src/battery_publisher/dual_battery_publisher.cpp
     src/battery_publisher/single_battery_publisher.cpp
     src/battery/roboteq_battery.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_battery_driver_node_adc_single
-    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include
-            ${CMAKE_CURRENT_SOURCE_DIR}/test)
-  ament_target_dependencies(${PROJECT_NAME}_test_battery_driver_node_adc_single
-                            ${PACKAGE_DEPENDENCIES})
+  target_include_directories(${PROJECT_NAME}_test_battery_driver_node_adc_single
+                             PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/test)
+  target_link_libraries(${PROJECT_NAME}_test_battery_driver_node_adc_single
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_battery_driver_node_adc_single
                         battery_parameters)
 
@@ -164,12 +140,10 @@ if(BUILD_TESTING)
     src/battery_publisher/dual_battery_publisher.cpp
     src/battery_publisher/single_battery_publisher.cpp
     src/battery/roboteq_battery.cpp)
-  target_include_directories(
-    ${PROJECT_NAME}_test_battery_driver_node_roboteq
-    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include
-            ${CMAKE_CURRENT_SOURCE_DIR}/test)
-  ament_target_dependencies(${PROJECT_NAME}_test_battery_driver_node_roboteq
-                            ${PACKAGE_DEPENDENCIES})
+  target_include_directories(${PROJECT_NAME}_test_battery_driver_node_roboteq
+                             PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/test)
+  target_link_libraries(${PROJECT_NAME}_test_battery_driver_node_roboteq
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_battery_driver_node_roboteq
                         battery_parameters)
 

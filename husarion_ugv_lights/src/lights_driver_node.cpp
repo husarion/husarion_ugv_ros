@@ -70,12 +70,8 @@ LightsDriverNode::LightsDriverNode(
   channel_1_num_led_ = this->params_.channel_1_num_led;
   channel_2_num_led_ = this->params_.channel_2_num_led;
 
-  ValidateSPIParams(this->params_);
-
-  const auto spi_speed = this->params_.spi_speed_hz > 0
-                           ? static_cast<std::uint32_t>(this->params_.spi_speed_hz)
-                           : APA102::kDefaultSPISpeedHz;
-  const auto spi_max_transfer = static_cast<std::size_t>(this->params_.spi_max_transfer_bytes);
+  // Fixed: the robots passed EMC with this clock on the strip cables.
+  const auto spi_speed = APA102::kDefaultSPISpeedHz;
 
   // The controller silently runs the next clock its divider reaches. Its core clock is only
   // readable through debugfs, and the firmware may scale it, so this assumes a fixed value.
@@ -86,11 +82,11 @@ LightsDriverNode::LightsDriverNode(
 
   if (!channel_1_) {
     channel_1_ = std::make_shared<APA102>(
-      std::make_shared<SPIDevice>(), "/dev/spiled-channel1", spi_speed, false, spi_max_transfer);
+      std::make_shared<SPIDevice>(), "/dev/spiled-channel1", spi_speed, false);
   }
   if (!channel_2_) {
     channel_2_ = std::make_shared<APA102>(
-      std::make_shared<SPIDevice>(), "/dev/spiled-channel2", spi_speed, false, spi_max_transfer);
+      std::make_shared<SPIDevice>(), "/dev/spiled-channel2", spi_speed, false);
   }
 
   led_output_enabled_ = this->params_.led_output_enabled;
@@ -154,26 +150,6 @@ void LightsDriverNode::RegisterShutdownHook()
   shutdown_callback_handle_ =
     this->get_node_base_interface()->get_context()->add_on_shutdown_callback(
       std::bind(&LightsDriverNode::OnShutdown, this));
-}
-
-void LightsDriverNode::ValidateSPIParams(const lights_driver::Params & params)
-{
-  // The bounds have to admit 0, the "use the default" value, so the lower limit of a real clock is
-  // checked here. A clock below 100 kHz is a typo, not a setting.
-  if (params.spi_speed_hz != 0 && params.spi_speed_hz < kMinSPISpeedHz) {
-    throw std::invalid_argument(
-      "spi_speed_hz must be 0 or between " + std::to_string(kMinSPISpeedHz) + " and " +
-      std::to_string(kMaxSPISpeedHz) + ", got " + std::to_string(params.spi_speed_hz) + ".");
-  }
-
-  // A frame that needs more transfers than one SPI message holds would fail on every write, so
-  // refuse it here, where the error names the parameter.
-  const auto longest_channel =
-    static_cast<std::size_t>(std::max(params.channel_1_num_led, params.channel_2_num_led));
-  const auto max_transfer = static_cast<std::size_t>(params.spi_max_transfer_bytes);
-  if (APA102::NumberOfTransfers(longest_channel, max_transfer) > APA102::kMaxSPITransfers) {
-    throw std::invalid_argument("spi_max_transfer_bytes is too small for the LED count.");
-  }
 }
 
 void LightsDriverNode::OnShutdown()
@@ -378,9 +354,6 @@ void LightsDriverNode::FrameCB(
   if (reason != FrameDropReason::NONE) {
     const auto warn_msg = message + " on " + panel_name + "!";
     PanelThrottleWarnLog(panel_name, warn_msg);
-    if (!this->params_.report_frame_drops_periodically) {
-      diagnostic_updater_.broadcast(diagnostic_msgs::msg::DiagnosticStatus::WARN, warn_msg);
-    }
     frames_dropped_++;
     last_frame_drop_reason_ = reason;
     return;
@@ -547,14 +520,12 @@ void LightsDriverNode::DiagnoseLights(diagnostic_updater::DiagnosticStatusWrappe
   status.add("Frames dropped since the last report", frames_dropped_);
   status.add("Last drop reason", FrameDropReasonToString(last_frame_drop_reason_));
   if (
-    this->params_.report_frame_drops_periodically &&
     frames_dropped_ > kFramesDroppedWarnThreshold &&
     error_level == diagnostic_updater::DiagnosticStatusWrapper::OK) {
     error_level = diagnostic_updater::DiagnosticStatusWrapper::WARN;
     message = "Animation frames were dropped.";
   }
-  // A failed SPI write is a device fault, not drop-count noise, so it is reported whatever
-  // report_frame_drops_periodically says.
+  // A failed SPI write is a device fault, not drop-count noise.
   if (write_failed_) {
     error_level = diagnostic_updater::DiagnosticStatusWrapper::ERROR;
     message = "Writing to the LED strips failed!";

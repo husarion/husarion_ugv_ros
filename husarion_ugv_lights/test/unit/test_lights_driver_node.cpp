@@ -228,16 +228,6 @@ TEST_F(TestLightsDriverNode, ConstructorAdvertisesOutputControl)
   EXPECT_TRUE(client->wait_for_service(std::chrono::seconds(5)));
 }
 
-TEST_F(TestLightsDriverNode, ConstructorRefusesInvalidSPIClock)
-{
-  rclcpp::NodeOptions options;
-  options.parameter_overrides({rclcpp::Parameter("spi_speed_hz", 8000)});
-  EXPECT_THROW(
-    std::make_shared<DriverNodeWrapper>(
-      std::make_shared<MockAPA102::NiceMock>(), std::make_shared<MockAPA102::NiceMock>(), options),
-    std::invalid_argument);
-}
-
 TEST_F(TestLightsDriverNode, ClearLEDs)
 {
   auto num_led_1 = lights_driver_node_->GetNumLed("channel_1");
@@ -690,7 +680,6 @@ TEST_F(TestLightsDriverNode, FrameCBWriteFailureRaisesError)
     .WillByDefault(testing::Throw(std::ios_base::failure("SPI write failed")));
   EXPECT_NO_THROW(lights_driver_node_->FrameCB(msg, channel_1_, msg->header.stamp, "channel_1"));
 
-  // With the default report_frame_drops_periodically false, the failed write still raises ERROR.
   auto status = lights_driver_node_->DiagnoseLights();
   EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::ERROR, status.level);
   EXPECT_EQ("1", GetDiagnosticValue(status, "Frames dropped since the last report"));
@@ -707,7 +696,6 @@ TEST_F(TestLightsDriverNode, DiagnoseLightsCountsDroppedFrames)
   auto channel_2 = std::make_shared<MockAPA102::NiceMock>();
   rclcpp::NodeOptions options;
   options.use_intra_process_comms(true);
-  options.parameter_overrides({rclcpp::Parameter("report_frame_drops_periodically", true)});
   DriverNodeWrapper node(channel_1, channel_2, options);
   node.ToggleLEDControlCB(CreateSetBoolSrvFuture(true, true));
 
@@ -741,21 +729,6 @@ TEST_F(TestLightsDriverNode, DiagnoseLightsCountsDroppedFrames)
   EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::OK, status.level);
   EXPECT_EQ("0", GetDiagnosticValue(status, "Frames dropped since the last report"));
   EXPECT_EQ("none", GetDiagnosticValue(status, "Last drop reason"));
-}
-
-TEST_F(TestLightsDriverNode, DiagnoseLightsDefaultKeepsTaskLevel)
-{
-  lights_driver_node_->ToggleLEDControlCB(CreateSetBoolSrvFuture(true, true));
-
-  // By default each drop is broadcast on its own, as before, and the periodic task only counts.
-  for (int i = 0; i < 3; ++i) {
-    auto msg = CreateValidImageMsg("channel_1");
-    msg->width = lights_driver_node_->GetNumLed("channel_1") + 1;
-    lights_driver_node_->FrameCB(msg, channel_1_, msg->header.stamp, "channel_1");
-  }
-  const auto status = lights_driver_node_->DiagnoseLights();
-  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::OK, status.level);
-  EXPECT_EQ("3", GetDiagnosticValue(status, "Frames dropped since the last report"));
 }
 
 TEST_F(TestLightsDriverNode, DiagnoseLightsShowsOutputState)
@@ -980,38 +953,6 @@ TEST(TestLightsDriverNodeShutdownHook, ShutdownClearsLEDs)
   EXPECT_CALL(*channel_2, SetPanel(std::vector<std::uint8_t>(node->GetNumLed("channel_2") * 4, 0)))
     .Times(1);
   context->shutdown("test");
-}
-
-TEST(TestLightsDriverNodeSPIParams, DefaultsAccepted)
-{
-  EXPECT_NO_THROW(
-    husarion_ugv_lights::LightsDriverNode::ValidateSPIParams(lights_driver::Params()));
-}
-
-TEST(TestLightsDriverNodeSPIParams, ClockBelowLowerLimitRefused)
-{
-  lights_driver::Params params;
-  params.spi_speed_hz = 8000;
-  EXPECT_TRUE(husarion_ugv_utils::test_utils::IsMessageThrown<std::invalid_argument>(
-    [&]() { husarion_ugv_lights::LightsDriverNode::ValidateSPIParams(params); }, "spi_speed_hz"));
-
-  params.spi_speed_hz = 100000;
-  EXPECT_NO_THROW(husarion_ugv_lights::LightsDriverNode::ValidateSPIParams(params));
-}
-
-TEST(TestLightsDriverNodeSPIParams, TransferSizeTooSmallRefused)
-{
-  // 600 LEDs make a 2408-byte frame: 602 transfers of 4 bytes, more than one message holds, or 301
-  // of 8 bytes.
-  lights_driver::Params params;
-  params.channel_2_num_led = 600;
-  params.spi_max_transfer_bytes = 4;
-  EXPECT_TRUE(husarion_ugv_utils::test_utils::IsMessageThrown<std::invalid_argument>(
-    [&]() { husarion_ugv_lights::LightsDriverNode::ValidateSPIParams(params); },
-    "spi_max_transfer_bytes"));
-
-  params.spi_max_transfer_bytes = 8;
-  EXPECT_NO_THROW(husarion_ugv_lights::LightsDriverNode::ValidateSPIParams(params));
 }
 
 int main(int argc, char ** argv)

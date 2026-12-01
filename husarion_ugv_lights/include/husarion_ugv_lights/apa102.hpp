@@ -96,29 +96,17 @@ public:
  * @param device_name name of the device
  * @param speed Speed of the SPI communication
  * @param cs_high Chip select high flag
- * @param max_transfer_bytes Largest single SPI transfer. A longer frame is sent as several
- * transfers of one SPI message. 0 sends every frame as one transfer.
  */
 class APA102 : public APA102Interface
 {
 public:
   APA102(
     SPIDeviceInterface::SharedPtr spi_device, const std::string & device_name,
-    const std::uint32_t speed = kDefaultSPISpeedHz, const bool cs_high = false,
-    const std::size_t max_transfer_bytes = 0);
+    const std::uint32_t speed = kDefaultSPISpeedHz, const bool cs_high = false);
   ~APA102();
 
   // The SPI clock the strips run with unless configured otherwise.
   static constexpr std::uint32_t kDefaultSPISpeedHz = 800000;
-
-  // spidev accepts at most this many transfers in one SPI message.
-  static constexpr std::size_t kMaxSPITransfers = 511;
-
-  /**
-   * @brief Number of SPI transfers a frame of num_led LEDs is sent in
-   */
-  static std::size_t NumberOfTransfers(
-    const std::size_t num_led, const std::size_t max_transfer_bytes);
 
   /**
    * @brief Set APA102 LED global brightness
@@ -187,13 +175,9 @@ private:
   // Gamma and color correction per channel value, computed once instead of a pow() per byte.
   static const GammaLUTs & GetGammaLUTs();
 
-  static std::size_t NumberOfTransfersForBuffer(
-    const std::size_t buffer_size, const std::size_t max_transfer_bytes);
-
   SPIDeviceInterface::SharedPtr spi_device_;
   const std::string device_name_;
   const std::uint32_t speed_;
-  const std::size_t max_transfer_bytes_;
   const int file_descriptor_;
 };
 

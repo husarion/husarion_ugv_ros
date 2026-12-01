@@ -44,8 +44,8 @@ class APA102Wrapper : public husarion_ugv_lights::APA102
 public:
   APA102Wrapper(
     std::shared_ptr<MockSPIDevice> spi_device, const std::string & device_name,
-    const std::uint32_t speed = kDefaultSPISpeedHz, const std::size_t max_transfer_bytes = 0)
-  : APA102(spi_device, device_name, speed, false, max_transfer_bytes)
+    const std::uint32_t speed = kDefaultSPISpeedHz)
+  : APA102(spi_device, device_name, speed, false)
   {
   }
 
@@ -239,10 +239,10 @@ class TestAPA102Transfers : public testing::Test
 protected:
   // Sends one frame of num_led LEDs and returns the transfers the ioctl was given.
   std::vector<struct spi_ioc_transfer> SendFrame(
-    const std::size_t num_led, const std::size_t max_transfer_bytes, const int ioctl_return = 1)
+    const std::size_t num_led, const int ioctl_return = 1)
   {
     auto spi_device = std::make_shared<MockSPIDevice::NiceMock>();
-    APA102Wrapper apa102(spi_device, kMockDeviceName, 4000000, max_transfer_bytes);
+    APA102Wrapper apa102(spi_device, kMockDeviceName, 4000000);
 
     std::vector<struct spi_ioc_transfer> transfers;
     expected_bytes_ = num_led * 4 + 8;
@@ -280,50 +280,15 @@ protected:
 
 TEST_F(TestAPA102Transfers, WholeFrameByDefault)
 {
-  const auto transfers = SendFrame(24, 0);
+  const auto transfers = SendFrame(24);
   ASSERT_EQ(transfers.size(), 1u);
   EXPECT_EQ(transfers[0].len, 104u);
   ExpectContiguous(transfers);
 }
 
-TEST_F(TestAPA102Transfers, FrameShorterThanLimitIsOneTransfer)
-{
-  const auto transfers = SendFrame(24, 104);
-  ASSERT_EQ(transfers.size(), 1u);
-  ExpectContiguous(transfers);
-}
-
-TEST_F(TestAPA102Transfers, LynxFrameSplit)
-{
-  const auto transfers = SendFrame(24, 64);
-  ASSERT_EQ(transfers.size(), 2u);
-  EXPECT_EQ(transfers[0].len, 64u);
-  EXPECT_EQ(transfers[1].len, 40u);
-  ExpectContiguous(transfers);
-}
-
-TEST_F(TestAPA102Transfers, PantherFrameSplit)
-{
-  const auto transfers = SendFrame(46, 64);
-  ASSERT_EQ(transfers.size(), 3u);
-  for (const auto & tr : transfers) {
-    EXPECT_EQ(tr.len, 64u);
-  }
-  ExpectContiguous(transfers);
-}
-
 TEST_F(TestAPA102Transfers, FailedTransferThrows)
 {
-  EXPECT_THROW(SendFrame(46, 64, -1), std::ios_base::failure);
-}
-
-TEST(TestAPA102NumberOfTransfers, MatchesFrameSize)
-{
-  using husarion_ugv_lights::APA102;
-  EXPECT_EQ(1u, APA102::NumberOfTransfers(46, 0));
-  EXPECT_EQ(3u, APA102::NumberOfTransfers(46, 64));
-  EXPECT_EQ(2u, APA102::NumberOfTransfers(24, 64));
-  EXPECT_EQ(1u, APA102::NumberOfTransfers(24, 104));
+  EXPECT_THROW(SendFrame(46, -1), std::ios_base::failure);
 }
 
 TEST(TestEffectiveSPISpeed, CommonClocksAtPi4CoreClock)

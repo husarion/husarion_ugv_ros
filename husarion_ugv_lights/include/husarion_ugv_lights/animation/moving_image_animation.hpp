@@ -49,9 +49,9 @@ protected:
   void SetParam(const std::string & param);
 
 private:
-  float image_position_;
-  float default_image_position_;
-  bool default_image_position_set_;
+  float image_position_ = 0.0f;
+  float default_image_position_ = 0.0f;
+  bool default_image_position_set_ = false;
   bool image_mirrored_;
   bool position_mirrored_;
   std::size_t image_center_offset_;

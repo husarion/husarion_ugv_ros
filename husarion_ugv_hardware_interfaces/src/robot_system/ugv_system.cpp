@@ -710,7 +710,6 @@ void UGVSystem::RefuseEStopResetOnCharger()
     message = "E-stop reset refused: the charger state could not be read: " + std::string(e.what());
   }
 
-  RCLCPP_WARN_STREAM(logger_, message);
   if (e_stop_diagnostics_) {
     e_stop_diagnostics_->SetResetRefused(message);
   }

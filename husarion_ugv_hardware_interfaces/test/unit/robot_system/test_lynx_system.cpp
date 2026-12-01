@@ -843,7 +843,10 @@ public:
       hardware_info.hardware_parameters["e_stop_reset_while_charging"] =
         e_stop_reset_while_charging;
     }
-    ASSERT_EQ(lynx_system_->on_init(hardware_info), hardware_interface::CallbackReturn::SUCCESS);
+    ASSERT_EQ(
+      lynx_system_->on_init(
+        husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+      hardware_interface::CallbackReturn::SUCCESS);
     ASSERT_EQ(
       lynx_system_->on_configure(rclcpp_lifecycle::State()),
       hardware_interface::CallbackReturn::SUCCESS);
@@ -875,7 +878,10 @@ TEST_F(TestLynxSystemChargerReset, InvalidParameterFailsTheStart)
     auto lynx_system = std::make_shared<LynxSystemWrapper>();
     auto hardware_info = hardware_info_;
     hardware_info.hardware_parameters["e_stop_reset_while_charging"] = value;
-    EXPECT_NE(lynx_system->on_init(hardware_info), hardware_interface::CallbackReturn::SUCCESS)
+    EXPECT_NE(
+      lynx_system->on_init(
+        husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+      hardware_interface::CallbackReturn::SUCCESS)
       << value;
   }
 }

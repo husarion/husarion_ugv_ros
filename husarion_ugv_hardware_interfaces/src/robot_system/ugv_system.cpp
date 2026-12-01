@@ -1076,7 +1076,13 @@ void UGVSystem::HandleRobotDriverWriteOperation(std::function<void()> write_oper
 
 bool UGVSystem::AreVelocityCommandsNearZero()
 {
-  for (const auto & cmd : hw_commands_velocities_) {
+  // Runs on the e-stop reset thread, so it reads the handles itself instead of relying on the
+  // copy write() makes.
+  for (std::size_t i = 0; i < hw_commands_velocities_.size(); i++) {
+    double cmd = hw_commands_velocities_[i];
+    if (i < velocity_command_handles_.size()) {
+      std::ignore = get_command(velocity_command_handles_[i], cmd, true);
+    }
     if (std::abs(cmd) > std::numeric_limits<double>::epsilon()) {
       return false;
     }

@@ -99,6 +99,7 @@ public:
     hw_commands_velocities_ = velocity;
   }
   std::vector<double> GetHwCommandVelocity() const { return hw_commands_velocities_; }
+  bool AreVelocityCommandsNearZero() { return UGVSystem::AreVelocityCommandsNearZero(); }
   void SetHwStatePosition(const std::vector<double> & position) { hw_states_positions_ = position; }
   void SetHwStateVelocity(const std::vector<double> & velocity)
   {
@@ -604,6 +605,22 @@ TEST_F(TestUGVSystem, ReadPublishesStatesToInterfaces)
   rclcpp::shutdown();
 }
 
+TEST_F(TestUGVSystem, ZeroVelocityCheckReadsCommandInterfaces)
+{
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  const auto command_interfaces = ugv_system_->on_export_command_interfaces();
+
+  EXPECT_TRUE(ugv_system_->AreVelocityCommandsNearZero());
+
+  // No write() in between: the e-stop reset must still see the controller's latest command.
+  ASSERT_TRUE(command_interfaces.at(2)->set_value(0.5));
+  EXPECT_FALSE(ugv_system_->AreVelocityCommandsNearZero());
+
+  ASSERT_TRUE(command_interfaces.at(2)->set_value(0.0));
+  EXPECT_TRUE(ugv_system_->AreVelocityCommandsNearZero());
+}
+
 TEST_F(TestUGVSystem, WriteTakesCommandsFromInterfaces)
 {
   rclcpp::init(0, nullptr);
@@ -897,7 +914,8 @@ protected:
         return true;
       }));
 
-    ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+    ASSERT_NO_THROW(ugv_system_->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
     ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
     ASSERT_NO_THROW(ugv_system_->on_activate(rclcpp_lifecycle::State()));
 
@@ -1190,7 +1208,8 @@ TEST_F(TestUGVSystem, DiagnoseEStopLatchedByUVP)
     std::make_shared<husarion_ugv_hardware_interfaces::EStopDiagnostics>();
   ON_CALL(*ugv_system_->GetMockEStop(), GetDiagnostics())
     .WillByDefault(::testing::Return(e_stop_diagnostics));
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
   ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
 
   e_stop_diagnostics->SetSource(EStopLatchSource::UVP);

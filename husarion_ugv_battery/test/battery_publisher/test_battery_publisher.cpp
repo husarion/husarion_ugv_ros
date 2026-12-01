@@ -27,6 +27,7 @@
 #include "husarion_ugv_msgs/msg/io_state.hpp"
 
 #include "husarion_ugv_battery/battery_publisher/battery_publisher.hpp"
+#include "husarion_ugv_utils/test/ros_test_utils.hpp"
 
 using BatteryStateMsg = sensor_msgs::msg::BatteryState;
 using IOStateMsg = husarion_ugv_msgs::msg::IOState;
@@ -133,7 +134,7 @@ TEST_F(TestBatteryPublisher, ChargerConnected)
   IOStateMsg io_state;
   io_state.charger_connected = true;
   io_state_pub_->publish(io_state);
-  rclcpp::spin_some(node_->get_node_base_interface());
+  husarion_ugv_utils::test_utils::SpinSome(node_->get_node_base_interface());
   std::this_thread::sleep_for(std::chrono::milliseconds(10));
 
   EXPECT_TRUE(battery_publisher_->ChargerConnected());

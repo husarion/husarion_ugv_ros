@@ -24,7 +24,7 @@
 #include "yaml-cpp/yaml.h"
 
 #include "ament_index_cpp/get_package_prefix.hpp"
-#include "ament_index_cpp/get_package_share_directory.hpp"
+#include "ament_index_cpp/get_package_share_path.hpp"
 #include "boost/gil.hpp"
 #include "boost/gil/extension/io/png.hpp"
 #include "boost/gil/extension/numeric/resample.hpp"
@@ -87,7 +87,8 @@ std::filesystem::path ImageAnimation::ParseImagePath(const std::string & image_p
     const std::string img_relative_path = image_path.substr(ros_pkg_expr.length());
 
     try {
-      global_img_path = ament_index_cpp::get_package_share_directory(ros_pkg) + img_relative_path;
+      global_img_path = ament_index_cpp::get_package_share_path(ros_pkg).string() +
+                        img_relative_path;
     } catch (const ament_index_cpp::PackageNotFoundError & e) {
       throw std::runtime_error("Can't find ROS package: " + ros_pkg);
     }

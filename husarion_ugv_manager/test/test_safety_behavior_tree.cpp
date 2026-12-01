@@ -22,7 +22,7 @@
 
 #include "gtest/gtest.h"
 
-#include "ament_index_cpp/get_package_share_directory.hpp"
+#include "ament_index_cpp/get_package_share_path.hpp"
 #include "behaviortree_cpp/basic_types.h"
 #include "rclcpp/rclcpp.hpp"
 
@@ -128,7 +128,7 @@ TestSafetyBehaviorTree::~TestSafetyBehaviorTree() { rclcpp::shutdown(); }
 std::vector<rclcpp::Parameter> TestSafetyBehaviorTree::CreateTestParameters() const
 {
   const auto panther_manager_pkg_path =
-    ament_index_cpp::get_package_share_directory("husarion_ugv_manager");
+    ament_index_cpp::get_package_share_path("husarion_ugv_manager").string();
   const std::string bt_project_path = panther_manager_pkg_path + "/behavior_trees/SafetyBT.btproj";
 
   std::vector<std::string> plugin_libs;

@@ -17,11 +17,13 @@
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
@@ -218,7 +220,7 @@ TEST_F(TestLightsDriverNode, ConstructorAdvertisesOutputControl)
   // Latched by the constructor, before any service call.
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   while (!state && std::chrono::steady_clock::now() < deadline) {
-    rclcpp::spin_some(listener);
+    husarion_ugv_utils::test_utils::SpinSome(listener);
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   ASSERT_TRUE(state);
@@ -310,7 +312,7 @@ TEST_F(TestLightsDriverNode, FrameCBTimeout)
   auto future = CreateSetBoolSrvFuture(true, true);
   lights_driver_node_->ToggleLEDControlCB(std::move(future));
 
-  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(0);
+  EXPECT_CALL(*channel_1_, SetPanel(std::vector<std::uint8_t>(msg->data))).Times(0);
 
   lights_driver_node_->FrameCB(msg, channel_1_, msg->header.stamp, "channel_1");
 }
@@ -323,7 +325,7 @@ TEST_F(TestLightsDriverNode, FrameCBPast)
   auto future = CreateSetBoolSrvFuture(true, true);
   lights_driver_node_->ToggleLEDControlCB(std::move(future));
 
-  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(0);
+  EXPECT_CALL(*channel_1_, SetPanel(std::vector<std::uint8_t>(msg->data))).Times(0);
 
   lights_driver_node_->FrameCB(msg, channel_1_, lights_driver_node_->now(), "channel_1");
 }
@@ -338,7 +340,7 @@ TEST_F(TestLightsDriverNode, FrameCBEncoding)
   auto future = CreateSetBoolSrvFuture(true, true);
   lights_driver_node_->ToggleLEDControlCB(std::move(future));
 
-  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(0);
+  EXPECT_CALL(*channel_1_, SetPanel(std::vector<std::uint8_t>(msg->data))).Times(0);
 
   lights_driver_node_->FrameCB(msg, channel_1_, msg->header.stamp, "channel_1");
 }
@@ -353,7 +355,7 @@ TEST_F(TestLightsDriverNode, FrameCBHeight)
   auto future = CreateSetBoolSrvFuture(true, true);
   lights_driver_node_->ToggleLEDControlCB(std::move(future));
 
-  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(0);
+  EXPECT_CALL(*channel_1_, SetPanel(std::vector<std::uint8_t>(msg->data))).Times(0);
 
   lights_driver_node_->FrameCB(msg, channel_1_, msg->header.stamp, "channel_1");
 }
@@ -368,7 +370,7 @@ TEST_F(TestLightsDriverNode, FrameCBWidth)
   auto future = CreateSetBoolSrvFuture(true, true);
   lights_driver_node_->ToggleLEDControlCB(std::move(future));
 
-  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(0);
+  EXPECT_CALL(*channel_1_, SetPanel(std::vector<std::uint8_t>(msg->data))).Times(0);
 
   lights_driver_node_->FrameCB(msg, channel_1_, msg->header.stamp, "channel_1");
 }
@@ -393,7 +395,7 @@ TEST_F(TestLightsDriverNode, EnableLEDOutputCBPublishesState)
   auto wait_for_state = [&](bool enabled) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (std::chrono::steady_clock::now() < deadline) {
-      rclcpp::spin_some(listener);
+      husarion_ugv_utils::test_utils::SpinSome(listener);
       if (last_state && last_state->enabled == enabled) {
         return true;
       }
@@ -439,7 +441,7 @@ TEST_F(TestLightsDriverNode, FrameCBCachesWhileDisabled)
   EXPECT_TRUE(CallEnableLEDOutput(*lights_driver_node_, false));
 
   auto msg = CreateValidImageMsg("channel_1");
-  const auto frame = msg->data;
+  const std::vector<std::uint8_t> frame = msg->data;
 
   // Nothing reaches the strip while the output is off.
   EXPECT_CALL(*channel_1_, SetPanel(testing::_)).Times(0);
@@ -455,7 +457,7 @@ TEST_F(TestLightsDriverNode, FrameCBCachesWhileDisabled)
 TEST_F(TestLightsDriverNode, FrameBeforeGrantWrittenOnGrant)
 {
   auto msg = CreateValidImageMsg("channel_1");
-  const auto frame = msg->data;
+  const std::vector<std::uint8_t> frame = msg->data;
 
   EXPECT_CALL(*channel_1_, SetPanel(testing::_)).Times(0);
   lights_driver_node_->FrameCB(msg, channel_1_, msg->header.stamp, "channel_1");
@@ -480,7 +482,7 @@ TEST_F(TestLightsDriverNode, InvalidFrameBeforeGrantNotCached)
 
   std::vector<std::uint8_t> zero_frame(lights_driver_node_->GetNumLed("channel_1") * 4, 0);
   EXPECT_CALL(*channel_1_, SetPanel(zero_frame)).Times(1);
-  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(0);
+  EXPECT_CALL(*channel_1_, SetPanel(std::vector<std::uint8_t>(msg->data))).Times(0);
   lights_driver_node_->ToggleLEDControlCB(CreateSetBoolSrvFuture(true, true));
 }
 
@@ -493,7 +495,7 @@ TEST_F(TestLightsDriverNode, FrameWithWrongDataSizeBeforeGrantNotCached)
 
   std::vector<std::uint8_t> zero_frame(lights_driver_node_->GetNumLed("channel_1") * 4, 0);
   EXPECT_CALL(*channel_1_, SetPanel(zero_frame)).Times(1);
-  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(0);
+  EXPECT_CALL(*channel_1_, SetPanel(std::vector<std::uint8_t>(msg->data))).Times(0);
   EXPECT_NO_THROW(lights_driver_node_->ToggleLEDControlCB(CreateSetBoolSrvFuture(true, true)));
 }
 
@@ -523,7 +525,7 @@ TEST_F(TestLightsDriverNode, OutputDisabledAtStartup)
   node.ToggleLEDControlCB(CreateSetBoolSrvFuture(true, true));
 
   auto msg = CreateValidImageMsg("channel_1");
-  const auto frame = msg->data;
+  const std::vector<std::uint8_t> frame = msg->data;
   node.FrameCB(msg, channel_1, msg->header.stamp, "channel_1");
   testing::Mock::VerifyAndClearExpectations(channel_1.get());
 
@@ -558,7 +560,7 @@ TEST_F(TestLightsDriverNode, EnableLEDOutputCBBlanksAfterPartialFailure)
 {
   lights_driver_node_->ToggleLEDControlCB(CreateSetBoolSrvFuture(true, true));
   auto msg_1 = CreateValidImageMsg("channel_1");
-  const auto frame_1 = msg_1->data;
+  const std::vector<std::uint8_t> frame_1 = msg_1->data;
   lights_driver_node_->FrameCB(msg_1, channel_1_, msg_1->header.stamp, "channel_1");
   auto msg_2 = CreateValidImageMsg("channel_2");
   lights_driver_node_->FrameCB(msg_2, channel_2_, msg_2->header.stamp, "channel_2");
@@ -582,7 +584,7 @@ TEST_F(TestLightsDriverNode, SetBrightnessCBRewritesLastFrame)
 {
   lights_driver_node_->ToggleLEDControlCB(CreateSetBoolSrvFuture(true, true));
   auto msg = CreateValidImageMsg("channel_1");
-  const auto frame = msg->data;
+  const std::vector<std::uint8_t> frame = msg->data;
   lights_driver_node_->FrameCB(msg, channel_1_, msg->header.stamp, "channel_1");
 
   EXPECT_CALL(*channel_1_, SetGlobalBrightness(testing::TypedEq<float>(0.5f))).Times(1);

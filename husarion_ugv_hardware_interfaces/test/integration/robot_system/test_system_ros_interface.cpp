@@ -31,6 +31,7 @@
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/canopen_manager.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/system_ros_interface.hpp"
 
+#include "husarion_ugv_utils/test/ros_test_utils.hpp"
 #include "utils/test_constants.hpp"
 
 using BoolMsg = std_msgs::msg::Bool;
@@ -41,7 +42,8 @@ class SystemROSInterfaceWrapper : public husarion_ugv_hardware_interfaces::Syste
 public:
   SystemROSInterfaceWrapper(const std::string & node_name) : SystemROSInterface(node_name) {}
 
-  RobotDriverStateMsg & GetRobotDriverStateMsg() { return realtime_driver_state_publisher_->msg_; }
+  RobotDriverStateMsg & GetRobotDriverStateMsg() { return driver_state_msg_; }
+  bool GetLastPublishedEStop() const { return last_published_e_stop_; }
 
   realtime_tools::RealtimePublisher<BoolMsg> & GetEStopStatePublisher()
   {
@@ -235,7 +237,7 @@ protected:
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (std::chrono::steady_clock::now() < deadline) {
       system_ros_interface_->PublishEStopStateIfChanged(e_stop);
-      rclcpp::spin_some(test_node_);
+      husarion_ugv_utils::test_utils::SpinSome(test_node_);
       if (received_e_stop_.has_value() && received_e_stop_.value() == e_stop) {
         return true;
       }
@@ -253,10 +255,10 @@ protected:
     auto & publisher = system_ros_interface_->GetEStopStatePublisher();
 
     std::thread holder([&]() {
-      publisher.lock();
+      publisher.get_mutex().lock();
       locked.set_value();
       release.get_future().wait();
-      publisher.unlock();
+      publisher.get_mutex().unlock();
     });
 
     locked.get_future().wait();
@@ -280,7 +282,7 @@ TEST_F(TestSystemROSInterfaceEStop, EStopChangeRetriedAfterFailedTrylock)
   CallWithEStopPublisherLocked([this]() {
     system_ros_interface_->PublishEStopStateIfChanged(true);
     // The change was not published, so it must not be stored as the published value
-    EXPECT_FALSE(system_ros_interface_->GetEStopStatePublisher().msg_.data);
+    EXPECT_FALSE(system_ros_interface_->GetLastPublishedEStop());
   });
 
   EXPECT_TRUE(PublishEStopUntilReceived(true));

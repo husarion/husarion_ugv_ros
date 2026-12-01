@@ -32,7 +32,7 @@
 #include <hardware_interface/handle.hpp>
 #include <hardware_interface/system_interface.hpp>
 #include <hardware_interface/types/hardware_interface_return_values.hpp>
-#include <realtime_tools/realtime_buffer.hpp>
+#include <realtime_tools/realtime_thread_safe_box.hpp>
 
 #include "husarion_ugv_msgs/msg/battery_protection.hpp"
 
@@ -281,7 +281,9 @@ protected:
   bool e_stop_reset_while_charging_ = false;
   std::unique_ptr<UvpEStopGuard> uvp_guard_;
   // Written by the protection subscription, read by the control loop without blocking it.
-  realtime_tools::RealtimeBuffer<UvpProtectionInput> uvp_input_;
+  realtime_tools::RealtimeThreadSafeBox<UvpProtectionInput> uvp_input_;
+  // Last input read() got from uvp_input_; kept when try_get() meets a write in progress.
+  UvpProtectionInput uvp_input_rt_;
   std::atomic<std::int64_t> uvp_last_msg_ns_{0};
   std::int64_t uvp_configured_ns_ = 0;
 

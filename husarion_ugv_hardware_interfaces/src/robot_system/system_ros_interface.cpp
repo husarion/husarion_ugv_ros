@@ -17,6 +17,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <tuple>
 
 #include "diagnostic_updater/diagnostic_updater.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -131,7 +132,7 @@ SystemROSInterface::~SystemROSInterface()
 
 void SystemROSInterface::UpdateMsgErrorFlags(const DriverNames name, const DriverData & data)
 {
-  auto & driver_state = realtime_driver_state_publisher_->msg_;
+  auto & driver_state = driver_state_msg_;
   auto & driver_state_named = GetDriverStateByName(driver_state, name);
 
   driver_state.header.stamp = node_->get_clock()->now();
@@ -147,7 +148,7 @@ void SystemROSInterface::UpdateMsgErrorFlags(const DriverNames name, const Drive
 void SystemROSInterface::UpdateMsgDriversStates(
   const DriverNames name, const RoboteqDriverState & state)
 {
-  auto & driver_state = realtime_driver_state_publisher_->msg_;
+  auto & driver_state = driver_state_msg_;
   auto & driver_state_named = GetDriverStateByName(driver_state, name);
 
   driver_state_named.state.voltage = state.GetVoltage();
@@ -158,7 +159,7 @@ void SystemROSInterface::UpdateMsgDriversStates(
 
 void SystemROSInterface::UpdateMsgErrors(const CANErrors & can_errors)
 {
-  auto & driver_state = realtime_driver_state_publisher_->msg_;
+  auto & driver_state = driver_state_msg_;
 
   driver_state.error = can_errors.error;
   driver_state.write_pdo_cmds_error = can_errors.write_pdo_cmds_error;
@@ -179,27 +180,26 @@ void SystemROSInterface::UpdateMsgErrors(const CANErrors & can_errors)
 
 void SystemROSInterface::PublishEStopStateMsg(const bool e_stop)
 {
-  // msg_ is written only while the lock is held, so it always holds the last published value. If
-  // trylock() fails, nothing is stored and PublishEStopStateIfChanged retries on the next cycle.
-  if (realtime_e_stop_state_publisher_->trylock()) {
-    realtime_e_stop_state_publisher_->msg_.data = e_stop;
-    realtime_e_stop_state_publisher_->unlockAndPublish();
+  // Stored only once published, so a failed try_publish() is retried by
+  // PublishEStopStateIfChanged on the next cycle.
+  BoolMsg msg;
+  msg.data = e_stop;
+  if (realtime_e_stop_state_publisher_->try_publish(msg)) {
+    last_published_e_stop_ = e_stop;
     e_stop_state_published_ = true;
   }
 }
 
 void SystemROSInterface::PublishEStopStateIfChanged(const bool e_stop)
 {
-  if (!e_stop_state_published_ || realtime_e_stop_state_publisher_->msg_.data != e_stop) {
+  if (!e_stop_state_published_ || last_published_e_stop_ != e_stop) {
     PublishEStopStateMsg(e_stop);
   }
 }
 
 void SystemROSInterface::PublishRobotDriverState()
 {
-  if (realtime_driver_state_publisher_->trylock()) {
-    realtime_driver_state_publisher_->unlockAndPublish();
-  }
+  std::ignore = realtime_driver_state_publisher_->try_publish(driver_state_msg_);
 }
 
 void SystemROSInterface::InitializeAndPublishIOStateMsg(
@@ -209,9 +209,7 @@ void SystemROSInterface::InitializeAndPublishIOStateMsg(
     UpdateIOStateMsg(pin, pin_value);
   }
 
-  if (realtime_io_state_publisher_->trylock()) {
-    realtime_io_state_publisher_->unlockAndPublish();
-  }
+  std::ignore = realtime_io_state_publisher_->try_publish(io_state_msg_);
 }
 
 void SystemROSInterface::PublishIOState(const GPIOInfo & gpio_info)
@@ -222,14 +220,12 @@ void SystemROSInterface::PublishIOState(const GPIOInfo & gpio_info)
     return;
   }
 
-  if (realtime_io_state_publisher_->trylock()) {
-    realtime_io_state_publisher_->unlockAndPublish();
-  }
+  std::ignore = realtime_io_state_publisher_->try_publish(io_state_msg_);
 }
 
 bool SystemROSInterface::UpdateIOStateMsg(const GPIOPin pin, const bool pin_value)
 {
-  auto & io_state_msg = realtime_io_state_publisher_->msg_;
+  auto & io_state_msg = io_state_msg_;
 
   const std::int8_t diagnostic_value = pin_value ? 1 : 0;
 

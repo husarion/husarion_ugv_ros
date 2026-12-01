@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.11)
+cmake_minimum_required(VERSION 3.20)
 project(husarion_ugv_msgs)
 
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -12,6 +12,7 @@ find_package(std_msgs REQUIRED)
 
 rosidl_generate_interfaces(
   ${PROJECT_NAME}
+  "msg/BatteryProtection.msg"
   "msg/ChargingStatus.msg"
   "msg/DriverState.msg"
   "msg/DriverStateNamed.msg"
@@ -20,6 +21,7 @@ rosidl_generate_interfaces(
   "msg/LEDAnimation.msg"
   "msg/LEDAnimationQueue.msg"
   "msg/LEDImageAnimation.msg"
+  "msg/LEDOutputState.msg"
   "msg/RobotDriverState.msg"
   "msg/RuntimeError.msg"
   "msg/ScriptFlag.msg"
@@ -28,6 +30,7 @@ rosidl_generate_interfaces(
   "srv/SetLEDBrightness.srv"
   "srv/SetLEDImageAnimation.srv"
   DEPENDENCIES
+  builtin_interfaces
   std_msgs)
 
 ament_export_dependencies(rosidl_default_runtime)

@@ -21,6 +21,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include <gmock/gmock.h>
@@ -48,6 +49,15 @@ public:
     e_stop_diagnostics = std::make_shared<husarion_ugv_hardware_interfaces::EStopDiagnostics>();
     e_stop_diagnostics->SetSource(husarion_ugv_hardware_interfaces::EStopLatchSource::RELEASED);
     ON_CALL(*mock_e_stop, GetDiagnostics()).WillByDefault(::testing::Return(e_stop_diagnostics));
+    SetChargerConnected(false);
+  }
+
+  void SetChargerConnected(const bool connected)
+  {
+    ON_CALL(*mock_gpio_controller, QueryControlInterfaceIOStates())
+      .WillByDefault(
+        ::testing::Return(std::unordered_map<husarion_ugv_hardware_interfaces::GPIOPin, bool>{
+          {husarion_ugv_hardware_interfaces::GPIOPin::CHRG_SENSE, connected}}));
   }
 
   void DefineRobotDriver() override { robot_driver_ = mock_robot_driver; }
@@ -819,6 +829,120 @@ TEST_F(TestLynxSystem, ResetEStopRefusalWhenInactiveIsRecorded)
   EXPECT_THAT(
     lynx_system_->e_stop_diagnostics->Get().last_refused_reset,
     ::testing::HasSubstr("not in ACTIVE state"));
+}
+
+class TestLynxSystemChargerReset : public TestLynxSystem
+{
+public:
+  // A new system, so the parameter is read by on_init like on the robot.
+  void Init(const std::string & e_stop_reset_while_charging)
+  {
+    lynx_system_ = std::make_shared<LynxSystemWrapper>();
+    auto hardware_info = hardware_info_;
+    if (!e_stop_reset_while_charging.empty()) {
+      hardware_info.hardware_parameters["e_stop_reset_while_charging"] =
+        e_stop_reset_while_charging;
+    }
+    ASSERT_EQ(lynx_system_->on_init(hardware_info), hardware_interface::CallbackReturn::SUCCESS);
+    ASSERT_EQ(
+      lynx_system_->on_configure(rclcpp_lifecycle::State()),
+      hardware_interface::CallbackReturn::SUCCESS);
+    lynx_system_->set_lifecycle_state(
+      rclcpp_lifecycle::State(lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, "test_active"));
+  }
+
+  std::string LastRefusedReset() const
+  {
+    return lynx_system_->e_stop_diagnostics->Get().last_refused_reset;
+  }
+};
+
+TEST_F(TestLynxSystemChargerReset, RefusedOnChargerByDefault)
+{
+  for (const auto & value : {"", "false", "False"}) {
+    Init(value);
+    lynx_system_->SetChargerConnected(true);
+    EXPECT_CALL(*lynx_system_->mock_e_stop, ResetEStop()).Times(0);
+    EXPECT_THROW(lynx_system_->ResetEStop(), std::runtime_error) << value;
+    EXPECT_THAT(LastRefusedReset(), ::testing::HasSubstr("connected to a charger")) << value;
+    ::testing::Mock::VerifyAndClearExpectations(lynx_system_->mock_e_stop.get());
+  }
+}
+
+TEST_F(TestLynxSystemChargerReset, InvalidParameterFailsTheStart)
+{
+  for (const auto & value : {"0", "no", "maybe"}) {
+    auto lynx_system = std::make_shared<LynxSystemWrapper>();
+    auto hardware_info = hardware_info_;
+    hardware_info.hardware_parameters["e_stop_reset_while_charging"] = value;
+    EXPECT_NE(lynx_system->on_init(hardware_info), hardware_interface::CallbackReturn::SUCCESS)
+      << value;
+  }
+}
+
+TEST_F(TestLynxSystemChargerReset, AllowedWithoutCharger)
+{
+  Init("");
+  lynx_system_->SetChargerConnected(false);
+  EXPECT_CALL(*lynx_system_->mock_e_stop, ResetEStop()).Times(1);
+  EXPECT_NO_THROW(lynx_system_->ResetEStop());
+  EXPECT_EQ("", LastRefusedReset());
+}
+
+TEST_F(TestLynxSystemChargerReset, AllowedOnChargerByParameter)
+{
+  for (const auto & value : {"true", "True"}) {
+    Init(value);
+    lynx_system_->SetChargerConnected(true);
+    EXPECT_CALL(*lynx_system_->mock_e_stop, ResetEStop()).Times(1);
+    EXPECT_NO_THROW(lynx_system_->ResetEStop()) << value;
+    ::testing::Mock::VerifyAndClearExpectations(lynx_system_->mock_e_stop.get());
+  }
+}
+
+TEST_F(TestLynxSystemChargerReset, AllowedByParameterDoesNotReadTheCharger)
+{
+  Init("true");
+  EXPECT_CALL(*lynx_system_->mock_gpio_controller, QueryControlInterfaceIOStates()).Times(0);
+  EXPECT_CALL(*lynx_system_->mock_e_stop, ResetEStop()).Times(1);
+  EXPECT_NO_THROW(lynx_system_->ResetEStop());
+}
+
+TEST_F(TestLynxSystemChargerReset, RefusedWhenTheChargerStateCannotBeRead)
+{
+  Init("");
+  ON_CALL(*lynx_system_->mock_gpio_controller, QueryControlInterfaceIOStates())
+    .WillByDefault(::testing::Throw(std::runtime_error("GPIO monitor thread is not running!")));
+  EXPECT_CALL(*lynx_system_->mock_e_stop, ResetEStop()).Times(0);
+  EXPECT_THROW(lynx_system_->ResetEStop(), std::runtime_error);
+  EXPECT_THAT(LastRefusedReset(), ::testing::HasSubstr("charger state could not be read"));
+
+  // A state without the charger pin is as unknown as a failed read.
+  ON_CALL(*lynx_system_->mock_gpio_controller, QueryControlInterfaceIOStates())
+    .WillByDefault(
+      ::testing::Return(std::unordered_map<husarion_ugv_hardware_interfaces::GPIOPin, bool>{}));
+  EXPECT_THROW(lynx_system_->ResetEStop(), std::runtime_error);
+  EXPECT_THAT(LastRefusedReset(), ::testing::HasSubstr("charger state could not be read"));
+}
+
+TEST_F(TestLynxSystemChargerReset, InactiveRefusalComesFirst)
+{
+  Init("");
+  lynx_system_->SetChargerConnected(true);
+  lynx_system_->set_lifecycle_state(
+    rclcpp_lifecycle::State(lifecycle_msgs::msg::State::PRIMARY_STATE_INACTIVE, "test_inactive"));
+  EXPECT_THROW(lynx_system_->ResetEStop(), std::runtime_error);
+  EXPECT_THAT(LastRefusedReset(), ::testing::HasSubstr("not in ACTIVE state"));
+}
+
+TEST_F(TestLynxSystemChargerReset, ChargerUnpluggedAfterARefusalAllowsTheReset)
+{
+  Init("");
+  lynx_system_->SetChargerConnected(true);
+  EXPECT_THROW(lynx_system_->ResetEStop(), std::runtime_error);
+  lynx_system_->SetChargerConnected(false);
+  EXPECT_CALL(*lynx_system_->mock_e_stop, ResetEStop()).Times(1);
+  EXPECT_NO_THROW(lynx_system_->ResetEStop());
 }
 
 TEST_F(TestLynxSystem, DriversDiagnosticDataUpdateDoesNotWaitForTheDiagnostics)

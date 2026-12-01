@@ -58,6 +58,18 @@ void RoboteqBattery::Update(const rclcpp::Time & header_stamp, const bool /* cha
 
   voltage_raw_ = voltage / driver_state_->driver_states.size();
   current_raw_ = current;
+  // A driver state message still cached at the next tick is one measurement, not two consecutive
+  // samples. The motor controllers have no thermistor, the voltage range is the only plausibility
+  // check.
+  if (driver_state_ != protection_fed_driver_state_) {
+    protection_fed_driver_state_ = driver_state_;
+    if (voltage_observer_) {
+      voltage_observer_(voltage_raw_, true);
+    }
+    if (current_observer_) {
+      current_observer_(current_raw_);
+    }
+  }
   voltage_ma_->Roll(voltage_raw_);
   current_ma_->Roll(current_raw_);
 

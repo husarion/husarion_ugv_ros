@@ -11,7 +11,8 @@
             imu_rpy:='0.0 0.0 -1.57'
             namespace:=''
             use_madgwick_filter:=false
-            use_mag:=true">
+            use_mag:=true
+            e_stop_reset_while_charging:=false">
 
     <xacro:if value="${use_sim}">
       <xacro:property name="imu_xyz" value="0.052 0.073 -0.006" />
@@ -121,6 +122,11 @@
           <param name="rpdo_dispatch_cpu">0</param>
           <param name="gpio_watchdog_cpu">3</param>
           <param name="gpio_monitor_cpu">3</param>
+
+          <!-- The e-stop guard of the battery undervoltage protection, not a launch argument -->
+          <param name="uvp_enable">true</param>
+          <!-- false refuses an e-stop reset while the robot is connected to a charger -->
+          <param name="e_stop_reset_while_charging">${e_stop_reset_while_charging}</param>
         </xacro:unless>
       </hardware>
 

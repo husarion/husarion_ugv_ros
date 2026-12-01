@@ -48,7 +48,6 @@ BatteryDriverNode::BatteryDriverNode(
     std::make_shared<battery::ParamListener>(this->get_node_parameters_interface());
   this->params_ = this->param_listener_->get_params();
   uvp_params_ = DeclareUvpParameters(*this);
-  // Logged also with the protection off: a rejected uvp.enable is what turned it off.
   for (const auto & note : uvp_params_.notes) {
     if (note.level == UvpNoteLevel::ERROR) {
       RCLCPP_ERROR_STREAM(this->get_logger(), note.text);

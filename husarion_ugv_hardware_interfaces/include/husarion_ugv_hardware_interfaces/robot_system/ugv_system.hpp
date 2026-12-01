@@ -103,6 +103,7 @@ protected:
   virtual void ReadCANopenSettingsDriverCANIDs() = 0;
 
   void ReadUVPSettings();
+  void ReadEStopResetWhileCharging();
   void ReadInitializationActivationAttempts();
   void ReadParametersAndCreateRoboteqErrorFilter();
   void ReadDriverStatesUpdateFrequency();
@@ -114,6 +115,8 @@ protected:
   void DestroyComponents();
   void TriggerEStopServiceCall();
   void ResetEStop();
+  // Throws, and records the refusal, when the robot is on a charger or its state is unknown.
+  void RefuseEStopResetOnCharger();
 
   void UpdateMotorsState();
   void UpdateDriverState();
@@ -265,6 +268,7 @@ protected:
   std::chrono::steady_clock::time_point pdo_timeout_since_;
   bool pdo_timeout_ongoing_ = false;
   bool uvp_enable_ = false;
+  bool e_stop_reset_while_charging_ = false;
   std::unique_ptr<UvpEStopGuard> uvp_guard_;
   // Written by the protection subscription, read by the control loop without blocking it.
   realtime_tools::RealtimeBuffer<UvpProtectionInput> uvp_input_;

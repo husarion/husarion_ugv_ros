@@ -204,7 +204,7 @@ UvpParams DeclareUvpParameters(rclcpp::Node & node)
   UvpParams params;
   UvpParameterReader reader(node, params.notes);
 
-  params.enable = reader.ReadBool("enable", false);
+  params.enable = reader.ReadBool("enable", true);
   params.reactions_enabled = reader.ReadBool("reactions_enabled", true);
 
   {

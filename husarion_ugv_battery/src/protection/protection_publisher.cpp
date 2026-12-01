@@ -125,6 +125,17 @@ ProtectionPublisher::ProtectionPublisher(
                    << "), charge ASAP at " << detector_->GetChargeAsapThreshold()
                    << " V, reactions "
                    << (ReactionsEnabled() ? "enabled" : reactions_disabled_reason_) << ".");
+  if (config.params.mode == uvp::Mode::STOP) {
+    RCLCPP_INFO_STREAM(
+      GetLogger(), "UVP mode STOP: e-stop at the trip, "
+                     << config.params.drive_window_s
+                     << " s of driving after each e-stop reset, shutdown after "
+                     << config.params.stop_timeout_min << " min without charging.");
+  } else {
+    RCLCPP_INFO(
+      GetLogger(),
+      "UVP mode SHUTDOWN: shutdown once the robot has not charged for 10 s since the trip.");
+  }
 
   if (config.params.latch_path.empty()) {
     RCLCPP_WARN(

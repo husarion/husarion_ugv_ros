@@ -55,7 +55,7 @@ protected:
 TEST_F(TestUvpParameters, Defaults)
 {
   const auto params = Read({});
-  EXPECT_FALSE(params.enable);
+  EXPECT_TRUE(params.enable);
   EXPECT_TRUE(params.reactions_enabled);
   EXPECT_FALSE(params.ReactionsOffByConfig());
   EXPECT_FALSE(params.threshold.has_value());

@@ -209,7 +209,7 @@ bool EStop::TriggerEStopFromUVP()
 
   // The guard repeats the trigger while the battery stays low: log the one that latches it.
   if (newly_triggered) {
-    std::cerr << "E-Stop triggered in software by the battery undervoltage protection."
+    std::cerr << "E-stop triggered in software by the battery undervoltage protection."
               << std::endl;
   }
   return true;

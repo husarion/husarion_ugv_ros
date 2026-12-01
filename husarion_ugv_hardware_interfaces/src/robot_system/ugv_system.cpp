@@ -69,6 +69,7 @@ CallbackReturn UGVSystem::on_init(const hardware_interface::HardwareInfo & hardw
     ReadRTThreadPriorities();
     ReadInitializationActivationAttempts();
     ReadUVPSettings();
+    ReadEStopResetWhileCharging();
     ReadParametersAndCreateRoboteqErrorFilter();
     ReadDriverStatesUpdateFrequency();
   } catch (const std::invalid_argument & e) {
@@ -680,6 +681,10 @@ void UGVSystem::ResetEStop()
     throw std::runtime_error(message);
   }
 
+  if (!e_stop_reset_while_charging_) {
+    RefuseEStopResetOnCharger();
+  }
+
   RCLCPP_INFO(logger_, "Resetting E-Stop.");
 
   // The reset turns the Roboteq emergency stop off, which ends the torque request it found. A
@@ -688,6 +693,28 @@ void UGVSystem::ResetEStop()
   const auto superseded = diagnostics_state_.torque_request.Load().generation;
   e_stop_->ResetEStop();
   diagnostics_state_.torque_request.ClearGeneration(superseded);
+}
+
+void UGVSystem::RefuseEStopResetOnCharger()
+{
+  std::string message;
+  try {
+    if (!gpio_controller_->QueryControlInterfaceIOStates().at(GPIOPin::CHRG_SENSE)) {
+      return;
+    }
+    message =
+      "E-stop reset refused: the robot is connected to a charger. Disconnect it, or start the "
+      "driver with e_stop_reset_while_charging:=true.";
+  } catch (const std::exception & e) {
+    // Fails closed: a reset that cannot tell whether the robot charges is refused.
+    message = "E-stop reset refused: the charger state could not be read: " + std::string(e.what());
+  }
+
+  RCLCPP_WARN_STREAM(logger_, message);
+  if (e_stop_diagnostics_) {
+    e_stop_diagnostics_->SetResetRefused(message);
+  }
+  throw std::runtime_error(message);
 }
 
 void UGVSystem::MarkRelatchAfterRefusedReset()
@@ -885,11 +912,20 @@ static_assert(UvpProtectionInput::kModeStop == BatteryProtectionMsg::MODE_STOP);
 
 void UGVSystem::ReadUVPSettings()
 {
-  // Optional and absent from the robot description unless the protection is enabled, so the
-  // description stays what it was without it.
+  // Optional: a robot description written before the protection runs without it.
   const auto it = info_.hardware_parameters.find("uvp_enable");
   uvp_enable_ = it != info_.hardware_parameters.end() &&
                 (it->second == "true" || it->second == "True" || it->second == "1");
+}
+
+void UGVSystem::ReadEStopResetWhileCharging()
+{
+  const auto it = info_.hardware_parameters.find("e_stop_reset_while_charging");
+  e_stop_reset_while_charging_ = it != info_.hardware_parameters.end() &&
+                                 hardware_interface::parse_bool(it->second);
+  if (e_stop_reset_while_charging_) {
+    RCLCPP_WARN(logger_, "E-stop reset allowed while the robot is connected to a charger.");
+  }
 }
 
 void UGVSystem::ConfigureUVP()
@@ -941,8 +977,11 @@ bool UGVSystem::UpdateUVPGuard(const bool e_stop)
   const auto * input = uvp_input_.readFromRT();
 
   bool triggered = false;
+  const double drive_window_s =
+    static_cast<double>(UvpEStopGuard::DriveWindowNs(input->drive_window_s)) / 1e9;
+  const bool window_open_before = uvp_guard_->GetWindowEndNs() != 0;
   // Only ever a trigger: releasing the e-stop stays with the reset service and its checks.
-  uvp_guard_->Update(*input, e_stop, EStopDiagnostics::SteadyNowNs(), [this, &triggered]() {
+  uvp_guard_->Update(*input, e_stop, EStopDiagnostics::SteadyNowNs(), [&]() {
     try {
       // False while an e-stop reset holds the e-stop, which that reset then refuses. The next
       // cycle tries again.
@@ -950,16 +989,26 @@ bool UGVSystem::UpdateUVPGuard(const bool e_stop)
         return false;
       }
       triggered = true;
-      RCLCPP_WARN_THROTTLE(
-        logger_, steady_clock_, 5000, "Triggered E-Stop due to battery undervoltage protection.");
+      RCLCPP_WARN_STREAM_THROTTLE(
+        logger_, steady_clock_, 5000,
+        "E-stop triggered by the battery undervoltage protection. After a reset the robot can "
+        "drive for "
+          << drive_window_s << " s, then the e-stop triggers again.");
       return true;
     } catch (const std::runtime_error & e) {
       RCLCPP_ERROR_STREAM_THROTTLE(
         logger_, steady_clock_, 5000,
-        "Battery undervoltage protection failed to trigger the E-Stop: " << e.what());
+        "Battery undervoltage protection failed to trigger the E-stop: " << e.what());
       return false;
     }
   });
+  if (!window_open_before && uvp_guard_->GetWindowEndNs() != 0) {
+    RCLCPP_WARN_STREAM(
+      logger_,
+      "E-stop released with the battery undervoltage protection tripped: drive to a "
+      "charger, the e-stop triggers again in "
+        << drive_window_s << " s.");
+  }
   return triggered;
 }
 

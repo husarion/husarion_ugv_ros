@@ -136,8 +136,25 @@ protected:
 class TestBatteryNodeUvpOff : public TestBatteryNode, public TestBatteryProtection
 {
 public:
-  TestBatteryNodeUvpOff() : TestBatteryNode(true, false) {}
+  TestBatteryNodeUvpOff() : TestBatteryNode(true, false, {rclcpp::Parameter("uvp.enable", false)})
+  {
+  }
 };
+
+class TestBatteryNodeUvpDefault : public TestBatteryNode, public TestBatteryProtection
+{
+public:
+  TestBatteryNodeUvpDefault() : TestBatteryNode(true, false) {}
+};
+
+TEST_F(TestBatteryNodeUvpDefault, ProtectionOnByDefault)
+{
+  Subscribe(battery_driver_node_);
+  ASSERT_TRUE(husarion_ugv_utils::test_utils::WaitForMsg(
+    battery_driver_node_, battery_state_, std::chrono::milliseconds(5000)));
+  EXPECT_TRUE(battery_driver_node_->get_parameter("uvp.enable").as_bool());
+  EXPECT_EQ(1u, battery_driver_node_->count_publishers("/test_battery/battery/protection"));
+}
 
 TEST_F(TestBatteryNodeUvpOff, NoProtectionWhenDisabled)
 {

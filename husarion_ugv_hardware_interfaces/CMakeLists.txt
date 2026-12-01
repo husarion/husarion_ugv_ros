@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.11)
+cmake_minimum_required(VERSION 3.20)
 
 # Handle superbuild first. Building with USE_SUPERBUILD=OFF against a system
 # lely-core skips patches/lely-loop-driver-teardown-throw.patch.
@@ -41,7 +41,29 @@ foreach(PACKAGE IN ITEMS ${PACKAGE_DEPENDENCIES})
   find_package(${PACKAGE} REQUIRED)
 endforeach()
 
-include_directories(include)
+add_library(${PROJECT_NAME}_common INTERFACE)
+target_include_directories(
+  ${PROJECT_NAME}_common
+  INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
+target_link_libraries(
+  ${PROJECT_NAME}_common
+  INTERFACE ament_index_cpp::ament_index_cpp
+            controller_interface::controller_interface
+            diagnostic_updater::diagnostic_updater
+            ${geometry_msgs_TARGETS}
+            hardware_interface::hardware_interface
+            imu_filter_madgwick::imu_filter_madgwick
+            ${husarion_ugv_msgs_TARGETS}
+            husarion_ugv_utils::husarion_ugv_utils
+            phidgets_api::phidgets_api
+            pluginlib::pluginlib
+            rclcpp::rclcpp
+            rclcpp_lifecycle::rclcpp_lifecycle
+            realtime_tools::realtime_tools
+            ${std_srvs_TARGETS}
+            tf2_geometry_msgs::tf2_geometry_msgs
+            tf2_ros::tf2_ros)
 
 generate_parameter_library(phidgets_spatial_parameters
                            src/phidgets_spatial_parameters.yaml)
@@ -71,7 +93,7 @@ add_library(
   src/robot_system/ugv_system.cpp
   src/robot_system/uvp_e_stop_guard.cpp
   src/utils.cpp)
-ament_target_dependencies(${PROJECT_NAME} ${PACKAGE_DEPENDENCIES})
+target_link_libraries(${PROJECT_NAME} ${PROJECT_NAME}_common)
 target_link_libraries(${PROJECT_NAME} PkgConfig::LIBLELY_COAPP
                       PkgConfig::LIBGPIOD phidgets_spatial_parameters)
 
@@ -79,7 +101,7 @@ target_compile_definitions(
   ${PROJECT_NAME} PRIVATE "HUSARION_UGV_HARDWARE_INTERFACES_BUILDING_DLL")
 
 install(
-  TARGETS ${PROJECT_NAME} phidgets_spatial_parameters
+  TARGETS ${PROJECT_NAME} ${PROJECT_NAME}_common phidgets_spatial_parameters
   EXPORT export_${PROJECT_NAME}
   RUNTIME DESTINATION bin
   ARCHIVE DESTINATION lib
@@ -98,21 +120,28 @@ if(BUILD_TESTING)
   install(DIRECTORY test/config DESTINATION share/${PROJECT_NAME}/test)
 
   ament_add_gmock(${PROJECT_NAME}_test_utils test/test_utils.cpp src/utils.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_utils ${PROJECT_NAME}_common)
 
   ament_add_gtest(${PROJECT_NAME}_test_limited_tpdo_rates_dcf
                   test/test_limited_tpdo_rates_dcf.cpp)
   target_compile_definitions(
     ${PROJECT_NAME}_test_limited_tpdo_rates_dcf
     PRIVATE DCF_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/config")
+  target_link_libraries(${PROJECT_NAME}_test_limited_tpdo_rates_dcf
+                        ${PROJECT_NAME}_common)
 
   ament_add_gmock(
     ${PROJECT_NAME}_test_roboteq_error_filter
     test/unit/robot_system/robot_driver/test_roboteq_error_filter.cpp
     src/robot_system/robot_driver/roboteq_error_filter.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_roboteq_error_filter
+                        ${PROJECT_NAME}_common)
 
   ament_add_gtest(
     ${PROJECT_NAME}_test_sdo_deadline_miss_counter
     test/unit/robot_system/robot_driver/test_sdo_deadline_miss_counter.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_sdo_deadline_miss_counter
+                        ${PROJECT_NAME}_common)
 
   ament_add_gmock(
     ${PROJECT_NAME}_test_roboteq_data_converters
@@ -122,9 +151,8 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_roboteq_data_converters
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
            $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(
-    ${PROJECT_NAME}_test_roboteq_data_converters ament_index_cpp
-    husarion_ugv_msgs husarion_ugv_utils)
+  target_link_libraries(${PROJECT_NAME}_test_roboteq_data_converters
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_roboteq_data_converters
                         PkgConfig::LIBLELY_COAPP)
 
@@ -133,8 +161,8 @@ if(BUILD_TESTING)
     test/unit/robot_system/gpio/test_gpio_controller.cpp
     src/robot_system/gpio/gpio_controller.cpp
     src/robot_system/gpio/gpio_driver.cpp)
-  ament_target_dependencies(${PROJECT_NAME}_test_gpiod_controller
-                            ament_index_cpp husarion_ugv_utils)
+  target_link_libraries(${PROJECT_NAME}_test_gpiod_controller
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_gpiod_controller
                         PkgConfig::LIBGPIOD)
 
@@ -149,9 +177,8 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_system_e_stop
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
            $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(
-    ${PROJECT_NAME}_test_system_e_stop ament_index_cpp hardware_interface
-    rclcpp husarion_ugv_msgs husarion_ugv_utils)
+  target_link_libraries(${PROJECT_NAME}_test_system_e_stop
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_system_e_stop
                         PkgConfig::LIBLELY_COAPP PkgConfig::LIBGPIOD)
 
@@ -159,6 +186,8 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_uvp_e_stop_guard
     test/unit/robot_system/test_uvp_e_stop_guard.cpp
     src/robot_system/uvp_e_stop_guard.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_uvp_e_stop_guard
+                        ${PROJECT_NAME}_common)
 
   ament_add_gmock(
     ${PROJECT_NAME}_test_ugv_system
@@ -176,16 +205,7 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_ugv_system
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
            $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(
-    ${PROJECT_NAME}_test_ugv_system
-    ament_index_cpp
-    diagnostic_updater
-    hardware_interface
-    rclcpp
-    husarion_ugv_msgs
-    husarion_ugv_utils
-    std_msgs
-    std_srvs)
+  target_link_libraries(${PROJECT_NAME}_test_ugv_system ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_ugv_system
                         PkgConfig::LIBLELY_COAPP PkgConfig::LIBGPIOD)
 
@@ -211,16 +231,7 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_lynx_system
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
            $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(
-    ${PROJECT_NAME}_test_lynx_system
-    ament_index_cpp
-    diagnostic_updater
-    hardware_interface
-    rclcpp
-    husarion_ugv_msgs
-    husarion_ugv_utils
-    std_msgs
-    std_srvs)
+  target_link_libraries(${PROJECT_NAME}_test_lynx_system ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_lynx_system
                         PkgConfig::LIBLELY_COAPP PkgConfig::LIBGPIOD)
 
@@ -247,16 +258,8 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_panther_system
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
            $<INSTALL_INTERFACE:include>)
-  ament_target_dependencies(
-    ${PROJECT_NAME}_test_panther_system
-    ament_index_cpp
-    diagnostic_updater
-    hardware_interface
-    rclcpp
-    husarion_ugv_msgs
-    husarion_ugv_utils
-    std_msgs
-    std_srvs)
+  target_link_libraries(${PROJECT_NAME}_test_panther_system
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_panther_system
                         PkgConfig::LIBLELY_COAPP PkgConfig::LIBGPIOD)
 
@@ -274,30 +277,23 @@ if(BUILD_TESTING)
       ${PROJECT_NAME}_test_system_ros_interface
       PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
              $<INSTALL_INTERFACE:include>)
-    ament_target_dependencies(
-      ${PROJECT_NAME}_test_system_ros_interface
-      diagnostic_updater
-      rclcpp
-      husarion_ugv_msgs
-      husarion_ugv_utils
-      realtime_tools
-      std_srvs)
+    target_link_libraries(${PROJECT_NAME}_test_system_ros_interface
+                          ${PROJECT_NAME}_common)
     target_link_libraries(${PROJECT_NAME}_test_system_ros_interface
                           PkgConfig::LIBLELY_COAPP PkgConfig::LIBGPIOD)
 
     ament_add_gmock(
       ${PROJECT_NAME}_test_phidget_imu_sensor
       test/integration/phidget_imu_sensor/test_phidget_imu_sensor.cpp)
-    ament_target_dependencies(
-      ${PROJECT_NAME}_test_phidget_imu_sensor hardware_interface rclcpp
-      husarion_ugv_utils husarion_ugv_msgs phidgets_api)
+    target_link_libraries(${PROJECT_NAME}_test_phidget_imu_sensor
+                          ${PROJECT_NAME}_common)
     target_link_libraries(${PROJECT_NAME}_test_phidget_imu_sensor
                           ${PROJECT_NAME} phidgets_spatial_parameters)
 
     ament_add_gtest(${PROJECT_NAME}_test_gpiod_driver
                     test/integration/robot_system/gpio/test_gpio_driver.cpp)
-    ament_target_dependencies(${PROJECT_NAME}_test_gpiod_driver
-                              husarion_ugv_utils)
+    target_link_libraries(${PROJECT_NAME}_test_gpiod_driver
+                          ${PROJECT_NAME}_common)
     target_link_libraries(${PROJECT_NAME}_test_gpiod_driver ${PROJECT_NAME}
                           PkgConfig::LIBGPIOD)
 
@@ -309,9 +305,8 @@ if(BUILD_TESTING)
       ${PROJECT_NAME}_test_canopen_manager
       PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
              $<INSTALL_INTERFACE:include>)
-    ament_target_dependencies(
-      ${PROJECT_NAME}_test_canopen_manager ament_index_cpp rclcpp
-      husarion_ugv_msgs husarion_ugv_utils)
+    target_link_libraries(${PROJECT_NAME}_test_canopen_manager
+                          ${PROJECT_NAME}_common)
     target_link_libraries(${PROJECT_NAME}_test_canopen_manager
                           PkgConfig::LIBLELY_COAPP)
 
@@ -328,9 +323,8 @@ if(BUILD_TESTING)
       ${PROJECT_NAME}_test_lynx_robot_driver
       PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
              $<INSTALL_INTERFACE:include>)
-    ament_target_dependencies(
-      ${PROJECT_NAME}_test_lynx_robot_driver ament_index_cpp rclcpp
-      husarion_ugv_msgs husarion_ugv_utils)
+    target_link_libraries(${PROJECT_NAME}_test_lynx_robot_driver
+                          ${PROJECT_NAME}_common)
     target_link_libraries(${PROJECT_NAME}_test_lynx_robot_driver
                           PkgConfig::LIBLELY_COAPP)
 
@@ -347,9 +341,8 @@ if(BUILD_TESTING)
       ${PROJECT_NAME}_test_panther_robot_driver
       PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
              $<INSTALL_INTERFACE:include>)
-    ament_target_dependencies(
-      ${PROJECT_NAME}_test_panther_robot_driver ament_index_cpp rclcpp
-      husarion_ugv_msgs husarion_ugv_utils)
+    target_link_libraries(${PROJECT_NAME}_test_panther_robot_driver
+                          ${PROJECT_NAME}_common)
     target_link_libraries(${PROJECT_NAME}_test_panther_robot_driver
                           PkgConfig::LIBLELY_COAPP)
 
@@ -363,9 +356,8 @@ if(BUILD_TESTING)
       ${PROJECT_NAME}_test_roboteq_driver
       PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
              $<INSTALL_INTERFACE:include>)
-    ament_target_dependencies(
-      ${PROJECT_NAME}_test_roboteq_driver ament_index_cpp rclcpp
-      husarion_ugv_msgs husarion_ugv_utils)
+    target_link_libraries(${PROJECT_NAME}_test_roboteq_driver
+                          ${PROJECT_NAME}_common)
     target_link_libraries(${PROJECT_NAME}_test_roboteq_driver
                           PkgConfig::LIBLELY_COAPP)
 
@@ -381,9 +373,8 @@ if(BUILD_TESTING)
       ${PROJECT_NAME}_test_roboteq_robot_driver
       PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
              $<INSTALL_INTERFACE:include>)
-    ament_target_dependencies(
-      ${PROJECT_NAME}_test_roboteq_robot_driver ament_index_cpp rclcpp
-      husarion_ugv_msgs husarion_ugv_utils)
+    target_link_libraries(${PROJECT_NAME}_test_roboteq_robot_driver
+                          ${PROJECT_NAME}_common)
     target_link_libraries(${PROJECT_NAME}_test_roboteq_robot_driver
                           PkgConfig::LIBLELY_COAPP)
 

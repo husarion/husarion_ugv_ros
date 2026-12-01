@@ -66,7 +66,7 @@ public:
   CallbackReturn on_shutdown(const rclcpp_lifecycle::State & previous_state) override;
   CallbackReturn on_error(const rclcpp_lifecycle::State & previous_state) override;
 
-  std::vector<StateInterface> export_state_interfaces() override;
+  std::vector<StateInterface::ConstSharedPtr> on_export_state_interfaces() override;
 
   return_type read(const rclcpp::Time & /* time */, const rclcpp::Duration & /* period */) override;
 
@@ -141,6 +141,7 @@ protected:
     const geometry_msgs::msg::Vector3 & mag_compensated);
 
   std::vector<double> imu_sensor_state_;
+  std::vector<StateInterface::SharedPtr> imu_state_handles_;
 
   rclcpp::Logger logger_{rclcpp::get_logger("PhidgetImuSensor")};
   rclcpp::Clock steady_clock_{RCL_STEADY_TIME};

@@ -74,8 +74,8 @@ public:
   CallbackReturn on_shutdown(const rclcpp_lifecycle::State & previous_state) override;
   CallbackReturn on_error(const rclcpp_lifecycle::State & previous_state) override;
 
-  std::vector<StateInterface> export_state_interfaces() override;
-  std::vector<CommandInterface> export_command_interfaces() override;
+  std::vector<StateInterface::ConstSharedPtr> on_export_state_interfaces() override;
+  std::vector<CommandInterface::SharedPtr> on_export_command_interfaces() override;
 
   return_type read(const rclcpp::Time & time, const rclcpp::Duration & /* period */) override;
   return_type write(
@@ -86,6 +86,9 @@ protected:
   void SortAndCheckJointNames();
   void SetInitialValues();
   void CheckInterfaces() const;
+  void WriteStatesToHandles();
+  void ReadCommandsFromHandles();
+  void ResetHandles();
 
   void ReadDrivetrainSettings();
   void ReadCANopenSettings();
@@ -184,6 +187,12 @@ protected:
   std::vector<double> hw_states_positions_;
   std::vector<double> hw_states_velocities_;
   std::vector<double> hw_states_efforts_;
+
+  // Framework-owned interface values, cached at export so read() and write() do no map lookups.
+  std::vector<StateInterface::SharedPtr> position_state_handles_;
+  std::vector<StateInterface::SharedPtr> velocity_state_handles_;
+  std::vector<StateInterface::SharedPtr> effort_state_handles_;
+  std::vector<CommandInterface::SharedPtr> velocity_command_handles_;
 
   // Define expected joint order, so that it doesn't matter what order is defined in the URDF.
   // It is expected that the joint name should contain these specifiers.

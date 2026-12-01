@@ -14,8 +14,10 @@
 
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <future>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <stdexcept>
@@ -32,6 +34,21 @@
 #include "husarion_ugv_hardware_interfaces/robot_system/ugv_system.hpp"
 
 #include "utils/system_test_utils.hpp"
+
+namespace
+{
+
+template <typename InterfacePtr>
+std::map<std::string, double> InterfaceValues(const std::vector<InterfacePtr> & interfaces)
+{
+  std::map<std::string, double> values;
+  for (const auto & interface : interfaces) {
+    values[interface->get_name()] = interface->template get_optional<double>().value();
+  }
+  return values;
+}
+
+}  // namespace
 
 class MockUGVSystem : public husarion_ugv_hardware_interfaces::UGVSystem
 {
@@ -78,6 +95,7 @@ public:
   {
     hw_commands_velocities_ = velocity;
   }
+  std::vector<double> GetHwCommandVelocity() const { return hw_commands_velocities_; }
   void SetHwStatePosition(const std::vector<double> & position) { hw_states_positions_ = position; }
   void SetHwStateVelocity(const std::vector<double> & velocity)
   {
@@ -475,38 +493,22 @@ TEST_F(TestUGVSystem, OnError)
 
 TEST_F(TestUGVSystem, ExportStateInterfacesInitialValues)
 {
-  std::vector<std::string> prefixes = {"fl", "fr", "rl", "rr"};
-
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
 
-  std::vector<hardware_interface::StateInterface> state_interfaces =
-    ugv_system_->export_state_interfaces();
+  const auto state_interfaces = ugv_system_->on_export_state_interfaces();
+  const auto values = InterfaceValues(state_interfaces);
 
-  ASSERT_EQ(state_interfaces.size(), 12);
-
-  int i = 0;
-  for (const auto & prefix : prefixes) {
-    EXPECT_EQ(
-      state_interfaces[i].get_name(),
-      prefix + "_wheel_joint/" + hardware_interface::HW_IF_POSITION);
-    EXPECT_EQ(
-      state_interfaces[i + 1].get_name(),
-      prefix + "_wheel_joint/" + hardware_interface::HW_IF_VELOCITY);
-    EXPECT_EQ(
-      state_interfaces[i + 2].get_name(),
-      prefix + "_wheel_joint/" + hardware_interface::HW_IF_EFFORT);
-
-    i += 3;
+  ASSERT_EQ(values.size(), 12);
+  for (const auto & prefix : {"fl", "fr", "rl", "rr"}) {
+    for (const auto & interface :
+         {hardware_interface::HW_IF_POSITION, hardware_interface::HW_IF_VELOCITY,
+          hardware_interface::HW_IF_EFFORT}) {
+      const auto name = std::string(prefix) + "_wheel_joint/" + interface;
+      ASSERT_EQ(values.count(name), 1) << name;
+      EXPECT_TRUE(std::isnan(values.at(name))) << name;
+    }
   }
-
-  auto all_interfaces_are_nan = std::all_of(
-    state_interfaces.begin(), state_interfaces.end(),
-    [](const hardware_interface::StateInterface & state) {
-      return std::isnan(state.get_optional().value());
-    });
-
-  EXPECT_TRUE(all_interfaces_are_nan);
 }
 
 TEST_F(TestUGVSystem, ExportStateInterfaces)
@@ -522,48 +524,31 @@ TEST_F(TestUGVSystem, ExportStateInterfaces)
   ugv_system_->SetHwStateVelocity(velocity);
   ugv_system_->SetHwStateEffort(effort);
 
-  std::vector<hardware_interface::StateInterface> state_interfaces =
-    ugv_system_->export_state_interfaces();
+  const auto values = InterfaceValues(ugv_system_->on_export_state_interfaces());
 
-  ASSERT_EQ(state_interfaces.size(), 12);
-
-  for (std::size_t i = 0; i < 4; i++) {
-    EXPECT_DOUBLE_EQ(state_interfaces[i * 3].get_optional().value(), position[i]);
-    EXPECT_DOUBLE_EQ(state_interfaces[i * 3 + 1].get_optional().value(), velocity[i]);
-    EXPECT_DOUBLE_EQ(state_interfaces[i * 3 + 2].get_optional().value(), effort[i]);
+  ASSERT_EQ(values.size(), 12);
+  const std::vector<std::string> prefixes = {"fl", "fr", "rl", "rr"};
+  for (std::size_t i = 0; i < prefixes.size(); i++) {
+    const auto joint = prefixes[i] + "_wheel_joint/";
+    EXPECT_DOUBLE_EQ(values.at(joint + hardware_interface::HW_IF_POSITION), position[i]);
+    EXPECT_DOUBLE_EQ(values.at(joint + hardware_interface::HW_IF_VELOCITY), velocity[i]);
+    EXPECT_DOUBLE_EQ(values.at(joint + hardware_interface::HW_IF_EFFORT), effort[i]);
   }
 }
 
 TEST_F(TestUGVSystem, ExportCommandInterfacesInitialValues)
 {
-  std::vector<std::string> prefixes = {"fl", "fr", "rl", "rr"};
-
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
 
-  std::vector<hardware_interface::CommandInterface> command_interfaces =
-    ugv_system_->export_command_interfaces();
+  const auto values = InterfaceValues(ugv_system_->on_export_command_interfaces());
 
-  ASSERT_EQ(command_interfaces.size(), 4);
-
-  EXPECT_EQ(
-    command_interfaces[0].get_name(),
-    std::string("fl_wheel_joint/") + hardware_interface::HW_IF_VELOCITY);
-  EXPECT_EQ(
-    command_interfaces[1].get_name(),
-    std::string("fr_wheel_joint/") + hardware_interface::HW_IF_VELOCITY);
-  EXPECT_EQ(
-    command_interfaces[2].get_name(),
-    std::string("rl_wheel_joint/") + hardware_interface::HW_IF_VELOCITY);
-  EXPECT_EQ(
-    command_interfaces[3].get_name(),
-    std::string("rr_wheel_joint/") + hardware_interface::HW_IF_VELOCITY);
-
-  std::for_each(
-    command_interfaces.begin(), command_interfaces.end(),
-    [](const hardware_interface::CommandInterface & command) {
-      EXPECT_DOUBLE_EQ(command.get_optional().value(), 0.0);
-    });
+  ASSERT_EQ(values.size(), 4);
+  for (const auto & prefix : {"fl", "fr", "rl", "rr"}) {
+    const auto name = std::string(prefix) + "_wheel_joint/" + hardware_interface::HW_IF_VELOCITY;
+    ASSERT_EQ(values.count(name), 1) << name;
+    EXPECT_DOUBLE_EQ(values.at(name), 0.0) << name;
+  }
 }
 
 TEST_F(TestUGVSystem, ExportCommandInterfaces)
@@ -575,14 +560,78 @@ TEST_F(TestUGVSystem, ExportCommandInterfaces)
 
   ugv_system_->SetHwCommandVelocity(velocity);
 
-  std::vector<hardware_interface::CommandInterface> command_interfaces =
-    ugv_system_->export_command_interfaces();
+  const auto values = InterfaceValues(ugv_system_->on_export_command_interfaces());
 
-  ASSERT_EQ(command_interfaces.size(), 4);
-
-  for (std::size_t i = 0; i < 4; i++) {
-    EXPECT_DOUBLE_EQ(command_interfaces[i].get_optional().value(), velocity[i]);
+  ASSERT_EQ(values.size(), 4);
+  const std::vector<std::string> prefixes = {"fl", "fr", "rl", "rr"};
+  for (std::size_t i = 0; i < prefixes.size(); i++) {
+    EXPECT_DOUBLE_EQ(
+      values.at(prefixes[i] + "_wheel_joint/" + hardware_interface::HW_IF_VELOCITY), velocity[i]);
   }
+}
+
+TEST_F(TestUGVSystem, ReadPublishesStatesToInterfaces)
+{
+  rclcpp::init(0, nullptr);
+
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  const auto state_interfaces = ugv_system_->on_export_state_interfaces();
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  ASSERT_NO_THROW(ugv_system_->on_activate(rclcpp_lifecycle::State()));
+
+  const std::vector<double> position = {1.0, 2.0, 3.0, 4.0};
+  const std::vector<double> velocity = {5.0, 6.0, 7.0, 8.0};
+  const std::vector<double> effort = {9.0, 10.0, 11.0, 12.0};
+  ugv_system_->SetHwStatePosition(position);
+  ugv_system_->SetHwStateVelocity(velocity);
+  ugv_system_->SetHwStateEffort(effort);
+
+  ugv_system_->read(rclcpp::Time(0, 0, RCL_STEADY_TIME), rclcpp::Duration(0, 0));
+
+  const auto values = InterfaceValues(state_interfaces);
+  const std::vector<std::string> prefixes = {"fl", "fr", "rl", "rr"};
+  for (std::size_t i = 0; i < prefixes.size(); i++) {
+    const auto joint = prefixes[i] + "_wheel_joint/";
+    EXPECT_DOUBLE_EQ(values.at(joint + hardware_interface::HW_IF_POSITION), position[i]);
+    EXPECT_DOUBLE_EQ(values.at(joint + hardware_interface::HW_IF_VELOCITY), velocity[i]);
+    EXPECT_DOUBLE_EQ(values.at(joint + hardware_interface::HW_IF_EFFORT), effort[i]);
+  }
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, WriteTakesCommandsFromInterfaces)
+{
+  rclcpp::init(0, nullptr);
+
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  const auto command_interfaces = ugv_system_->on_export_command_interfaces();
+
+  // A command left from before configure must not reach the motors.
+  for (const auto & command : command_interfaces) {
+    ASSERT_TRUE(command->set_value(1.5));
+  }
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  for (const auto & [name, value] : InterfaceValues(command_interfaces)) {
+    EXPECT_DOUBLE_EQ(value, 0.0) << name;
+  }
+
+  std::map<std::string, double> commands = {
+    {"fl_wheel_joint", 1.0},
+    {"fr_wheel_joint", 2.0},
+    {"rl_wheel_joint", 3.0},
+    {"rr_wheel_joint", 4.0}};
+  for (const auto & command : command_interfaces) {
+    ASSERT_TRUE(command->set_value(commands.at(command->get_prefix_name())));
+  }
+
+  ugv_system_->write(rclcpp::Time(0, 0, RCL_STEADY_TIME), rclcpp::Duration(0, 0));
+
+  EXPECT_EQ(ugv_system_->GetHwCommandVelocity(), std::vector<double>({1.0, 2.0, 3.0, 4.0}));
+
+  rclcpp::shutdown();
 }
 
 TEST_F(TestUGVSystem, Read)

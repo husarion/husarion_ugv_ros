@@ -29,6 +29,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include <diagnostic_updater/diagnostic_status_wrapper.hpp>
@@ -114,6 +115,7 @@ CallbackReturn UGVSystem::on_configure(const rclcpp_lifecycle::State &)
   std::fill(hw_states_positions_.begin(), hw_states_positions_.end(), 0.0);
   std::fill(hw_states_velocities_.begin(), hw_states_velocities_.end(), 0.0);
   std::fill(hw_states_efforts_.begin(), hw_states_efforts_.end(), 0.0);
+  ResetHandles();
 
   if (!OperationWithAttempts(
         std::bind(&RobotDriverInterface::Activate, robot_driver_),
@@ -263,30 +265,65 @@ CallbackReturn UGVSystem::on_error(const rclcpp_lifecycle::State &)
   return trigger_failed ? CallbackReturn::ERROR : CallbackReturn::SUCCESS;
 }
 
-std::vector<StateInterface> UGVSystem::export_state_interfaces()
+std::vector<StateInterface::ConstSharedPtr> UGVSystem::on_export_state_interfaces()
 {
-  std::vector<StateInterface> state_interfaces;
-  for (std::size_t i = 0; i < joint_size_; i++) {
-    state_interfaces.emplace_back(StateInterface(
-      joints_names_sorted_[i], hardware_interface::HW_IF_POSITION, &hw_states_positions_[i]));
-    state_interfaces.emplace_back(StateInterface(
-      joints_names_sorted_[i], hardware_interface::HW_IF_VELOCITY, &hw_states_velocities_[i]));
-    state_interfaces.emplace_back(StateInterface(
-      joints_names_sorted_[i], hardware_interface::HW_IF_EFFORT, &hw_states_efforts_[i]));
+  auto state_interfaces = SystemInterface::on_export_state_interfaces();
+
+  position_state_handles_.clear();
+  velocity_state_handles_.clear();
+  effort_state_handles_.clear();
+  for (const auto & joint_name : joints_names_sorted_) {
+    position_state_handles_.push_back(
+      get_state_interface_handle(joint_name + "/" + hardware_interface::HW_IF_POSITION));
+    velocity_state_handles_.push_back(
+      get_state_interface_handle(joint_name + "/" + hardware_interface::HW_IF_VELOCITY));
+    effort_state_handles_.push_back(
+      get_state_interface_handle(joint_name + "/" + hardware_interface::HW_IF_EFFORT));
   }
+  WriteStatesToHandles();
 
   return state_interfaces;
 }
 
-std::vector<CommandInterface> UGVSystem::export_command_interfaces()
+std::vector<CommandInterface::SharedPtr> UGVSystem::on_export_command_interfaces()
 {
-  std::vector<CommandInterface> command_interfaces;
-  for (std::size_t i = 0; i < joint_size_; i++) {
-    command_interfaces.emplace_back(hardware_interface::CommandInterface(
-      joints_names_sorted_[i], hardware_interface::HW_IF_VELOCITY, &hw_commands_velocities_[i]));
+  auto command_interfaces = SystemInterface::on_export_command_interfaces();
+
+  velocity_command_handles_.clear();
+  for (const auto & joint_name : joints_names_sorted_) {
+    velocity_command_handles_.push_back(
+      get_command_interface_handle(joint_name + "/" + hardware_interface::HW_IF_VELOCITY));
+  }
+  // Handles start as NaN unless the URDF sets initial_value, see SetInitialValues().
+  for (std::size_t i = 0; i < velocity_command_handles_.size(); i++) {
+    std::ignore = set_command(velocity_command_handles_[i], hw_commands_velocities_[i], true);
   }
 
   return command_interfaces;
+}
+
+void UGVSystem::WriteStatesToHandles()
+{
+  for (std::size_t i = 0; i < position_state_handles_.size(); i++) {
+    std::ignore = set_state(position_state_handles_[i], hw_states_positions_[i], false);
+    std::ignore = set_state(velocity_state_handles_[i], hw_states_velocities_[i], false);
+    std::ignore = set_state(effort_state_handles_[i], hw_states_efforts_[i], false);
+  }
+}
+
+void UGVSystem::ReadCommandsFromHandles()
+{
+  for (std::size_t i = 0; i < velocity_command_handles_.size(); i++) {
+    std::ignore = get_command(velocity_command_handles_[i], hw_commands_velocities_[i], false);
+  }
+}
+
+void UGVSystem::ResetHandles()
+{
+  for (std::size_t i = 0; i < velocity_command_handles_.size(); i++) {
+    std::ignore = set_command(velocity_command_handles_[i], hw_commands_velocities_[i], true);
+  }
+  WriteStatesToHandles();
 }
 
 return_type UGVSystem::read(const rclcpp::Time & time, const rclcpp::Duration & /* period */)
@@ -294,6 +331,7 @@ return_type UGVSystem::read(const rclcpp::Time & time, const rclcpp::Duration & 
   UpdateReadCycleMax();
 
   UpdateMotorsState();
+  WriteStatesToHandles();
 
   if (time >= next_driver_state_update_time_) {
     UpdateDriverState();
@@ -314,6 +352,8 @@ return_type UGVSystem::read(const rclcpp::Time & time, const rclcpp::Duration & 
 
 return_type UGVSystem::write(const rclcpp::Time & /* time */, const rclcpp::Duration & /* period */)
 {
+  ReadCommandsFromHandles();
+
   const auto lifecycle_state = this->get_lifecycle_state().id();
   const bool e_stop = e_stop_->ReadEStopState();
 

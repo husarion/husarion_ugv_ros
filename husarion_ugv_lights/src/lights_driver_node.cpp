@@ -423,14 +423,14 @@ void LightsDriverNode::SetBrightnessCB(
   PublishOutputState();
 
   // With a frame keep-alive the controller may not send the next frame for up to its period, so
-  // write the current one with the new brightness now. The brightness applies from here on, so a
-  // failed write does not fail the call.
+  // write the current one with the new brightness now. The brightness is kept for the next frames,
+  // but the caller must learn that the strips did not get it.
   if (led_control_granted_ && led_output_enabled_) {
     try {
       RewriteLastFrames();
     } catch (const std::exception & e) {
       RCLCPP_WARN_STREAM(this->get_logger(), "Writing the LED strips failed: " << e.what());
-      res->success = true;
+      res->success = false;
       res->message = "Brightness set, but writing the LED strips failed: " + std::string(e.what());
       return;
     }

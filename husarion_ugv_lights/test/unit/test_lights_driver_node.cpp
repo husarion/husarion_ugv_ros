@@ -652,7 +652,7 @@ TEST_F(TestLightsDriverNode, SetBrightnessCBReportsWriteFailure)
   lights_driver_node_->SetBrightnessCB(req, res);
 
   // The brightness is applied, only the write failed.
-  EXPECT_TRUE(res->success);
+  EXPECT_FALSE(res->success);
   EXPECT_NE(std::string::npos, res->message.find("writing the LED strips failed"));
 }
 

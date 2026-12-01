@@ -44,6 +44,8 @@ public:
   // The bounds the hardware e-stop guard applies to drive_window_s.
   static constexpr double kDefaultDriveWindowS = 60.0;
   static constexpr double kMaxDriveWindowS = 300.0;
+  // A lights config without the animation fails every request, so retries are spaced out.
+  static constexpr std::int64_t kRetryDelayNs = 1'000'000'000;
 
   struct Command
   {
@@ -94,9 +96,10 @@ public:
   {
     const bool show = active_ && !e_stop_latched_.value_or(true) && window_end_ns_.has_value() &&
                       now_ns < window_end_ns_.value();
-    if (show == shown_) {
+    if (show == shown_ || (retry_after_ns_.has_value() && now_ns < retry_after_ns_.value())) {
       return std::nullopt;
     }
+    retry_after_ns_.reset();
     shown_ = show;
 
     Command command;
@@ -108,10 +111,11 @@ public:
     return command;
   }
 
-  void Resend(const Command & failed)
+  void Resend(const Command & failed, const std::int64_t now_ns)
   {
     if (shown_ == failed.show) {
       shown_ = !failed.show;
+      retry_after_ns_ = now_ns + kRetryDelayNs;
     }
   }
 
@@ -123,6 +127,7 @@ private:
   std::optional<bool> e_stop_latched_;
   std::optional<std::int64_t> window_end_ns_;
   bool shown_ = false;
+  std::optional<std::int64_t> retry_after_ns_;
 };
 
 }  // namespace husarion_ugv_manager

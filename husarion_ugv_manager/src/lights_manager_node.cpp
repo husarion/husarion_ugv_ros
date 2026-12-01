@@ -273,7 +273,7 @@ void LightsManagerNode::DriveWindowTimerCB()
         RCLCPP_WARN_STREAM_THROTTLE(
           this->get_logger(), *this->get_clock(), 60000,
           "Failed to set the UVP drive window animation: " << response->message);
-        drive_window_indicator_.Resend(command);
+        drive_window_indicator_.Resend(command, SteadyNowNs());
         return;
       }
       // Only now, so a battery animation sent by the tree cannot be overwritten by the clear.

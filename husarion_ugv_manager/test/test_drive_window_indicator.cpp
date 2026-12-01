@@ -220,7 +220,8 @@ TEST_F(TestDriveWindowIndicator, ResendsAFailedCommand)
   LatchAndRelease(0);
   const auto start = indicator_.Update(0);
   ASSERT_TRUE(start.has_value());
-  indicator_.Resend(start.value());
+  indicator_.Resend(start.value(), 0);
+  EXPECT_FALSE(indicator_.Update(kS / 2));
   const auto again = indicator_.Update(kS);
   ASSERT_TRUE(again.has_value());
   EXPECT_TRUE(again->show);
@@ -230,8 +231,8 @@ TEST_F(TestDriveWindowIndicator, ResendsAFailedCommand)
   indicator_.SetEStop(true, 2 * kS);
   const auto stop = indicator_.Update(2 * kS);
   ASSERT_TRUE(stop.has_value());
-  indicator_.Resend(start.value());
-  EXPECT_FALSE(indicator_.Update(3 * kS));
+  indicator_.Resend(start.value(), 2 * kS);
+  EXPECT_FALSE(indicator_.Update(4 * kS));
 }
 
 int main(int argc, char ** argv)

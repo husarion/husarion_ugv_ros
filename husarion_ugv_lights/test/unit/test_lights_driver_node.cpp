@@ -177,6 +177,7 @@ TEST_F(TestLightsDriverNode, TestInitialization)
   auto lights_driver_node = std::make_shared<DriverNodeWrapper>(channel_1, channel_2);
 
   EXPECT_TRUE(lights_driver_node != nullptr);
+  EXPECT_TRUE(lights_driver_node->get_parameter("led_control_retry_forever").as_bool());
 }
 
 TEST_F(TestLightsDriverNode, ClearLEDs)
@@ -418,7 +419,7 @@ protected:
   std::unique_ptr<LEDControlServer> server_;
 };
 
-TEST_F(TestLightsDriverNodeLEDControl, DefaultThrowsAfterThreeRefusals)
+TEST_F(TestLightsDriverNodeLEDControl, BoundedAttemptsThrowAfterThreeRefusals)
 {
   CreateNodes(false, false, true);
 

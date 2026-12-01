@@ -13,7 +13,7 @@ lights_driver:
 
   led_control_retry_forever:
     type: bool
-    default_value: false
+    default_value: true
     description: Keep asking the hardware for LED control at startup until it is granted. When
       false the driver gives up after three attempts and exits. Control lost later, for example
       when the hardware interface restarts, is not asked for again.

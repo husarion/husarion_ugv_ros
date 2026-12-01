@@ -110,7 +110,7 @@ safety_manager:
 
   uvp_enable:
     type: bool
-    default_value: false
+    default_value: true
     description: Act on the battery undervoltage protection published by the battery driver on battery/protection.
 
   timer_frequency:

@@ -243,10 +243,22 @@ TEST_F(TestLightsManagerNode, ShutdownDuringStartupWait)
   EXPECT_EQ(node->GetLightsTreeBlackboard(), nullptr);
 }
 
+TEST_F(TestLightsManagerNode, BatteryProtectionOnByDefault)
+{
+  EXPECT_TRUE(lights_manager_node_->get_parameter("uvp_enable").as_bool());
+  EXPECT_EQ(1u, lights_manager_node_->count_subscribers("/battery/protection"));
+}
+
 TEST_F(TestLightsManagerNode, NoBatteryProtectionWhenUVPDisabled)
 {
-  EXPECT_FALSE(lights_manager_node_->get_parameter("uvp_enable").as_bool());
-  EXPECT_EQ(0u, lights_manager_node_->count_subscribers("/battery/protection"));
+  auto params = CreateTestParameters();
+  params.push_back(rclcpp::Parameter("uvp_enable", false));
+  rclcpp::NodeOptions options;
+  options.parameter_overrides(params);
+  options.arguments({"--ros-args", "-r", "__ns:=/uvp_disabled"});
+  auto node = std::make_shared<LightsManagerNodeWrapper>("test_manager_uvp_disabled", options);
+  node->Initialize();
+  EXPECT_EQ(0u, node->count_subscribers("/uvp_disabled/battery/protection"));
 }
 
 int main(int argc, char ** argv)

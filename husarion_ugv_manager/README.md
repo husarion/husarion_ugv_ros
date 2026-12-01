@@ -30,6 +30,7 @@ Node responsible for managing Bumper Lights animation scheduling.
 #### Subscribers
 
 - `battery/battery_status` [*sensor_msgs/BatteryState*]: State of the internal Battery.
+- `battery/protection` [*husarion_ugv_msgs/BatteryProtection*]: Battery undervoltage protection state. Only with `uvp_enable`.
 - `hardware/e_stop` [*std_msgs/Bool*]: State of emergency stop.
 - `twist_mux_controller/source` [*std_msgs/String]: Source of the command velocity.
 
@@ -54,6 +55,7 @@ Node responsible for managing Bumper Lights animation scheduling.
 - `ros_plugin_libs` [*list*, default: **Empty list**]: List with names of ROS plugins that are used in a BT project.
 - `startup_services` [*list*, default: **[lights/set_animation]**]: Services to wait for once at startup. The default is the one the default tree calls. An empty list skips the wait. The node answers its parameter services while it waits.
 - `timer_frequency` [*float*, default: **10.0**]: Frequency **[Hz]** at which lights tree will be ticked.
+- `uvp_enable` [*bool*, default: **true**]: Shows the CHARGE_ASAP animation while the battery undervoltage protection asks to charge. Not a launch argument. See [Battery Undervoltage Protection](./CONFIGURATION.md#battery-undervoltage-protection-uvp).
 
 ### safety_manager_node
 
@@ -71,6 +73,7 @@ Otherwise the line is dropped.
 #### Subscribers
 
 - `battery/battery_status` [*sensor_msgs/BatteryState*]: State of the internal Battery.
+- `battery/protection` [*husarion_ugv_msgs/BatteryProtection*]: Battery undervoltage protection state. Only with `uvp_enable`.
 - `hardware/e_stop` [*std_msgs/Bool*]: State of emergency stop.
 - `hardware/io_state` [*husarion_ugv_msgs/IOState*]: State of IO pins.
 - `hardware/robot_driver_state` [*husarion_ugv_msgs/RobotDriverState*]: State of motor controllers.
@@ -81,6 +84,14 @@ Otherwise the line is dropped.
 - `~/hardware/aux_power_enable` [*std_srvs/SetBool*]: Enables Aux Power output.
 - `~/hardware/e_stop_trigger` [*std_srvs/Trigger*]: Triggers E-stop.
 - `~/hardware/fan_enable` [*std_srvs/SetBool*]: Enables fan.
+
+#### Publishers
+
+- `diagnostics` [*diagnostic_msgs/DiagnosticArray*]: The "Battery protection reaction" task. Only with `uvp_enable`.
+
+#### Service Clients (Battery Undervoltage Protection)
+
+- `hardware/aux_power_enable` [*std_srvs/SetBool*]: Turns the AUX power off at the UVP trip with `uvp.aux_off_at_trip`, and in the UVP shutdown sequence. Only with `uvp_enable`.
 
 #### Parameters
 
@@ -106,3 +117,4 @@ Otherwise the line is dropped.
   - `timeout` [*string*, default: **5.0**]: Time in **[s]** to wait for the host to shutdown. The Built-in Computer will turn off after all computers are shutdown or reached timeout. Keep in mind that hardware will cut power off after a given time after pressing the power button. Refer to the hardware manual for more information.
 - `startup_services` [*list*, default: **[hardware/e_stop_trigger]**]: Services to wait for once at startup, before the safety tree is built. The default is the one the default tree calls. An empty list skips the wait. The shutdown tree does not wait: a power button press during the wait shuts down at once.
 - `timer_frequency` [*float*, default: **10.0**]: Frequency **[Hz]** at which safety tree will be ticked.
+- `uvp_enable` [*bool*, default: **true**]: Acts on the battery undervoltage protection: AUX power off at the trip, the stop timeout and the UVP shutdown sequence. Adds the "Battery protection reaction" diagnostic task. Not a launch argument. See [Battery Undervoltage Protection](./CONFIGURATION.md#battery-undervoltage-protection-uvp).

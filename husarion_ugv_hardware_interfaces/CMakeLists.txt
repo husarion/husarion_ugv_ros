@@ -186,6 +186,8 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_uvp_e_stop_guard
     test/unit/robot_system/test_uvp_e_stop_guard.cpp
     src/robot_system/uvp_e_stop_guard.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_uvp_e_stop_guard
+                        ${PROJECT_NAME}_common)
 
   ament_add_gmock(
     ${PROJECT_NAME}_test_ugv_system

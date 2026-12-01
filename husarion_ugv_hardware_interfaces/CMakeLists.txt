@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.22.1)
+cmake_minimum_required(VERSION 3.20)
 
 # Handle superbuild first. Building with USE_SUPERBUILD=OFF against a system
 # lely-core skips patches/lely-loop-driver-teardown-throw.patch.

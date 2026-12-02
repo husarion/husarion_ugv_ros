@@ -14,42 +14,23 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""DEPRECATED backwards-compatibility shim for `bringup.launch.yaml`.
+"""Deprecated: kept for commands and tutorials that still use bringup.launch.py."""
 
-External tutorials and Husarion manuals reference `bringup.launch.py`. The actual logic
-lives in `bringup.launch.yaml`. New code should reference the YAML file directly.
-"""
-
-import warnings
+import os
 
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, LogInfo
-from launch.substitutions import PathJoinSubstitution
-from launch_ros.substitutions import FindPackageShare
-
-_DEPRECATION_MSG = (
-    "\033[33;1m"  # bold yellow
-    "[DEPRECATED] 'bringup.launch.py' is a backwards-compatibility shim and will be "
-    "removed in a future release. Use 'bringup.launch.yaml' directly:\n"
-    "  ros2 launch husarion_ugv_bringup bringup.launch.yaml"
-    "\033[0m"
-)
-
-warnings.warn(
-    "bringup.launch.py is deprecated; use bringup.launch.yaml directly.",
-    DeprecationWarning,
-    stacklevel=2,
-)
-
-bringup_pkg = FindPackageShare("husarion_ugv_bringup")
 
 
 def generate_launch_description():
     return LaunchDescription(
         [
-            LogInfo(msg=_DEPRECATION_MSG),
+            LogInfo(
+                msg="\033[33;1mbringup.launch.py is deprecated and will be removed. Use:"
+                " ros2 launch husarion_ugv_bringup bringup.launch.yaml\033[0m"
+            ),
             IncludeLaunchDescription(
-                PathJoinSubstitution([bringup_pkg, "launch", "bringup.launch.yaml"])
+                os.path.join(os.path.dirname(__file__), "bringup.launch.yaml")
             ),
         ]
     )

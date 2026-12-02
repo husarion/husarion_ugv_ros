@@ -14,42 +14,23 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""DEPRECATED backwards-compatibility shim for `simulation.launch.yaml`.
+"""Deprecated: kept for commands and tutorials that still use simulation.launch.py."""
 
-External tutorials and Husarion manuals reference `simulation.launch.py`. The actual logic
-lives in `simulation.launch.yaml`. New code should reference the YAML file directly.
-"""
-
-import warnings
+import os
 
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, LogInfo
-from launch.substitutions import PathJoinSubstitution
-from launch_ros.substitutions import FindPackageShare
-
-_DEPRECATION_MSG = (
-    "\033[33;1m"  # bold yellow
-    "[DEPRECATED] 'simulation.launch.py' is a backwards-compatibility shim and will be "
-    "removed in a future release. Use 'simulation.launch.yaml' directly:\n"
-    "  ros2 launch husarion_ugv_gazebo simulation.launch.yaml"
-    "\033[0m"
-)
-
-warnings.warn(
-    "simulation.launch.py is deprecated; use simulation.launch.yaml directly.",
-    DeprecationWarning,
-    stacklevel=2,
-)
-
-gazebo_pkg = FindPackageShare("husarion_ugv_gazebo")
 
 
 def generate_launch_description():
     return LaunchDescription(
         [
-            LogInfo(msg=_DEPRECATION_MSG),
+            LogInfo(
+                msg="\033[33;1msimulation.launch.py is deprecated and will be removed. Use:"
+                " ros2 launch husarion_ugv_gazebo simulation.launch.yaml\033[0m"
+            ),
             IncludeLaunchDescription(
-                PathJoinSubstitution([gazebo_pkg, "launch", "simulation.launch.yaml"])
+                os.path.join(os.path.dirname(__file__), "simulation.launch.yaml")
             ),
         ]
     )

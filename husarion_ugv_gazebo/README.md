@@ -4,17 +4,17 @@ The package contains a launch file and source files used to run the robot simula
 
 ## Launch Files
 
-- `spawn_robot.launch.py`: Responsible for spawning the robot in the simulator.
-- `simulate_robot.launch.py`: Responsible for giving birth to the robot and simulating its physical behavior, such as driving, displaying data, etc.
+- `spawn_robot.launch.yaml`: Responsible for spawning the robot in the simulator.
+- `simulate_robot.launch.yaml`: Responsible for giving birth to the robot and simulating its physical behavior, such as driving, displaying data, etc.
 - `simulate_multiple_robots.launch.py`: Similar to the above with logic allowing you to quickly add a swarm of robots.
-- **`simulation.launch.py`**: A target file that runs the gazebo simulator that adds and simulates the robot's behavior in accordance with the given arguments.
+- **`simulation.launch.yaml`**: A target file that runs the gazebo simulator that adds and simulates the robot's behavior in accordance with the given arguments.
 
 ### Worlds
 
 To run the simulation with a different world, use:
 
 ```bash
-ros2 launch husarion_ugv_gazebo simulation.launch.py gz_world:=<world>
+ros2 launch husarion_ugv_gazebo simulation.launch.yaml gz_world:=<world>
 ```
 
 Where `<world>` is either a path to an SDF file or the name of a built-in world in `husarion_gz_worlds`. The default world is `husarion_world`.

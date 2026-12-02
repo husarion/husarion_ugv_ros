@@ -382,6 +382,17 @@ if(BUILD_TESTING)
 
   endif()
 
+  # colcon tests packages in parallel. A DDS domain per package keeps one
+  # package's test topics and services from reaching another's (IDs 61-69 across
+  # this repository).
+  get_property(
+    package_tests
+    DIRECTORY
+    PROPERTY TESTS)
+  set_tests_properties(
+    ${package_tests}
+    PROPERTIES ENVIRONMENT
+               "ROS_DOMAIN_ID=65;ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST")
 endif()
 
 ament_export_dependencies(${PACKAGE_DEPENDENCIES})

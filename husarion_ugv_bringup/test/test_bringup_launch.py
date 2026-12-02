@@ -171,5 +171,14 @@ def test_common_dir_file_overrides_only_its_default(tmp_path):
         ), cmd
 
 
+def test_namespace_is_pushed_with_tf():
+    commands = run_bringup({"namespace": "robot"})
+    for name in ["robot_state_publisher", "ros2_control_node", "battery_driver", "ekf_filter"]:
+        cmd = find_node(commands, name)
+        assert "__ns:=/robot" in cmd, cmd
+        assert "/tf:=tf" in cmd, cmd
+        assert "/tf_static:=tf_static" in cmd, cmd
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))

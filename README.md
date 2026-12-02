@@ -70,6 +70,10 @@ ros2 launch husarion_ugv_gazebo simulation.launch.yaml
 > [!IMPORTANT]
 > You can change spawning robot in simulation, by adding `robot_model:={robot_model}` argument.
 
+#### Namespaces
+
+`bringup.launch.yaml` and `spawn_robot.launch.yaml` push `namespace` for every node of the robot and remap `/tf` and `/tf_static` to the namespaced `tf` and `tf_static`. TF frame names stay unprefixed (`base_link`, `odom`). On Panther and Lynx the driver runs without a namespace behind [ros2_airlock](https://github.com/husarion/ros2-airlock-release), which adds the robot namespace at its boundary: `tf.namespaced` gives `/<namespace>/tf` with these frames, `tf.merged` gives the global `/tf` with `<namespace>/` prefixed frames and sensor headers, for one RViz over a fleet.
+
 ### Launch Arguments
 
 Launch arguments are largely common to both simulation and physical robot. However, there is a group of arguments that apply only to hardware or only to the simulator. Below is a legend to the tables with all launch arguments.
@@ -103,7 +107,7 @@ Launch arguments are largely common to both simulation and physical robot. Howev
 | ✅   | ✅   | `localization_config_path`   | Specify the path to the localization configuration file. <br/> ***string:*** [`relative_localization.yaml`](./husarion_ugv_localization/config/relative_localization.yaml)                                                                                                                                         |
 | ✅   | ✅   | `localization_mode`          | Specifies the localization mode:  <br/>- 'relative' `odometry/filtered` data is relative to the initial position and orientation. <br/>- 'enu' `odometry/filtered` data is relative to initial position and ENU (East North Up) orientation. <br/> ***string:*** `relative` (choices: `relative`, `enu`)           |
 | ✅   | ✅   | `log_level`                  | Sets verbosity of launched nodes. <br/> ***string:*** `INFO` (choices: `DEBUG`, `INFO`, `WARN`, `ERROR`, `FATAL`)                                                                                                                                                            |
-| ✅   | ✅   | `namespace`                  | Add namespace to all launched nodes. <br/> ***string:*** `env(ROBOT_NAMESPACE)`                                                                                                                                                                                                                                    |
+| ✅   | ✅   | `namespace`                  | Namespace pushed for every node of the robot, together with its `tf` and `tf_static` topics. <br/> ***string:*** `env(ROBOT_NAMESPACE)`                                                                                                                                                                                                                                    |
 | ❌   | ✅   | `robot_model`                | Specify robot model type. <br/> ***string:*** `env(ROBOT_MODEL_NAME)` (choices: `lynx`, `panther`)                                                                                                                                                                                                                      |
 | ✅   | ✅   | `safety_bt_project_path`     | Path to BehaviorTree project file, responsible for safety and shutdown management. <br/> ***string:*** [`SafetyBT.btproj`](./husarion_ugv_manager/behavior_trees/SafetyBT.btproj)                                                                                                                    |
 | ✅   | ✅   | `shutdown_hosts_config_path` | Path to file with list of hosts to request shutdown. <br/> ***string:*** [`shutdown_hosts.yaml`](./husarion_ugv_manager/config/shutdown_hosts.yaml)                                                                                                                                                                |

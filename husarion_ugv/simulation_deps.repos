@@ -18,7 +18,7 @@ repositories:
   husarion_components_description:
     type: git
     url: https://github.com/husarion/husarion_components_description.git
-    version: ad3f9882bb8f97b29aba15806e4e354bff5eb808
+    version: 91c4614ff9cfbd068517bf953095e08406505164
   joy2twist:
     type: git
     url: https://github.com/husarion/joy2twist.git

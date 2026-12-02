@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,8 +15,12 @@
 #ifndef HUSARION_UGV_HARDWARE_INTERFACES_HUSARION_UGV_HARDWARE_INTERFACES_ROBOT_SYSTEM_UGV_SYSTEM_HPP_
 #define HUSARION_UGV_HARDWARE_INTERFACES_HUSARION_UGV_HARDWARE_INTERFACES_ROBOT_SYSTEM_UGV_SYSTEM_HPP_
 
+#include <atomic>
+#include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -28,13 +32,18 @@
 #include <hardware_interface/handle.hpp>
 #include <hardware_interface/system_interface.hpp>
 #include <hardware_interface/types/hardware_interface_return_values.hpp>
+#include <realtime_tools/realtime_thread_safe_box.hpp>
+
+#include "husarion_ugv_msgs/msg/battery_protection.hpp"
 
 #include "husarion_ugv_hardware_interfaces/robot_system/gpio/gpio_controller.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/canopen_manager.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/robot_driver.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/roboteq_error_filter.hpp"
+#include "husarion_ugv_hardware_interfaces/robot_system/system_diagnostics_state.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/system_e_stop.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/system_ros_interface.hpp"
+#include "husarion_ugv_hardware_interfaces/robot_system/uvp_e_stop_guard.hpp"
 
 namespace husarion_ugv_hardware_interfaces
 {
@@ -42,6 +51,7 @@ namespace husarion_ugv_hardware_interfaces
 using return_type = hardware_interface::return_type;
 using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
 using StateInterface = hardware_interface::StateInterface;
+using BatteryProtectionMsg = husarion_ugv_msgs::msg::BatteryProtection;
 using CommandInterface = hardware_interface::CommandInterface;
 
 /**
@@ -61,7 +71,8 @@ public:
 
   virtual ~UGVSystem() = default;
 
-  CallbackReturn on_init(const hardware_interface::HardwareInfo & hardware_info) override;
+  CallbackReturn on_init(
+    const hardware_interface::HardwareComponentInterfaceParams & params) override;
   CallbackReturn on_configure(const rclcpp_lifecycle::State & previous_state) override;
   CallbackReturn on_cleanup(const rclcpp_lifecycle::State & previous_state) override;
   CallbackReturn on_activate(const rclcpp_lifecycle::State & previous_state) override;
@@ -69,8 +80,8 @@ public:
   CallbackReturn on_shutdown(const rclcpp_lifecycle::State & previous_state) override;
   CallbackReturn on_error(const rclcpp_lifecycle::State & previous_state) override;
 
-  std::vector<StateInterface> export_state_interfaces() override;
-  std::vector<CommandInterface> export_command_interfaces() override;
+  std::vector<StateInterface::ConstSharedPtr> on_export_state_interfaces() override;
+  std::vector<CommandInterface::SharedPtr> on_export_command_interfaces() override;
 
   return_type read(const rclcpp::Time & time, const rclcpp::Duration & /* period */) override;
   return_type write(
@@ -81,11 +92,22 @@ protected:
   void SortAndCheckJointNames();
   void SetInitialValues();
   void CheckInterfaces() const;
+  void WriteStatesToHandles();
+  void ReadCommandsFromHandles();
+  void ResetHandles();
 
   void ReadDrivetrainSettings();
   void ReadCANopenSettings();
+  void ReadCANopenResyncWatchdogTimeout();
+  void ReadRTThreadPriorities();
+  unsigned ReadRTPriority(
+    const std::string & name, const unsigned default_priority,
+    const bool above_control_loop = false);
+  int ReadRTCPU(const std::string & name, const int default_cpu);
   virtual void ReadCANopenSettingsDriverCANIDs() = 0;
 
+  void ReadUVPSettings();
+  void ReadEStopResetWhileCharging();
   void ReadInitializationActivationAttempts();
   void ReadParametersAndCreateRoboteqErrorFilter();
   void ReadDriverStatesUpdateFrequency();
@@ -94,16 +116,31 @@ protected:
   void ConfigureRobotDriver();
   virtual void DefineRobotDriver() = 0;
   virtual void ConfigureEStop();  // virtual for mocking
+  void DestroyComponents();
   void TriggerEStopServiceCall();
   void ResetEStop();
+  // Throws, and records the refusal, when the robot is on a charger or its state is unknown.
+  void RefuseEStopResetOnCharger();
 
   void UpdateMotorsState();
   void UpdateDriverState();
   void UpdateEStopState();
 
+  // The battery undervoltage protection, only when the robot description enables it.
+  void ConfigureUVP();
+  void ProtectionCB(const std::shared_ptr<const BatteryProtectionMsg> msg);
+  // Returns true when it triggered the e-stop in this cycle.
+  bool UpdateUVPGuard(const bool e_stop);
+  void DiagnoseUVP(
+    diagnostic_updater::DiagnosticStatusWrapper & status, unsigned char & level,
+    std::string & message);
+
   virtual void UpdateHwStates() = 0;
-  virtual void UpdateMotorsStateDataTimedOut() = 0;  // possible but needs changes in robot driver
+  virtual bool UpdateMotorsStateDataTimedOut() = 0;
+  void UpdateCANopenResyncWatchdog(const bool data_timed_out);
   bool AreVelocityCommandsNearZero();
+  bool IsRoboteqEStopSet() const { return roboteq_e_stop_set_.load(); }
+  bool ReadRoboteqEStopSet();
 
   virtual void UpdateDriverStateMsg() = 0;
   virtual void UpdateFlagErrors() = 0;               // possible but needs changes in robot driver
@@ -116,6 +153,46 @@ protected:
 
   virtual void DiagnoseErrors(diagnostic_updater::DiagnosticStatusWrapper & status) = 0;
   virtual void DiagnoseStatus(diagnostic_updater::DiagnosticStatusWrapper & status) = 0;
+  void DiagnoseEStop(diagnostic_updater::DiagnosticStatusWrapper & status);
+
+  struct DriverDiagnosticData
+  {
+    DriverNames id;
+    std::string name;
+    std::string right_motor;
+    std::string left_motor;
+    DriverData data;
+  };
+
+  virtual std::vector<DriverDiagnosticData> CreateDriversDiagnosticData() = 0;
+  // The control loop is the only writer of the driver data, so the diagnostic thread reads a copy
+  // the loop makes when the lock is free. The loop never waits for the diagnostics.
+  void UpdateDriversDiagnosticData();
+  std::vector<DriverDiagnosticData> GetDriversDiagnosticData();
+
+  void DiagnoseDriversStatus(
+    diagnostic_updater::DiagnosticStatusWrapper & status, const std::string & robot_name);
+
+  /**
+   * @brief A single late PDO is a WARN: the error filter escalates it to an ERROR once it
+   * repeats.
+   */
+  void DiagnoseDriversErrors(diagnostic_updater::DiagnosticStatusWrapper & status);
+
+  void UpdateReadCycleMax();
+
+  // Called by UpdateFlagErrors() before the error filter update, with whether every driver and
+  // whether any driver reports the emergency stop fault. Ends a torque request once the flags
+  // confirm it.
+  void UpdateTorqueRequest(
+    const bool emergency_stop_set_on_all, const bool emergency_stop_set_on_any);
+  bool IsFlagErrorOnlyTorqueDisable(const DriverData & data) const;
+  void SetTorqueRequest(const TorqueRequest request);
+  void MarkRelatchAfterRefusedReset();
+
+  // 10 C below the 85 C overheat limit of the Roboteq configuration the robots ship with, at which
+  // the controller stops the motors.
+  static constexpr float kHeatsinkTemperatureWarn = 75.0F;
 
   const size_t joint_size_;
 
@@ -130,6 +207,12 @@ protected:
   std::vector<double> hw_states_velocities_;
   std::vector<double> hw_states_efforts_;
 
+  // Framework-owned interface values, cached at export so read() and write() do no map lookups.
+  std::vector<StateInterface::SharedPtr> position_state_handles_;
+  std::vector<StateInterface::SharedPtr> velocity_state_handles_;
+  std::vector<StateInterface::SharedPtr> effort_state_handles_;
+  std::vector<CommandInterface::SharedPtr> velocity_command_handles_;
+
   // Define expected joint order, so that it doesn't matter what order is defined in the URDF.
   // It is expected that the joint name should contain these specifiers.
   const std::vector<std::string> joint_order_;
@@ -138,11 +221,34 @@ protected:
   std::shared_ptr<GPIOControllerInterface> gpio_controller_;
   std::shared_ptr<RobotDriverInterface> robot_driver_;
   std::shared_ptr<EStopInterface> e_stop_;
+  // Kept apart from e_stop_, so the diagnostic tasks do not depend on the teardown joining the
+  // diagnostic executor before it resets e_stop_.
+  std::shared_ptr<EStopDiagnostics> e_stop_diagnostics_;
+  // Same for the IO lines, which live in system_ros_interface_.
+  std::shared_ptr<const IOStateDiagnosticsStore> io_state_diagnostics_;
+  SystemDiagnosticsState diagnostics_state_;
+  std::mutex drivers_diagnostic_data_mtx_;
+  std::vector<DriverDiagnosticData> drivers_diagnostic_data_;
+  bool drivers_diagnostic_data_valid_ = false;
 
   DrivetrainSettings drivetrain_settings_;
   CANopenSettings canopen_settings_;
+  unsigned gpio_watchdog_sched_priority_ = Watchdog::kWatchdogSchedPriority;
+  unsigned gpio_monitor_sched_priority_ = GPIOController::kMonitorSchedPriority;
+
+  static constexpr int kDefaultRTCPU = -1;
+  // ros2_control's default controller manager thread priority
+  static constexpr unsigned kDefaultControlLoopPriority = 50;
+  int gpio_watchdog_cpu_ = -1;
+  int gpio_monitor_cpu_ = -1;
 
   std::unique_ptr<SystemROSInterface> system_ros_interface_;
+  // Written by the control loop after each driver state update and read by the e_stop_reset
+  // service, which must not touch the driver data the loop is writing.
+  std::atomic_bool roboteq_e_stop_set_ = false;
+  // What the GPIO edge callback publishes through, cleared before system_ros_interface_ is reset.
+  std::mutex ros_interface_for_callbacks_mtx_;
+  SystemROSInterface * ros_interface_for_callbacks_ = nullptr;
 
   // Sometimes SDO errors can happen during initialization and activation of Roboteq drivers,
   // in these cases it is better to retry
@@ -163,6 +269,33 @@ protected:
 
   rclcpp::Time next_driver_state_update_time_{0, 0, RCL_STEADY_TIME};
   rclcpp::Duration driver_states_update_period_{0, 0};
+
+  // A PDO timeout that lasts this long means the master stopped receiving, which only a new
+  // initialization heals. Host-side stalls that delay PDOs last milliseconds.
+  static constexpr std::chrono::seconds kDefaultCANopenResyncWatchdogTimeout{30};
+  std::chrono::seconds canopen_resync_watchdog_timeout_ = kDefaultCANopenResyncWatchdogTimeout;
+
+  std::chrono::steady_clock::time_point pdo_timeout_since_;
+  bool pdo_timeout_ongoing_ = false;
+  bool uvp_enable_ = false;
+  bool e_stop_reset_while_charging_ = false;
+  std::unique_ptr<UvpEStopGuard> uvp_guard_;
+  // Written by the protection subscription, read by the control loop without blocking it.
+  realtime_tools::RealtimeThreadSafeBox<UvpProtectionInput> uvp_input_;
+  // Last input read() got from uvp_input_; kept when try_get() meets a write in progress.
+  UvpProtectionInput uvp_input_rt_;
+  std::atomic<std::int64_t> uvp_last_msg_ns_{0};
+  std::int64_t uvp_configured_ns_ = 0;
+
+  // Callback groups of SystemROSInterface, 0 being the group of the other services.
+  static constexpr unsigned kEStopTriggerCallbackGroup = 1;
+  static constexpr unsigned kEStopResetCallbackGroup = 2;
+  static constexpr unsigned kBatteryProtectionCallbackGroup = 3;
+
+  static constexpr double kUVPTopicStaleTimeout = 3.0;
+  // The battery driver starts some seconds after this driver, so a missing topic is only an error
+  // after this long.
+  static constexpr double kUVPTopicStartupGrace = 30.0;
 };
 
 }  // namespace husarion_ugv_hardware_interfaces

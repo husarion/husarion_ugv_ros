@@ -1,4 +1,4 @@
-// Copyright 2023 Husarion sp. z o.o.
+// Copyright 2023 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -19,9 +19,10 @@
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <thread>
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
+#include <ament_index_cpp/get_package_share_path.hpp>
 
 #include "lely/coapp/slave.hpp"
 #include "lely/ev/loop.hpp"
@@ -125,6 +126,12 @@ public:
   std::uint8_t GetTurnOffEStop() { return (*this)[0x200D][0]; }
   std::uint8_t GetTurnOnSafetyStop() { return (*this)[0x202C][0]; }
 
+  template <typename T>
+  T GetObjectValue(const std::uint16_t idx, const std::uint8_t subidx)
+  {
+    return (*this)[idx][subidx];
+  }
+
   /**
    * @brief Sets 0 to all flags
    */
@@ -219,6 +226,21 @@ public:
   }
 
   /**
+   * @brief Counts SDO downloads to the given CANopen object. Unlike the object's value, the count
+   * survives a node reset by the master.
+   */
+  template <typename T>
+  std::shared_ptr<std::atomic_int> CountWrites(const std::uint16_t idx, const std::uint8_t subidx)
+  {
+    auto count = std::make_shared<std::atomic_int>(0);
+    OnWrite<T>(idx, subidx, [count](std::uint16_t, std::uint8_t, T &, T) -> std::error_code {
+      ++(*count);
+      return std::error_code();
+    });
+    return count;
+  }
+
+  /**
    * @brief Adds sleep when read event for given CANopen object was registered. Can be used for
    * testing timeouts.
    *
@@ -264,7 +286,13 @@ class MockRoboteq
 {
 public:
   MockRoboteq() {}
-  ~MockRoboteq() {}
+  // A test that throws before Stop() would otherwise destroy a joinable thread and abort.
+  ~MockRoboteq()
+  {
+    if (canopen_communication_thread_.joinable()) {
+      Stop();
+    }
+  }
 
   /**
    * @brief Starts CAN communication and creates a simulated Roboteq, that publish PDOs with set
@@ -283,13 +311,11 @@ public:
     canopen_communication_thread_ =
       std::thread([this, motors_states_period, driver_state_period]() {
         std::string slave_eds_path =
-          std::filesystem::path(
-            ament_index_cpp::get_package_share_directory("husarion_ugv_hardware_interfaces")) /
-          "config" / "roboteq_motor_controllers_v80_21a.eds";
+          ament_index_cpp::get_package_share_path("husarion_ugv_hardware_interfaces") / "config" /
+          "roboteq_motor_controllers_v80_21a.eds";
         std::string slave1_eds_bin_path =
-          std::filesystem::path(
-            ament_index_cpp::get_package_share_directory("husarion_ugv_hardware_interfaces")) /
-          "test" / "config" / "slave_1.bin";
+          ament_index_cpp::get_package_share_path("husarion_ugv_hardware_interfaces") / "test" /
+          "config" / "slave_1.bin";
 
         lely::io::IoGuard io_guard;
         lely::io::Poll poll(*ctx_);

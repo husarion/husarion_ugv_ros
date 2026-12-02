@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,9 +16,15 @@
 #define HUSARION_UGV_HARDWARE_INTERFACES_HUSARION_UGV_HARDWARE_INTERFACES_ROBOT_SYSTEM_SYSTEM_ROS_INTERFACE_HPP_
 
 #include <any>
+#include <atomic>
+#include <cstdint>
+#include <exception>
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
 #include <thread>
 #include <unordered_map>
 
@@ -67,6 +73,30 @@ struct CANErrors
   bool read_pdo_driver_state_error;
 
   std::unordered_map<DriverNames, DriverCANErrors> driver_errors;
+};
+
+// The IO lines the diagnostics show. A line stays empty until its state is first known.
+struct IOStateDiagnostics
+{
+  std::optional<bool> motor_on;
+  std::optional<bool> charger_connected;
+  std::optional<bool> aux_power;
+  std::optional<bool> fan;
+};
+
+/**
+ * @brief Lock-free copies of the IO lines the diagnostics show, -1 while unknown, else 0 or 1. The
+ * GPIO monitor thread writes them. The hardware system keeps its own reference, so a diagnostic
+ * tick that races the teardown of SystemROSInterface still reads a live object.
+ */
+struct IOStateDiagnosticsStore
+{
+  std::atomic<std::int8_t> motor_on{-1};
+  std::atomic<std::int8_t> charger_connected{-1};
+  std::atomic<std::int8_t> aux_power{-1};
+  std::atomic<std::int8_t> fan{-1};
+
+  IOStateDiagnostics Get() const;
 };
 
 /**
@@ -193,7 +223,31 @@ public:
   }
 
   /**
-   * @brief Adds a new diagnostic task.
+   * @brief Subscribes to a topic in its own callback group.
+   *
+   * @param group_id The callback group, as for AddService. Never 0: the callback must not share a
+   * group with the services.
+   */
+  template <class MsgT>
+  inline void AddSubscription(
+    const std::string & topic_name, const rclcpp::QoS & qos,
+    const std::function<void(const std::shared_ptr<const MsgT>)> & callback,
+    const unsigned group_id)
+  {
+    if (group_id == 0) {
+      throw std::invalid_argument(
+        "A subscription must not use the callback group of the services.");
+    }
+    rclcpp::SubscriptionOptions options;
+    options.callback_group = GetOrCreateNodeCallbackGroup(
+      group_id, rclcpp::CallbackGroupType::MutuallyExclusive);
+    subscriptions_storage_.push_back(
+      node_->create_subscription<MsgT>(topic_name, qos, callback, options));
+  }
+
+  /**
+   * @brief Adds a new diagnostic task. A task that throws reports STALE with the error message,
+   * because an exception escaping the diagnostic updater timer terminates the process.
    *
    * @param name The name of the diagnostic task.
    * @param task_owner A pointer to the object that posses the diagnostic task member function.
@@ -204,7 +258,28 @@ public:
     const std::string & name, T * task_owner,
     void (T::*task_fcn)(diagnostic_updater::DiagnosticStatusWrapper &))
   {
-    diagnostic_updater_.add(name, task_owner, task_fcn);
+    diagnostic_updater_.add(
+      name, ReportStaleOnException(
+              [task_owner, task_fcn](diagnostic_updater::DiagnosticStatusWrapper & status) {
+                (task_owner->*task_fcn)(status);
+              }));
+  }
+
+  /**
+   * @brief Wraps a diagnostic task so that an exception it throws becomes a STALE status.
+   */
+  static diagnostic_updater::TaskFunction ReportStaleOnException(
+    diagnostic_updater::TaskFunction task)
+  {
+    return [task](diagnostic_updater::DiagnosticStatusWrapper & status) {
+      try {
+        task(status);
+      } catch (const std::exception & e) {
+        status.summary(
+          diagnostic_updater::DiagnosticStatusWrapper::STALE,
+          "Diagnostic task failed: " + std::string(e.what()));
+      }
+    };
   }
 
   /**
@@ -245,6 +320,11 @@ public:
   void PublishRobotDriverState();
   void InitializeAndPublishIOStateMsg(const std::unordered_map<GPIOPin, bool> & io_state);
   void PublishIOState(const GPIOInfo & gpio_info);
+
+  std::shared_ptr<const IOStateDiagnosticsStore> GetIOStateDiagnostics() const
+  {
+    return io_state_diagnostics_;
+  }
 
 protected:
   /**
@@ -301,10 +381,20 @@ protected:
 
   rclcpp::Publisher<BoolMsg>::SharedPtr e_stop_state_publisher_;
   std::unique_ptr<realtime_tools::RealtimePublisher<BoolMsg>> realtime_e_stop_state_publisher_;
+  bool e_stop_state_published_ = false;
+  bool last_published_e_stop_ = false;
+
+  // Built here and handed to try_publish(), which copies them only when the publisher is free.
+  RobotDriverStateMsg driver_state_msg_;
+  IOStateMsg io_state_msg_;
 
   diagnostic_updater::Updater diagnostic_updater_;
 
   std::vector<std::any> service_wrappers_storage_;
+  std::vector<rclcpp::SubscriptionBase::SharedPtr> subscriptions_storage_;
+
+  std::shared_ptr<IOStateDiagnosticsStore> io_state_diagnostics_ =
+    std::make_shared<IOStateDiagnosticsStore>();
 };
 
 }  // namespace husarion_ugv_hardware_interfaces

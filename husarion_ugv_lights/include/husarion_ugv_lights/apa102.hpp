@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -20,6 +20,8 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -100,8 +102,11 @@ class APA102 : public APA102Interface
 public:
   APA102(
     SPIDeviceInterface::SharedPtr spi_device, const std::string & device_name,
-    const std::uint32_t speed = 800000, const bool cs_high = false);
+    const std::uint32_t speed = kDefaultSPISpeedHz, const bool cs_high = false);
   ~APA102();
+
+  // The SPI clock the strips run with unless configured otherwise.
+  static constexpr std::uint32_t kDefaultSPISpeedHz = 800000;
 
   /**
    * @brief Set APA102 LED global brightness
@@ -160,11 +165,34 @@ private:
   static constexpr std::uint16_t kCorrBlue = 240;
   static constexpr float kCorrectionGamma = 2.2;
 
+  struct GammaLUTs
+  {
+    std::array<std::uint8_t, 256> red;
+    std::array<std::uint8_t, 256> green;
+    std::array<std::uint8_t, 256> blue;
+  };
+
+  // Gamma and color correction per channel value, computed once instead of a pow() per byte.
+  static const GammaLUTs & GetGammaLUTs();
+
   SPIDeviceInterface::SharedPtr spi_device_;
   const std::string device_name_;
   const std::uint32_t speed_;
   const int file_descriptor_;
 };
+
+/**
+ * @brief SPI clock the Raspberry Pi controller (spi-bcm2835) really runs for a requested clock
+ *
+ * The controller divides its core clock by an even divider, rounded up so the clock never exceeds
+ * the request.
+ *
+ * @param core_clock_hz Clock feeding the SPI controller
+ * @param requested_hz Requested SPI clock
+ * @return The effective SPI clock in Hz
+ */
+std::uint32_t EffectiveSPISpeed(
+  const std::uint64_t core_clock_hz, const std::uint32_t requested_hz);
 
 }  // namespace husarion_ugv_lights
 

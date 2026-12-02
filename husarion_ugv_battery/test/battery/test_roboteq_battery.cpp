@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -146,6 +146,27 @@ void TestRoboteqBattery::TestBatteryStateMsg(
 }
 
 TEST_F(TestRoboteqBattery, BatteryPresent) { EXPECT_TRUE(battery_->Present()); }
+
+TEST_F(TestRoboteqBattery, ProtectionFedOncePerDriverStateMessage)
+{
+  int voltage_samples = 0;
+  int current_samples = 0;
+  battery_->SetProtectionObservers(
+    [&](const float, const bool) { ++voltage_samples; }, [&](const float) { ++current_samples; });
+
+  const auto stamp = rclcpp::Time(10, 0, RCL_ROS_TIME);
+  UpdateBattery(29.0f, 0.1f, stamp);
+  // The same message still cached at the next tick.
+  battery_->Update(stamp, false);
+  EXPECT_EQ(1, voltage_samples);
+  EXPECT_EQ(1, current_samples);
+
+  // A new message, as each one from the subscription is.
+  driver_state_ = std::make_shared<RobotDriverStateMsg>(*driver_state_);
+  battery_->Update(stamp, false);
+  EXPECT_EQ(2, voltage_samples);
+  EXPECT_EQ(2, current_samples);
+}
 
 TEST_F(TestRoboteqBattery, BatteryMsgUnknown)
 {

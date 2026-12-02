@@ -10,12 +10,16 @@ repositories:
   husarion_controllers:
     type: git
     url: https://github.com/husarion/husarion_controllers
-    version: 2b2b37a1579ae3968693a368ca7a7aaa351a41f4
+    version: 5e3b8974437572f3e60d75fff2e72acabc4e86b6
   husarion_components_description:
     type: git
     url: https://github.com/husarion/husarion_components_description.git
-    version: ed1d8664354ed1dcaa94cc973dd8bed7bef62690
+    version: 91c4614ff9cfbd068517bf953095e08406505164
   joy2twist:
     type: git
     url: https://github.com/husarion/joy2twist.git
-    version: 64c271cd2ecc77ef4ad09f959d057aa4eedc3c5f
+    version: 22322ff8c4b5b5483a3c5b444327a856a5ddf4be
+  pal_statistics:
+    type: git
+    url: https://github.com/pal-robotics/pal_statistics
+    version: 2.8.2

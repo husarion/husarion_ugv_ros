@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -17,6 +17,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <tuple>
 
 #include "diagnostic_updater/diagnostic_updater.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -124,13 +125,14 @@ SystemROSInterface::~SystemROSInterface()
   e_stop_state_publisher_.reset();
 
   service_wrappers_storage_.clear();
+  subscriptions_storage_.clear();
 
   node_.reset();
 }
 
 void SystemROSInterface::UpdateMsgErrorFlags(const DriverNames name, const DriverData & data)
 {
-  auto & driver_state = realtime_driver_state_publisher_->msg_;
+  auto & driver_state = driver_state_msg_;
   auto & driver_state_named = GetDriverStateByName(driver_state, name);
 
   driver_state.header.stamp = node_->get_clock()->now();
@@ -146,7 +148,7 @@ void SystemROSInterface::UpdateMsgErrorFlags(const DriverNames name, const Drive
 void SystemROSInterface::UpdateMsgDriversStates(
   const DriverNames name, const RoboteqDriverState & state)
 {
-  auto & driver_state = realtime_driver_state_publisher_->msg_;
+  auto & driver_state = driver_state_msg_;
   auto & driver_state_named = GetDriverStateByName(driver_state, name);
 
   driver_state_named.state.voltage = state.GetVoltage();
@@ -157,7 +159,7 @@ void SystemROSInterface::UpdateMsgDriversStates(
 
 void SystemROSInterface::UpdateMsgErrors(const CANErrors & can_errors)
 {
-  auto & driver_state = realtime_driver_state_publisher_->msg_;
+  auto & driver_state = driver_state_msg_;
 
   driver_state.error = can_errors.error;
   driver_state.write_pdo_cmds_error = can_errors.write_pdo_cmds_error;
@@ -178,24 +180,26 @@ void SystemROSInterface::UpdateMsgErrors(const CANErrors & can_errors)
 
 void SystemROSInterface::PublishEStopStateMsg(const bool e_stop)
 {
-  realtime_e_stop_state_publisher_->msg_.data = e_stop;
-  if (realtime_e_stop_state_publisher_->trylock()) {
-    realtime_e_stop_state_publisher_->unlockAndPublish();
+  // Stored only once published, so a failed try_publish() is retried by
+  // PublishEStopStateIfChanged on the next cycle.
+  BoolMsg msg;
+  msg.data = e_stop;
+  if (realtime_e_stop_state_publisher_->try_publish(msg)) {
+    last_published_e_stop_ = e_stop;
+    e_stop_state_published_ = true;
   }
 }
 
 void SystemROSInterface::PublishEStopStateIfChanged(const bool e_stop)
 {
-  if (realtime_e_stop_state_publisher_->msg_.data != e_stop) {
+  if (!e_stop_state_published_ || last_published_e_stop_ != e_stop) {
     PublishEStopStateMsg(e_stop);
   }
 }
 
 void SystemROSInterface::PublishRobotDriverState()
 {
-  if (realtime_driver_state_publisher_->trylock()) {
-    realtime_driver_state_publisher_->unlockAndPublish();
-  }
+  std::ignore = realtime_driver_state_publisher_->try_publish(driver_state_msg_);
 }
 
 void SystemROSInterface::InitializeAndPublishIOStateMsg(
@@ -205,9 +209,7 @@ void SystemROSInterface::InitializeAndPublishIOStateMsg(
     UpdateIOStateMsg(pin, pin_value);
   }
 
-  if (realtime_io_state_publisher_->trylock()) {
-    realtime_io_state_publisher_->unlockAndPublish();
-  }
+  std::ignore = realtime_io_state_publisher_->try_publish(io_state_msg_);
 }
 
 void SystemROSInterface::PublishIOState(const GPIOInfo & gpio_info)
@@ -218,21 +220,23 @@ void SystemROSInterface::PublishIOState(const GPIOInfo & gpio_info)
     return;
   }
 
-  if (realtime_io_state_publisher_->trylock()) {
-    realtime_io_state_publisher_->unlockAndPublish();
-  }
+  std::ignore = realtime_io_state_publisher_->try_publish(io_state_msg_);
 }
 
 bool SystemROSInterface::UpdateIOStateMsg(const GPIOPin pin, const bool pin_value)
 {
-  auto & io_state_msg = realtime_io_state_publisher_->msg_;
+  auto & io_state_msg = io_state_msg_;
+
+  const std::int8_t diagnostic_value = pin_value ? 1 : 0;
 
   switch (pin) {
     case GPIOPin::AUX_PW_EN:
       io_state_msg.aux_power = pin_value;
+      io_state_diagnostics_->aux_power.store(diagnostic_value);
       break;
     case GPIOPin::CHRG_SENSE:
       io_state_msg.charger_connected = pin_value;
+      io_state_diagnostics_->charger_connected.store(diagnostic_value);
       break;
     case GPIOPin::CHRG_DISABLE:
       io_state_msg.charger_enabled = !pin_value;
@@ -242,10 +246,12 @@ bool SystemROSInterface::UpdateIOStateMsg(const GPIOPin pin, const bool pin_valu
       break;
     case GPIOPin::FAN_SW:
       io_state_msg.fan = pin_value;
+      io_state_diagnostics_->fan.store(diagnostic_value);
       break;
     case GPIOPin::VMOT_ON:
     case GPIOPin::MOTOR_ON:
       io_state_msg.motor_on = pin_value;
+      io_state_diagnostics_->motor_on.store(diagnostic_value);
       break;
     case GPIOPin::SHDN_INIT:
       io_state_msg.power_button = pin_value;
@@ -258,6 +264,24 @@ bool SystemROSInterface::UpdateIOStateMsg(const GPIOPin pin, const bool pin_valu
   }
 
   return true;
+}
+
+IOStateDiagnostics IOStateDiagnosticsStore::Get() const
+{
+  const auto to_optional = [](const std::atomic<std::int8_t> & value) -> std::optional<bool> {
+    const auto loaded = value.load();
+    if (loaded < 0) {
+      return std::nullopt;
+    }
+    return loaded == 1;
+  };
+
+  IOStateDiagnostics io_state;
+  io_state.motor_on = to_optional(motor_on);
+  io_state.charger_connected = to_optional(charger_connected);
+  io_state.aux_power = to_optional(aux_power);
+  io_state.fan = to_optional(fan);
+  return io_state;
 }
 
 rclcpp::CallbackGroup::SharedPtr SystemROSInterface::GetOrCreateNodeCallbackGroup(

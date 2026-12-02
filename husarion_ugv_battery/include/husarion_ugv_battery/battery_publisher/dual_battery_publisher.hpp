@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -33,7 +33,8 @@ public:
     const rclcpp::Node::SharedPtr & node,
     const std::shared_ptr<diagnostic_updater::Updater> & diagnostic_updater,
     const double battery_timeout, const std::shared_ptr<Battery> & battery_1,
-    const std::shared_ptr<Battery> & battery_2);
+    const std::shared_ptr<Battery> & battery_2,
+    const float low_battery_percentage = kDefaultLowBatteryPercentage);
 
   ~DualBatteryPublisher() {}
 

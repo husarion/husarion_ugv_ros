@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -49,9 +49,9 @@ protected:
   void SetParam(const std::string & param);
 
 private:
-  float image_position_;
-  float default_image_position_;
-  bool default_image_position_set_;
+  float image_position_ = 0.0f;
+  float default_image_position_ = 0.0f;
+  bool default_image_position_set_ = false;
   bool image_mirrored_;
   bool position_mirrored_;
   std::size_t image_center_offset_;

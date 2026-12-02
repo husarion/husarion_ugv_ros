@@ -17,12 +17,26 @@ Plugins for Panther and Lynx are based on an abstraction called UGVSystem. Most 
 - `hardware/io_state` [*husarion_ugv_msgs/IOState*]: Current IO state.
 - `hardware/robot_driver_state` [*husarion_ugv_msgs/RobotDriverState*]: Current motor controllers' state and error flags.
 
+#### Subscribers
+
+- `battery/protection` [*husarion_ugv_msgs/BatteryProtection*]: Battery undervoltage protection state. Only with `uvp_enable`.
+
+#### Diagnostics
+
+The `diagnostics` topic carries three tasks of the `hardware_controller` node:
+
+- `E-stop`: whether the E-stop is latched and what latched it: the driver start (the safety board powers up latched), software (a service call, a communication error, a deactivation or a shutdown), or the hardware line with no software trigger (an e-stop button, a Roboteq fault or the safety board watchdog), plus the last refused reset. Only a latch by the hardware line or by the battery undervoltage protection is a WARN. With `uvp_enable` it also shows the UVP state, the drive window and the age of the protection data.
+- `System errors`: the motor controller faults and the latched driver errors. Conditions that do not stop the robot, such as a late PDO, an active current limit or a safety stop with the E-stop released, are WARN. Motor torque disabled on request is a WARN too. While it is off on request, a real emergency stop fault of a motor controller looks the same as the request.
+- `System status`: voltages, currents and temperatures of each motor controller, the IO lines, the longest period between two reads since the last report and the PDO timeouts in the last hour.
+
+Earlier versions named the tasks `system errors` and `system status`, keyed the latched driver errors by their internal id (`READ_PDO_MOTOR_STATES error`) and reported the Lynx values as `Default driver ...`. The driver current keys name the battery current now: `Default driver current (A)` is `Driver battery current (A)` on Lynx, and `Front driver current (A)` and `Rear driver current (A)` are `Front driver battery current (A)` and `Rear driver battery current (A)` on Panther. Anything that matches on those names needs updating.
+
 #### Service Servers
 
 - `hardware/aux_power_enable` [*std_srvs/SetBool*]: Enables or disables AUX power.
 - `hardware/charger_enable` [*std_srvs/SetBool*]: Enables or disables charger.
 - `hardware/digital_power_enable` [*std_srvs/SetBool*]: Enables or disables digital power.
-- `hardware/e_stop_reset` [*std_srvs/Trigger*]: Resets E-stop.
+- `hardware/e_stop_reset` [*std_srvs/Trigger*]: Resets E-stop. Refused while the robot is connected to a charger (the `CHRG_SENSE` line), or when the charger state cannot be read, unless `e_stop_reset_while_charging` is true.
 - `hardware/e_stop_trigger` [*std_srvs/Trigger*]: Triggers E-stop.
 - `hardware/fan_enable` [*std_srvs/SetBool*]: Enables or disables fan.
 - `hardware/led_control_enable` [*std_srvs/SetBool*]: Enables or disables SBC (Single Board Computer) control over the LEDs.
@@ -45,14 +59,45 @@ CAN settings
 - `can_interface_name` [*string*, default: **robot_can**]: Name of the CAN interface.
 - `master_can_id` [*int*, default: **3**]: CAN ID of the master device (set as in [canopen_configuration.yaml](./config/canopen_configuration.yaml)).
 - `sdo_operation_timeout_ms` [*int*, default: **100**]: Timeout of the SDO operations, currently no SDO operation is required in RT operation, so this timeout can be set to a higher value.
-- `pdo_motor_states_timeout_ms` [*int*, default: **15**]: Depends on the frequency at which Roboteq is configured to send motor states (PDO 1 and 2) data. By default, there should be 10 **[ms]** between received data, if it takes more than `pdo_motor_states_timeout_ms`, a motor states read error is triggered. The default value is set to be expected period +50% margin.
-- `pdo_driver_state_timeout_ms` [*int*, default: **75**]: Depends on the frequency at which Roboteq is configured to send driver state (PDO 3 and 4) data. By default, there should be 50 **[ms]** between received data, if it takes more than `pdo_driver_state_timeout_ms`, a driver state read error is triggered. The default value is set to be expected period +50% margin.
+- `pdo_motor_states_timeout_ms` [*int*, default: **15**]: Depends on the frequency at which Roboteq is configured to send motor states (PDO 1 and 2) data. By default, there should be 10 **[ms]** between received data, if it takes more than `pdo_motor_states_timeout_ms`, a motor states read error is triggered. The default value is set to be expected period +50% margin. The robot description sets **25**; it is not a launch argument.
+- `pdo_driver_state_timeout_ms` [*int*, default: **75**]: Depends on the frequency at which Roboteq is configured to send driver state (PDO 3 and 4) data. By default, there should be 50 **[ms]** between received data, if it takes more than `pdo_driver_state_timeout_ms`, a driver state read error is triggered. The default value is set to be expected period +50% margin. The robot description sets **75** on Lynx and **150** on Panther; it is not a launch argument.
 - `driver_states_update_frequency` [*float*, default: **20.0**]: As by default, the driver state is published with lower frequency, it also shouldn't be updated with every controller loop iteration. The exact frequency at which driver state is published won't match this value - it will also depend on the frequency of the controller (the exact value of the period can be calculated with the following formula `controller_frequency / ceil(controller_frequency / driver_states_update_frequency)`).
 - `max_roboteq_initialization_attempts` [*int*, default: **5**]: In some cases, an SDO error can happen during initialization, it is possible to configure more attempts, before escalating to a general error.
 - `max_roboteq_activation_attempts` [*int*, default: **5**]: Similar to initialization, it is possible to allow some SDO errors before escalating to error.
 - `max_write_pdo_cmds_errors_count` [*int*, default: **2**]: How many consecutive errors can happen before escalating to general error.
 - `max_read_pdo_motor_states_errors_count` [*int*, default: **2**]: How many consecutive errors can happen before escalating to general error.
 - `max_read_pdo_driver_state_errors_count` [*int*, default: **2**]: How many consecutive errors can happen before escalating to general error.
+- `limit_tpdo_rates` [*bool*, default: **false**]: Use the master configuration from [limited_tpdo_rates](./config/limited_tpdo_rates/canopen_configuration.yaml), which writes TPDO inhibit and event timers into the Roboteq on every boot: motor states at 200-250 Hz, battery and temperatures at 20-25 Hz. The robot description turns it on; it is not a launch argument. The Roboteq keeps the timers in RAM until it is power cycled, so turning the parameter off again takes a power cycle of the motor controllers. The driver writes a copy of that master configuration to the temporary directory (`/tmp` unless `TMPDIR` is set) at configure, so it needs a writable one.
+- `canopen_resync_watchdog` [*bool*, default: **false**]: Exit the process when the CANopen master stops working, see [CANopen resync watchdog](#canopen-resync-watchdog). The robot description turns it on, so the driver needs a restart-always policy; it is not a launch argument.
+- `canopen_resync_watchdog_timeout_s` [*int*, default: **30**]: Seconds of continuous motor state PDO timeout after which `canopen_resync_watchdog` exits. The robot description sets it, not a launch argument.
+
+#### CANopen resync watchdog
+
+The CANopen master can end up in a state where it no longer receives while the bus is healthy, and only a new initialization heals it. With `canopen_resync_watchdog` the process exits with code 74 (`EX_IOERR`) after `canopen_resync_watchdog_timeout_s` of continuous motor state PDO timeout while the motor controllers' heartbeats keep arriving, or when 3 SDO write confirmations of the same motor controller miss their deadline within a minute of the first miss (a fixed window, not a sliding one). The SDO half also works during configure, deactivate and shutdown, so a stuck master there exits with 74 instead of returning an error.
+
+The robot description turns it on, so the driver has to run under a restart policy, for example `restart: always` in docker compose or `Restart=always` in systemd. The exit stops the whole `controller_manager` process, including any other hardware component and controller loaded in it. Under `ros2 launch` the exit of `ros2_control_node` shuts the whole launch down, and the launch does not pass the 74 on, so an on-failure policy may not restart it: use an always-restart policy. Motor controllers that lose power (main switch stage 1 on Panther, a battery cut, an e-stop circuit that cuts their logic power) stop their heartbeats, and a heartbeat timeout or a CAN error does not count, so they do not cause a restart loop. A latched e-stop does not trigger it either: the motor state PDOs keep coming while it is latched.
+
+Before the PDO exit the driver tries for at most 100 ms to latch the motor controllers' e-stop, which only helps if the master can still send. Otherwise the exit sends no NMT stop and no zero command. The GPIO watchdog stops with the process, and the safety board asserts the e-stop and stops the wheels. On a Lynx a frozen driver stopped wheels running at 58 RPM within a second (2026-11-30). The PDO exit is logged through ROS and the SDO exit on stderr. The process exits without flushing the ROS log files, so the last line may only be in the console output.
+
+Real-time thread priorities. Each is a SCHED_FIFO priority from 1 to 98. For the threads that accept 0, it means the thread sets no priority of its own and keeps the one it inherited. They are set in the robot description (`{robot_model}_macro.urdf.xacro`) and are not launch arguments, because they decide whether the e-stop and the safety watchdog keep their timing. A missing parameter keeps the default, and an invalid value is replaced by the default with a warning. Each thread also carries a name, so it can be found with `ps -eLo tid,rtprio,psr,comm` and pinned to a CPU from outside the process.
+
+- `configure_thread_priority` [*int*, default: **0**]: Priority the thread that runs `on_configure` takes when the CANopen manager initializes. Every thread it creates afterwards inherits it: the threads below before they set their own priority, the ROS interface executor that serves `hardware/e_stop_trigger` and `hardware/e_stop_reset`, and other helper threads. 0 leaves that thread as it is, so the helper threads run SCHED_OTHER and only the threads below run RT.
+- `canopen_thread_priority` [*int*, default: **70**]: CANopen communication thread (`lely-io`). It reads the CAN frames and has to stay above the control loop (FIFO 50, or `thread_priority` in the controller config), or the motor state timestamps go stale and the driver latches the e-stop. 0 is not accepted, and a value of 50 or less (the default control loop priority) logs a warning.
+- `rpdo_dispatch_priority` [*int*, default: **65**]: RPDO dispatch thread of each Roboteq driver (`rpdo-dispatch`), which timestamps every motor state frame and runs the boot callbacks.
+- `gpio_watchdog_priority` [*int*, default: **60**]: Safety watchdog thread (`gpio-wdog`). It toggles the watchdog pin every 10 ms while the e-stop is released, and the safety board cuts motor power when the toggling stops. A trigger waits for this thread to stop the toggling, as it did on earlier versions, so a thread kept off the CPU delays the trigger and it has to stay above the control loop too. 0 is not accepted, and a value of 50 or less (the default control loop priority) logs a warning.
+- `gpio_monitor_priority` [*int*, default: **60**]: GPIO edge event monitor thread (`gpio-monit`).
+
+Real-time thread CPUs. Each thread pins itself to the given CPU when it starts, and -1 leaves it unpinned. A value that is not -1 or a CPU of this machine leaves the thread unpinned with a warning, and so does a failed pin. A missing parameter leaves the thread unpinned. The robot description sets them like the priorities: the CANopen threads on CPU 0 and the GPIO threads on CPU 3, the cores UGV OS reserves for them (`RT_CAN_CORE` and `RT_CONTROL_CORE` in `rt-tuning.env`).
+
+- `canopen_thread_cpu` [*int*, default: **-1**]: CPU of the CANopen communication thread.
+- `rpdo_dispatch_cpu` [*int*, default: **-1**]: CPU of the RPDO dispatch threads.
+- `gpio_watchdog_cpu` [*int*, default: **-1**]: CPU of the safety watchdog thread. The thread is created once when the GPIO controller starts and parks while the e-stop is latched, so it keeps its CPU and priority across e-stop resets.
+- `gpio_monitor_cpu` [*int*, default: **-1**]: CPU of the GPIO monitor thread.
+
+E-stop
+
+- `uvp_enable` [*bool*, default: **false**]: The e-stop guard of the battery undervoltage protection. The robot description sets it to true; it is not a launch argument. In `STOP` mode the system latches the e-stop at a UVP trip reported on `battery/protection`, and after any release of the e-stop while UVP is latched it latches it again when the drive window ends, logging the window at the trigger and at the release. It never releases the e-stop itself. The "E-stop" diagnostic task shows UVP as the cause, the drive window left and an ERROR when the protection data is stale. See [Battery undervoltage protection](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp).
+- `e_stop_reset_while_charging` [*bool*, default: **false**]: Allow an e-stop reset while the robot is connected to a charger. From the `e_stop_reset_while_charging` launch argument. With false a reset is refused while the `CHRG_SENSE` line reports a charger, and also when its state cannot be read; the refusal is in the "E-stop" diagnostic task.
 
 PantherSystem additional CAN settings
 
@@ -102,7 +147,7 @@ Additional parameters
 
 Madgwick filter settings
 
-- `use_mag` [*bool*, default: **false**]: Use magnitude to calculate orientation.
+- `use_mag` [*bool*, default: **false**]: Use the magnetometer to calculate orientation. Set from the `use_mag` launch argument (default **true** in the URDF).
 - `gain` [*double*, default: **0.1**]: Gain of the filter. Higher values lead to faster convergence but more noise. Lower values lead to slower convergence but smoother signal.
 - `zeta` [*double*, default: **0.1**]: Gyro drift gain (approx. rad/s).
 - `mag_bias_x` [*double*, default: **0.0**]: Magnetometer bias (hard iron correction), x component.

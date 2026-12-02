@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -153,8 +153,8 @@ public:
     bt_node_.reset();
     rclcpp::shutdown();
     if (executor_thread_) {
-      executor_.reset();
       executor_thread_->join();
+      executor_.reset();
     }
   }
 

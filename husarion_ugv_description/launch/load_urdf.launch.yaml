@@ -1,0 +1,148 @@
+---
+launch:
+
+  - arg:
+      name: common_dir_path
+      default: ''
+      description: Path to the common configuration directory. If set, configs are loaded
+        from <common_dir_path>/<package_name>/ instead of the package share dir.
+
+  - arg:
+      name: gz_battery_config_path
+      default: ''
+      description: Path to the Ignition LinearBatteryPlugin configuration file. This configuration
+        is intended for use in simulations only.
+
+  - arg:
+      name: components_config_path
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_description', 'config/components.yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
+      description: Specify file which contains components. These components will be included
+        in URDF.
+
+  - arg:
+      name: use_madgwick_filter
+      default: 'False'
+      description: Determine orientation from IMU
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - arg:
+      name: use_mag
+      default: 'True'
+      description: Use the IMU magnetometer in the Madgwick filter.
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - arg:
+      name: e_stop_reset_while_charging
+      default: 'False'
+      description: Allow an e-stop reset while the robot is connected to a charger.
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - arg:
+      name: namespace
+      default: $(env ROBOT_NAMESPACE '')
+      description: Add namespace to all launched nodes.
+
+  - arg:
+      name: robot_model
+      default: $(env ROBOT_MODEL_NAME panther)
+      description: Specify robot model
+      choice:
+        - value: lynx
+        - value: panther
+
+  - arg:
+      name: use_sim
+      default: 'False'
+      description: Whether simulation is used.
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - arg:
+      name: wheel_type
+      default: "$(eval \"{'lynx': 'WH05', 'panther': 'WH01'}['$(var robot_model)']\")"
+      description: Specify the wheel type. Adjusts wheel_config_path and controller_config_path
+        defaults.
+      choice:
+        - value: WH01
+        - value: WH02
+        - value: WH04
+        - value: WH05
+        - value: custom
+
+  - arg:
+      name: controller_config_path
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_controller', 'config/$(var wheel_type)_controller.yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
+      description: Path to controller configuration file.
+
+  - arg:
+      name: wheel_config_path
+      default: $(find-pkg-share husarion_ugv_description)/config/$(var wheel_type).yaml
+      description: Path to wheel configuration file.
+
+  - set_parameter:
+      name: use_sim_time
+      value: $(var use_sim)
+
+  - let:
+      name: ns_slash
+      value: $(eval "'$(var namespace)' + '/' if '$(var namespace)' else ''")
+
+  # The first element is -1 when orientation is not estimated, see sensor_msgs/msg/Imu.
+  - let:
+      name: orientation_covariance
+      value: $(eval "'[1.8e-3, 0.0, 0.0, 0.0, 1.8e-3, 0.0, 0.0, 0.0, 1.8e-3]' if '$(var
+        use_madgwick_filter)' in ('True', 'true') else '[-1.0, 0.0, 0.0, 0.0, 1.8e-3, 0.0,
+        0.0, 0.0, 1.8e-3]'")
+
+  - let:
+      name: rendered_controller_config
+      value: >-
+        $(command "$(find-pkg-prefix husarion_ugv_utils)/lib/husarion_ugv_utils/render_template
+        '$(var controller_config_path)'
+        '<namespace>/=$(var ns_slash)'
+        '<static_covariance_orientation>=$(var orientation_covariance)'")
+
+  - node:
+      pkg: robot_state_publisher
+      exec: robot_state_publisher
+      namespace: $(var namespace)
+      param:
+        # type str: without it launch_ros parses the URDF as YAML.
+        - name: robot_description
+          type: str
+          value: >-
+            $(command "xacro $(find-pkg-share husarion_ugv_description)/urdf/$(var robot_model).urdf.xacro
+            use_sim:=$(var use_sim)
+            wheel_config_file:='$(var wheel_config_path)'
+            controller_config_file:='$(var rendered_controller_config)'
+            battery_config_file:='$(var gz_battery_config_path)'
+            imu_xyz:='$(env ROBOT_IMU_LOCALIZATION_X 0.168) $(env ROBOT_IMU_LOCALIZATION_Y 0.028) $(env ROBOT_IMU_LOCALIZATION_Z 0.083)'
+            imu_rpy:='$(env ROBOT_IMU_ORIENTATION_R 3.14) $(env ROBOT_IMU_ORIENTATION_P -1.57) $(env ROBOT_IMU_ORIENTATION_Y 0.0)'
+            namespace:='$(var namespace)'
+            components_config_path:='$(var components_config_path)'
+            use_madgwick_filter:=$(var use_madgwick_filter)
+            use_mag:=$(var use_mag)
+            e_stop_reset_while_charging:=$(var e_stop_reset_while_charging)")
+        - name: frame_prefix
+          value: $(var ns_slash)

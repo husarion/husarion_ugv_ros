@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -22,7 +22,7 @@
 
 #include "gtest/gtest.h"
 
-#include "ament_index_cpp/get_package_share_directory.hpp"
+#include "ament_index_cpp/get_package_share_path.hpp"
 #include "behaviortree_cpp/basic_types.h"
 #include "rclcpp/rclcpp.hpp"
 
@@ -71,7 +71,7 @@ protected:
   static constexpr float kLowBatteryAnimPeriod = 1.0;
   static constexpr float kCriticalBatteryAnimPeriod = 0.5;
   static constexpr float kBatteryMaxPercent = 1.0;
-  static constexpr float kBatteryLowPercent = 0.39;
+  static constexpr float kBatteryLowPercent = 0.29;
   static constexpr float kBatteryCriticalPercent = 0.09;
   static constexpr float kBatteryOptimalPercent = 0.8;
 
@@ -123,7 +123,7 @@ TestLightsBehaviorTree::TestLightsBehaviorTree()
 std::vector<rclcpp::Parameter> TestLightsBehaviorTree::CreateTestParameters() const
 {
   const auto panther_manager_pkg_path =
-    ament_index_cpp::get_package_share_directory("husarion_ugv_manager");
+    ament_index_cpp::get_package_share_path("husarion_ugv_manager").string();
   const std::string bt_project_path = panther_manager_pkg_path + "/behavior_trees/LightsBT.btproj";
 
   std::vector<std::string> plugin_libs;

@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.11)
+cmake_minimum_required(VERSION 3.20)
 project(husarion_ugv_gazebo)
 
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -18,13 +18,16 @@ endif()
 
 set(PACKAGE_DEPENDENCIES
     ament_cmake
-    hardware_interface
-    gz-sim8
-    gz-msgs10
-    gz-plugin2
-    gz-transport13
-    gz_ros2_control
-    pluginlib
+    gz_gui_vendor
+    gz-gui
+    gz_msgs_vendor
+    gz-msgs
+    gz_plugin_vendor
+    gz-plugin
+    gz_sim_vendor
+    gz-sim
+    gz_transport_vendor
+    gz-transport
     rclcpp
     realtime_tools
     std_msgs
@@ -34,43 +37,37 @@ foreach(PACKAGE IN ITEMS ${PACKAGE_DEPENDENCIES})
   find_package(${PACKAGE} REQUIRED)
 endforeach()
 
-find_package(Qt5 REQUIRED COMPONENTS Core Quick QuickControls2)
+add_library(${PROJECT_NAME}_common INTERFACE)
+target_include_directories(
+  ${PROJECT_NAME}_common
+  INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
+target_link_libraries(
+  ${PROJECT_NAME}_common
+  INTERFACE rclcpp::rclcpp realtime_tools::realtime_tools ${std_msgs_TARGETS}
+            ${std_srvs_TARGETS})
 
-include_directories(include ${Qt5Core_INCLUDE_DIRS} ${Qt5Qml_INCLUDE_DIRS}
-                    ${Qt5Quick_INCLUDE_DIRS} ${Qt5QuickControls2_INCLUDE_DIRS})
+add_library(EStopSystem SHARED src/estop_system.cpp)
+target_link_libraries(EStopSystem ${PROJECT_NAME}_common)
+target_link_libraries(EStopSystem gz-sim::gz-sim gz-plugin::gz-plugin)
 
-add_library(estop_system SHARED src/estop_system.cpp)
-ament_target_dependencies(
-  estop_system
-  hardware_interface
-  gz_ros2_control
-  rclcpp
-  rclcpp_lifecycle
-  std_msgs
-  std_srvs)
-target_link_libraries(estop_system gz-sim8)
-
+# gz-gui finds and links Qt itself (Qt5 in Harmonic, Qt6 since Jetty), and the
+# plugin has to use the same Qt.
 set(CMAKE_AUTOMOC ON)
-qt5_add_resources(resources_rcc src/gui/EStop.qrc)
+qt_add_resources(resources_rcc src/gui/EStop.qrc)
 
 add_library(EStop SHARED include/husarion_ugv_gazebo/gui/e_stop.hpp
                          src/gui/e_stop.cpp ${resources_rcc})
-ament_target_dependencies(EStop rclcpp std_msgs std_srvs)
-target_link_libraries(
-  EStop
-  gz-sim8
-  gz-plugin2
-  ${Qt5Core_LIBRARIES}
-  ${Qt5Qml_LIBRARIES}
-  ${Qt5Quick_LIBRARIES}
-  ${Qt5QuickControls2_LIBRARIES})
+target_link_libraries(EStop ${PROJECT_NAME}_common)
+target_link_libraries(EStop gz-gui::gz-gui gz-sim::gz-sim gz-plugin::gz-plugin)
 
 add_library(LEDStrip SHARED src/led_strip.cpp)
-ament_target_dependencies(LEDStrip realtime_tools)
-target_link_libraries(LEDStrip gz-sim8 gz-msgs10 gz-plugin2 gz-transport13)
+target_link_libraries(LEDStrip ${PROJECT_NAME}_common)
+target_link_libraries(LEDStrip gz-sim::gz-sim gz-msgs::gz-msgs
+                      gz-plugin::gz-plugin gz-transport::gz-transport)
 
 install(
-  TARGETS estop_system EStop LEDStrip
+  TARGETS ${PROJECT_NAME}_common EStopSystem EStop LEDStrip
   EXPORT export_${PROJECT_NAME}
   RUNTIME DESTINATION bin
   LIBRARY DESTINATION lib
@@ -90,7 +87,5 @@ ament_environment_hooks("${CMAKE_CURRENT_SOURCE_DIR}/hooks/setup_envs.sh.in")
 ament_export_dependencies(${PACKAGE_DEPENDENCIES})
 ament_export_include_directories(include/${PROJECT_NAME})
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
-
-pluginlib_export_plugin_description_file(gz_ros2_control plugins.xml)
 
 ament_package()

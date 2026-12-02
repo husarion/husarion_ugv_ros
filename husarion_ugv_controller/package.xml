@@ -26,10 +26,13 @@
   <exec_depend>joint_state_broadcaster</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
-  <exec_depend>nav2_common</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>twist_mux_controller</exec_depend>
   <exec_depend>xacro</exec_depend>
+
+  <test_depend condition="$HUSARION_ROS_BUILD_TYPE == hardware">ament_cmake_pytest</test_depend>
+  <test_depend condition="$HUSARION_ROS_BUILD_TYPE == hardware">python3-pytest</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

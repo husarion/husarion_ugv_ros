@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -49,11 +49,7 @@ public:
     const CANopenSettings & canopen_settings, const DrivetrainSettings & drivetrain_settings,
     const std::chrono::milliseconds activate_wait_time = std::chrono::milliseconds(1000));
 
-  ~RoboteqRobotDriver()
-  {
-    drivers_.clear();
-    Deinitialize();
-  };
+  ~RoboteqRobotDriver() { Deinitialize(); };
 
   /**
    * @brief Starts CAN communication and waits for boot to finish

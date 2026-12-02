@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -14,6 +14,7 @@
 
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/robot_driver.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <ctime>
 #include <memory>
@@ -71,6 +72,9 @@ void RoboteqRobotDriver::Initialize()
 
 void RoboteqRobotDriver::Deinitialize()
 {
+  // Tasks posted to the master's executor point at the drivers, so the loop stops first. The
+  // drivers still deregister from the master, which goes last.
+  canopen_manager_.StopCommunication();
   drivers_.clear();
   data_.clear();
   canopen_manager_.Deinitialize();
@@ -94,18 +98,23 @@ void RoboteqRobotDriver::Activate()
 
   std::this_thread::sleep_for(activate_wait_time_);
 
-  for (auto & [name, driver] : drivers_) {
-    try {
-      driver->GetMotorDriver(MotorNames::LEFT)->SendCmdVel(0);
-      driver->GetMotorDriver(MotorNames::RIGHT)->SendCmdVel(0);
-    } catch (const std::runtime_error & e) {
-      throw std::runtime_error(
-        "Send 0 command exception on " + DriverNamesToString(name) +
-        "driver : " + std::string(e.what()));
+  const auto send_zero_commands = [this]() {
+    for (auto & [name, driver] : drivers_) {
+      try {
+        driver->GetMotorDriver(MotorNames::LEFT)->SendCmdVel(0);
+        driver->GetMotorDriver(MotorNames::RIGHT)->SendCmdVel(0);
+      } catch (const std::runtime_error & e) {
+        throw std::runtime_error(
+          "Send 0 command exception on " + DriverNamesToString(name) +
+          "driver : " + std::string(e.what()));
+      }
     }
-  }
-
+  };
+  send_zero_commands();
   std::this_thread::sleep_for(activate_wait_time_);
+  // The command is written by a task on the master's executor. Sending it again reports a write
+  // of the first one that failed, or one the master never ran.
+  send_zero_commands();
 }
 
 void RoboteqRobotDriver::UpdateCommunicationState()
@@ -176,14 +185,18 @@ const DriverData & RoboteqRobotDriver::GetData(const DriverNames name)
 
 void RoboteqRobotDriver::TurnOnEStop()
 {
+  // Every driver is latched even when an earlier one fails.
+  std::string errors;
   for (auto & [name, driver] : drivers_) {
     try {
       driver->TurnOnEStop();
     } catch (const std::runtime_error & e) {
-      throw std::runtime_error(
-        "Failed to turn on E-stop on " + DriverNamesToString(name) +
-        " driver: " + std::string(e.what()));
+      errors += (errors.empty() ? "" : " ") + std::string("Failed to turn on E-stop on ") +
+                DriverNamesToString(name) + " driver: " + std::string(e.what());
     }
+  }
+  if (!errors.empty()) {
+    throw std::runtime_error(errors);
   }
 }
 
@@ -219,6 +232,19 @@ void RoboteqRobotDriver::SetMotorsStates(
 
   // Channel 1 - right, Channel 2 - left
   data.SetMotorsStates(right_state, left_state, data_timed_out);
+
+  // The ages tell a stalled PDO stream (both old) from a single quiet object (freshest recent).
+  if (data_timed_out) {
+    const auto age_ms = [&current_time](const timespec & ts) {
+      return std::chrono::duration<float, std::milli>(
+               lely::util::from_timespec(current_time) - lely::util::from_timespec(ts))
+        .count();
+    };
+    const auto ages = {
+      age_ms(left_state.pos_timestamp), age_ms(left_state.vel_current_timestamp),
+      age_ms(right_state.pos_timestamp), age_ms(right_state.vel_current_timestamp)};
+    data.SetMotorsStatesTimeoutAges(std::max(ages), std::min(ages));
+  }
 }
 
 void RoboteqRobotDriver::SetDriverState(

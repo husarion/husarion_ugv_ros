@@ -1,0 +1,50 @@
+---
+launch:
+
+  - arg:
+      name: common_dir_path
+      default: ''
+      description: Path to the common configuration directory. If set, configs are loaded
+        from <common_dir_path>/husarion_ugv_teleop/ instead of the package share dir.
+
+  - arg:
+      name: log_level
+      default: INFO
+      description: Logging level
+      choice:
+        - value: DEBUG
+        - value: INFO
+        - value: WARN
+        - value: ERROR
+        - value: FATAL
+
+  - arg:
+      name: namespace
+      default: $(env ROBOT_NAMESPACE '')
+      description: Add namespace to all launched nodes
+
+  - arg:
+      name: launch_gamepad
+      default: 'False'
+      description: Launch gamepad node.
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - arg:
+      name: joy_dev
+      default: /dev/input/js0
+      description: Path to the joystick device file used by the joy_linux node
+
+  - let:
+      name: joy2twist_params_file
+      value: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_teleop', 'config/joy2twist_$(env ROBOT_MODEL_NAME panther).yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
+
+  - include:
+      file: $(find-pkg-share joy2twist)/launch/gamepad_controller.launch.py
+      if: $(var launch_gamepad)

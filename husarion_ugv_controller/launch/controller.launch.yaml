@@ -1,0 +1,219 @@
+---
+launch:
+
+  - arg:
+      name: common_dir_path
+      default: ''
+      description: Path to the common configuration directory.
+
+  - arg:
+      name: robot_model
+      default: $(env ROBOT_MODEL_NAME panther)
+      description: Specify robot model
+      choice:
+        - value: lynx
+        - value: panther
+
+  - arg:
+      name: use_madgwick_filter
+      default: 'False'
+      description: Determine orientation from IMU
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - arg:
+      name: wheel_type
+      default: "$(eval \"{'lynx': 'WH05', 'panther': 'WH01'}['$(var robot_model)']\")"
+      description: Specify the wheel type. Adjusts wheel_config_path and controller_config_path
+        defaults.
+      choice:
+        - value: WH01
+        - value: WH02
+        - value: WH04
+        - value: WH05
+        - value: custom
+
+  - arg:
+      name: controller_config_path
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_controller', 'config/$(var wheel_type)_controller.yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
+      description: Path to controller configuration file.
+
+  - arg:
+      name: controller_overlay_config_path
+      default: $(find-pkg-share husarion_ugv_controller)/config/controller_overlay.yaml
+      description: Path to a parameter file loaded after controller_config_path,
+        so its values override the ones there.
+
+  - arg:
+      name: log_level
+      default: INFO
+      description: Logging level
+      choice:
+        - value: DEBUG
+        - value: INFO
+        - value: WARN
+        - value: ERROR
+        - value: FATAL
+
+  - arg:
+      name: namespace
+      default: $(env ROBOT_NAMESPACE '')
+      description: Add namespace to all launched nodes.
+
+  - arg:
+      name: use_sim
+      default: 'False'
+      description: Whether simulation is used
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - set_parameter:
+      name: use_sim_time
+      value: $(var use_sim)
+
+  - let:
+      name: ns_slash
+      value: $(eval "'$(var namespace)' + '/' if '$(var namespace)' else ''")
+
+  # The first element is -1 when orientation is not estimated, see sensor_msgs/msg/Imu.
+  - let:
+      name: orientation_covariance
+      value: $(eval "'[1.8e-3, 0.0, 0.0, 0.0, 1.8e-3, 0.0, 0.0, 0.0, 1.8e-3]' if '$(var
+        use_madgwick_filter)' in ('True', 'true') else '[-1.0, 0.0, 0.0, 0.0, 1.8e-3, 0.0,
+        0.0, 0.0, 1.8e-3]'")
+
+  - let:
+      name: render_template
+      value: $(find-pkg-prefix husarion_ugv_utils)/lib/husarion_ugv_utils/render_template
+
+  - let:
+      name: rendered_controller_config
+      value: >-
+        $(command "$(var render_template) '$(var controller_config_path)'
+        '<namespace>/=$(var ns_slash)'
+        '<static_covariance_orientation>=$(var orientation_covariance)'")
+
+  - let:
+      name: rendered_controller_overlay_config
+      value: >-
+        $(command "$(var render_template) '$(var controller_overlay_config_path)'
+        '<namespace>/=$(var ns_slash)'")
+
+  # Scoped: load_urdf declares arguments that must not leak into later includes.
+  - group:
+      children:
+        - include:
+            file: $(find-pkg-share husarion_ugv_description)/launch/load_urdf.launch.yaml
+
+  - let:
+      name: rcl_log_level
+      value: $(eval "'INFO' if '$(var log_level)' == 'DEBUG' else '$(var log_level)'")
+
+  - let:
+      name: ns_dot
+      value: $(eval "'$(var namespace)' + '.' if '$(var namespace)' else ''")
+
+  - node:
+      unless: $(var use_sim)
+      pkg: controller_manager
+      exec: ros2_control_node
+      namespace: $(var namespace)
+      on_exit: shutdown
+      param:
+        - from: $(var rendered_controller_config)
+        - from: $(var rendered_controller_overlay_config)
+      remap:
+        - from: /diagnostics
+          to: diagnostics
+        - from: drive_controller/cmd_vel
+          to: cmd_vel
+        - from: drive_controller/odom
+          to: odometry/wheels
+        - from: drive_controller/transition_event
+          to: drive_controller/_transition_event
+        - from: imu_broadcaster/imu
+          to: imu/data
+        - from: imu_broadcaster/transition_event
+          to: imu_broadcaster/_transition_event
+        - from: joint_state_broadcaster/transition_event
+          to: joint_state_broadcaster/_transition_event
+        - from: twist_mux_controller/transition_event
+          to: twist_mux_controller/_transition_event
+      args: >
+        --ros-args
+        --log-level $(var log_level)
+        --log-level rcl:=$(var rcl_log_level)
+        --log-level pluginlib.ClassLoader:=$(var rcl_log_level)
+        --log-level $(var ns_dot)joint_state_broadcaster:=$(var rcl_log_level)
+        --log-level $(var ns_dot)controller_manager:=$(var rcl_log_level)
+
+  # ros2_control 6 (Lyrical) no longer forwards ros2_control_node's parameter files and
+  # remappings to controller nodes, so the spawner hands them over to each controller.
+  # The spawner crashes on a parameter file without any YAML content.
+  - let:
+      name: overlay_has_params
+      value: >-
+        $(eval "bool(yaml.safe_load(open('$(var rendered_controller_overlay_config)')))" "yaml")
+
+  # CM services appear after hardware activation; max_roboteq_*_attempts can take ~60 s.
+  - node:
+      if: $(var overlay_has_params)
+      pkg: controller_manager
+      exec: spawner
+      namespace: $(var namespace)
+      args: >
+        joint_state_broadcaster
+        drive_controller
+        imu_broadcaster
+        twist_mux_controller
+        --activate-as-group
+        --param-file $(var rendered_controller_config)
+        --param-file $(var rendered_controller_overlay_config)
+        --controller-ros-args '-r /diagnostics:=diagnostics'
+        --controller-ros-args '-r drive_controller/cmd_vel:=cmd_vel'
+        --controller-ros-args '-r drive_controller/odom:=odometry/wheels'
+        --controller-ros-args '-r drive_controller/transition_event:=drive_controller/_transition_event'
+        --controller-ros-args '-r imu_broadcaster/imu:=imu/data'
+        --controller-ros-args '-r imu_broadcaster/transition_event:=imu_broadcaster/_transition_event'
+        --controller-ros-args '-r joint_state_broadcaster/transition_event:=joint_state_broadcaster/_transition_event'
+        --controller-ros-args '-r twist_mux_controller/transition_event:=twist_mux_controller/_transition_event'
+        --controller-manager controller_manager
+        --controller-manager-timeout 90
+        --ros-args
+        --log-level $(var log_level)
+        --log-level rcl:=$(var rcl_log_level)
+
+  - node:
+      unless: $(var overlay_has_params)
+      pkg: controller_manager
+      exec: spawner
+      namespace: $(var namespace)
+      args: >
+        joint_state_broadcaster
+        drive_controller
+        imu_broadcaster
+        twist_mux_controller
+        --activate-as-group
+        --param-file $(var rendered_controller_config)
+        --controller-ros-args '-r /diagnostics:=diagnostics'
+        --controller-ros-args '-r drive_controller/cmd_vel:=cmd_vel'
+        --controller-ros-args '-r drive_controller/odom:=odometry/wheels'
+        --controller-ros-args '-r drive_controller/transition_event:=drive_controller/_transition_event'
+        --controller-ros-args '-r imu_broadcaster/imu:=imu/data'
+        --controller-ros-args '-r imu_broadcaster/transition_event:=imu_broadcaster/_transition_event'
+        --controller-ros-args '-r joint_state_broadcaster/transition_event:=joint_state_broadcaster/_transition_event'
+        --controller-ros-args '-r twist_mux_controller/transition_event:=twist_mux_controller/_transition_event'
+        --controller-manager controller_manager
+        --controller-manager-timeout 90
+        --ros-args
+        --log-level $(var log_level)
+        --log-level rcl:=$(var rcl_log_level)

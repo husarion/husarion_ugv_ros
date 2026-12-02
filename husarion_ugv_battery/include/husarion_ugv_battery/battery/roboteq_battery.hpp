@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -19,6 +19,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 
 #include "rclcpp/rclcpp.hpp"
 
@@ -55,6 +56,7 @@ public:
   void Reset(const rclcpp::Time & header_stamp) override;
 
   float GetLoadCurrent() override { return std::numeric_limits<float>::quiet_NaN(); }
+  std::string GetSourceName() const override { return "Roboteq motor controllers"; }
 
 protected:
   void ValidateRobotDriverStateMsg(const rclcpp::Time & header_stamp);
@@ -73,6 +75,7 @@ private:
   float voltage_raw_;
   float current_raw_;
   RobotDriverStateMsg::SharedPtr driver_state_;
+  RobotDriverStateMsg::SharedPtr protection_fed_driver_state_;
 
   std::unique_ptr<husarion_ugv_utils::MovingAverage<float>> voltage_ma_;
   std::unique_ptr<husarion_ugv_utils::MovingAverage<float>> current_ma_;

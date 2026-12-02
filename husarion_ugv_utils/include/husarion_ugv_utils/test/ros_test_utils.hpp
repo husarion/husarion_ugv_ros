@@ -28,7 +28,9 @@ namespace husarion_ugv_utils::test_utils
 // Same as the rclcpp::spin_some() free function, deprecated in Lyrical.
 inline void SpinSome(const rclcpp::node_interfaces::NodeBaseInterface::SharedPtr & node_base)
 {
-  rclcpp::executors::SingleThreadedExecutor executor;
+  rclcpp::ExecutorOptions options;
+  options.context = node_base->get_context();
+  rclcpp::executors::SingleThreadedExecutor executor(options);
   executor.add_node(node_base);
   executor.spin_some();
 }

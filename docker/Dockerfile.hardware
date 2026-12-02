@@ -131,7 +131,7 @@ walk = sys.argv[1].startswith("husarion_ugv"); \
             "$(basename "$(dirname "${module}")")" || exit 1; \
     done && \
     # Loads only the top-level launch file, not the included ones or the plugins.
-    ros2 launch husarion_ugv_bringup bringup.launch.py --show-args > /dev/null && \
+    ros2 launch husarion_ugv_bringup bringup.launch.yaml --show-args > /dev/null && \
     rm -rf /root/.ros
 
 COPY docker/utils/update_config_directory.sh /usr/local/sbin/update_config_directory

@@ -1,0 +1,93 @@
+---
+launch:
+
+  - arg:
+      name: common_dir_path
+      default: ''
+      description: Path to the common configuration directory. If set, configs are loaded
+        from <common_dir_path>/<package_name>/ instead of the package share dir.
+
+  - arg:
+      name: gz_battery_config_path
+      default: ''
+      description: Path to the Ignition LinearBatteryPlugin configuration file. This configuration
+        is intended for use in simulations only.
+
+  - arg:
+      name: components_config_path
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_description', 'config/components.yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
+      description: Specify file which contains components. These components will be included
+        in URDF. Available options can be found in manuals https://husarion.com/manuals
+
+  - arg:
+      name: namespace
+      default: $(env ROBOT_NAMESPACE '')
+      description: Add namespace to all launched nodes.
+
+  - arg:
+      name: robot_model
+      default: $(env ROBOT_MODEL_NAME panther)
+      description: Specify robot model
+      choice:
+        - value: lynx
+        - value: panther
+
+  - arg:
+      name: use_sim
+      default: 'False'
+      description: Whether simulation is used.
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - arg:
+      name: wheel_type
+      default: "$(eval \"{'lynx': 'WH05', 'panther': 'WH01'}['$(var robot_model)']\")"
+      description: Specify the wheel type. Adjusts wheel_config_path and controller_config_path
+        defaults.
+      choice:
+        - value: WH01
+        - value: WH02
+        - value: WH04
+        - value: WH05
+        - value: custom
+
+  - arg:
+      name: controller_config_path
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_controller', 'config/$(var wheel_type)_controller.yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
+      description: Path to controller configuration file.
+
+  - arg:
+      name: wheel_config_path
+      default: $(find-pkg-share husarion_ugv_description)/config/$(var wheel_type).yaml
+      description: Path to wheel configuration file.
+
+  - set_parameter:
+      name: use_sim_time
+      value: $(var use_sim)
+
+  - let:
+      name: ns_slash
+      value: $(eval "'$(var namespace)' + '/' if '$(var namespace)' else ''")
+
+  - executable:
+      output: screen
+      cmd: >-
+        ros2 param set $(var ns_slash)robot_state_publisher robot_description
+        $(command "xacro $(find-pkg-share husarion_ugv_description)/urdf/$(var robot_model).urdf.xacro
+        use_sim:=$(var use_sim)
+        wheel_config_file:='$(var wheel_config_path)'
+        controller_config_file:='$(var controller_config_path)'
+        battery_config_file:='$(var gz_battery_config_path)'
+        imu_xyz:='$(env ROBOT_IMU_LOCALIZATION_X 0.168) $(env ROBOT_IMU_LOCALIZATION_Y 0.028) $(env ROBOT_IMU_LOCALIZATION_Z 0.083)'
+        imu_rpy:='$(env ROBOT_IMU_ORIENTATION_R 3.14) $(env ROBOT_IMU_ORIENTATION_P -1.57) $(env ROBOT_IMU_ORIENTATION_Y 0.0)'
+        namespace:='$(var namespace)'
+        components_config_path:='$(var components_config_path)'")

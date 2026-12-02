@@ -1,0 +1,42 @@
+---
+launch:
+
+  - arg:
+      name: battery_config_path
+      default: $(find-pkg-share husarion_ugv_battery)/config/battery.yaml
+      description: Path to the battery driver configuration file.
+
+  - arg:
+      name: log_level
+      default: INFO
+      description: Logging level
+      choice:
+        - value: DEBUG
+        - value: INFO
+        - value: WARN
+        - value: ERROR
+        - value: FATAL
+
+  - arg:
+      name: namespace
+      default: $(env ROBOT_NAMESPACE '')
+      description: Add namespace to all launched nodes.
+
+  - let:
+      name: rcl_log_level
+      value: $(eval "'INFO' if '$(var log_level)' == 'DEBUG' else '$(var log_level)'")
+
+  - node:
+      pkg: husarion_ugv_battery
+      exec: battery_driver_node
+      name: battery_driver
+      namespace: $(var namespace)
+      param:
+        - from: $(var battery_config_path)
+      remap:
+        - from: /diagnostics
+          to: diagnostics
+      args: >
+        --ros-args
+        --log-level $(var log_level)
+        --log-level rcl:=$(var rcl_log_level)

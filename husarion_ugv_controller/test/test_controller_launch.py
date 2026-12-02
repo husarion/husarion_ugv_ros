@@ -1,4 +1,4 @@
-# Copyright 2026 Husarion sp. z o.o.
+# Copyright 2026 Husarion S.A.
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Runs controller.launch.py without starting any process: every node's command line is recorded
+# Runs controller.launch.yaml without starting any process: every node's command line is recorded
 # instead of executed. Needs the hardware packages installed (source the workspace).
 
 import os
@@ -26,7 +26,6 @@ from launch.actions import (
     Shutdown,
     TimerAction,
 )
-from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.utilities import perform_substitutions
 from launch_ros.substitutions import FindPackageShare
 
@@ -47,12 +46,10 @@ def run_controller_launch(launch_arguments=None):
         mp.setenv("ROBOT_MODEL_NAME", "panther")
         mp.setattr(ExecuteProcess, "execute", record)
         controller = IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                os.path.join(
-                    FindPackageShare("husarion_ugv_controller").find("husarion_ugv_controller"),
-                    "launch",
-                    "controller.launch.py",
-                )
+            os.path.join(
+                FindPackageShare("husarion_ugv_controller").find("husarion_ugv_controller"),
+                "launch",
+                "controller.launch.yaml",
             ),
             launch_arguments=(launch_arguments or {}).items(),
         )

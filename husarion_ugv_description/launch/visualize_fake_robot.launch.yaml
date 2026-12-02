@@ -1,0 +1,58 @@
+---
+launch:
+
+  - arg:
+      name: namespace
+      default: $(env ROBOT_NAMESPACE '')
+      description: Add namespace to all launched nodes.
+
+  - arg:
+      name: robot_model
+      default: $(env ROBOT_MODEL_NAME panther)
+      description: Specify robot model
+      choice:
+        - value: lynx
+        - value: panther
+
+  - arg:
+      name: rviz_config
+      default: $(find-pkg-share husarion_ugv_description)/rviz/robot_model.rviz
+      description: RViz configuration file.
+
+  - arg:
+      name: use_joint_state_publisher
+      default: 'False'
+      description: Run joint_state_publisher to simulate joint positions (no real controller).
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - arg:
+      name: use_joint_state_publisher_gui
+      default: 'False'
+      description: Run joint_state_publisher_gui to simulate joint positions (no real controller).
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - include:
+      file: $(find-pkg-share husarion_ugv_description)/launch/load_urdf.launch.yaml
+
+  - include:
+      file: $(find-pkg-share husarion_ugv_description)/launch/rviz.launch.yaml
+
+  - node:
+      pkg: joint_state_publisher
+      exec: joint_state_publisher
+      namespace: $(var namespace)
+      if: $(var use_joint_state_publisher)
+
+  - node:
+      pkg: joint_state_publisher_gui
+      exec: joint_state_publisher_gui
+      namespace: $(var namespace)
+      if: $(var use_joint_state_publisher_gui)

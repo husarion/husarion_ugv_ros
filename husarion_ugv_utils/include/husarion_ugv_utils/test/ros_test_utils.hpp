@@ -25,6 +25,22 @@
 namespace husarion_ugv_utils::test_utils
 {
 
+// Same as the rclcpp::spin_some() free function, deprecated in Lyrical.
+inline void SpinSome(const rclcpp::node_interfaces::NodeBaseInterface::SharedPtr & node_base)
+{
+  rclcpp::ExecutorOptions options;
+  options.context = node_base->get_context();
+  rclcpp::executors::SingleThreadedExecutor executor(options);
+  executor.add_node(node_base);
+  executor.spin_some();
+}
+
+template <typename NodeT>
+void SpinSome(const std::shared_ptr<NodeT> & node)
+{
+  SpinSome(node->get_node_base_interface());
+}
+
 /**
  * @brief Wait for ROS message to arrive
  *
@@ -47,7 +63,7 @@ bool WaitForMsg(
     if (msg) {
       return true;
     }
-    rclcpp::spin_some(node->get_node_base_interface());
+    SpinSome(node->get_node_base_interface());
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   return false;
@@ -69,7 +85,7 @@ bool WaitForFuture(const NodeT & node, FutureT & future, const std::chrono::mill
   rclcpp::Time start_time = node->now();
 
   while (rclcpp::ok() && node->now() - start_time <= rclcpp::Duration(timeout)) {
-    rclcpp::spin_some(node->get_node_base_interface());
+    SpinSome(node->get_node_base_interface());
     if (future.wait_for(std::chrono::milliseconds(10)) == std::future_status::ready) {
       return true;
     }
@@ -96,7 +112,7 @@ void PublishAndSpin(
 
   publisher->publish(msg);
 
-  rclcpp::spin_some(node->get_node_base_interface());
+  SpinSome(node->get_node_base_interface());
   std::this_thread::sleep_for(std::chrono::milliseconds(10));
 }
 

@@ -32,7 +32,7 @@
 #include <system_error>
 #include <thread>
 
-#include "ament_index_cpp/get_package_share_directory.hpp"
+#include "ament_index_cpp/get_package_share_path.hpp"
 
 #include "husarion_ugv_hardware_interfaces/utils.hpp"
 #include "husarion_ugv_utils/configure_rt.hpp"
@@ -238,8 +238,7 @@ void CANopenManager::InitializeCANCommunication()
   // Master dcf is generated from roboteq_motor_controllers_v80_21a using following command:
   // dcfgen canopen_configuration.yaml -r
   // dcfgen comes with lely, -r option tells to enable remote PDO mapping
-  auto config_dir = std::filesystem::path(ament_index_cpp::get_package_share_directory(
-                      "husarion_ugv_hardware_interfaces")) /
+  auto config_dir = ament_index_cpp::get_package_share_path("husarion_ugv_hardware_interfaces") /
                     "config";
   std::string master_dcf_path = config_dir / "master.dcf";
 

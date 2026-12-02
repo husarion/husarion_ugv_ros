@@ -28,6 +28,7 @@
 #include "sensor_msgs/msg/image.hpp"
 
 #include "husarion_ugv_lights/lights_controller_node.hpp"
+#include "husarion_ugv_utils/test/ros_test_utils.hpp"
 #include "husarion_ugv_utils/test/test_utils.hpp"
 
 class ControllerNodeWrapper : public husarion_ugv_lights::LightsControllerNode
@@ -263,7 +264,7 @@ public:
   {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (frames.size() < expected && std::chrono::steady_clock::now() < deadline) {
-      rclcpp::spin_some(node_);
+      husarion_ugv_utils::test_utils::SpinSome(node_);
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
   }

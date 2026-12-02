@@ -31,9 +31,12 @@ ExternalProject_Add(
     sh -c
     "git apply --reverse --check '${PROJECT_SOURCE_DIR}/patches/lely-loop-driver-teardown-throw.patch' 2>/dev/null || git apply '${PROJECT_SOURCE_DIR}/patches/lely-loop-driver-teardown-throw.patch'"
   CONFIGURE_COMMAND autoreconf -i <SOURCE_DIR>
+  # lely 2.3.3 is C17 code: GCC 15 defaults to C23, which drops ATOMIC_VAR_INIT,
+  # and turns a 64-char table in print.c into a NUL-truncation error.
   COMMAND
-    env CFLAGS=-DNDEBUG CXXFLAGS=-DNDEBUG <SOURCE_DIR>/configure
-    --prefix=<INSTALL_DIR> --disable-python --disable-tests --disable-static
+    env "CFLAGS=-DNDEBUG -std=gnu17 -Wno-unterminated-string-initialization"
+    CXXFLAGS=-DNDEBUG <SOURCE_DIR>/configure --prefix=<INSTALL_DIR>
+    --disable-python --disable-tests --disable-static
   BUILD_COMMAND $(MAKE) -C <BINARY_DIR>
   INSTALL_COMMAND make install INSTALL_PREFIX=<INSTALL_DIR>)
 

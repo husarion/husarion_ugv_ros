@@ -73,6 +73,13 @@ def control_node_params_files(commands):
     raise AssertionError("ros2_control_node was not launched")
 
 
+def spawner_args(commands, flag):
+    for cmd in commands:
+        if cmd[0].endswith("/spawner"):
+            return [cmd[i + 1] for i, arg in enumerate(cmd[:-1]) if arg == flag]
+    raise AssertionError("spawner was not launched")
+
+
 def read(path):
     with open(path) as file:
         return file.read()
@@ -85,6 +92,17 @@ def test_default_overlay_overrides_nothing():
     assert len(params_files) == 2, params_files
     assert "controller_manager:" in read(params_files[0])
     assert "ros__parameters" not in read(params_files[1])
+    spawner_params_files = spawner_args(commands, "--param-file")
+    assert len(spawner_params_files) == 1, spawner_params_files
+    assert "drive_controller:" in read(spawner_params_files[0])
+
+
+def test_spawner_passes_remappings_to_controllers():
+    return_code, commands = run_controller_launch()
+    assert return_code == 0
+    ros_args = spawner_args(commands, "--controller-ros-args")
+    assert "-r drive_controller/odom:=odometry/wheels" in ros_args
+    assert "-r imu_broadcaster/imu:=imu/data" in ros_args
 
 
 def test_overlay_is_loaded_after_the_controller_config(tmp_path):
@@ -108,6 +126,9 @@ def test_overlay_is_loaded_after_the_controller_config(tmp_path):
     loaded_overlay = read(params_files[1])
     assert "thread_priority: 60" in loaded_overlay
     assert "frame_id: robot/imu_link" in loaded_overlay
+    spawner_params_files = spawner_args(commands, "--param-file")
+    assert len(spawner_params_files) == 2, spawner_params_files
+    assert "frame_id: robot/imu_link" in read(spawner_params_files[1])
 
 
 def test_missing_overlay_fails_the_launch(tmp_path):

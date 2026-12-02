@@ -93,7 +93,7 @@ protected:
   {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (std::chrono::steady_clock::now() < deadline) {
-      rclcpp::spin_some(node);
+      husarion_ugv_utils::test_utils::SpinSome(node);
       if (protection_ && pred(*protection_)) {
         return true;
       }
@@ -108,7 +108,7 @@ protected:
     protection_status_.reset();
     const auto deadline = std::chrono::steady_clock::now() + timeout;
     while (std::chrono::steady_clock::now() < deadline) {
-      rclcpp::spin_some(node);
+      husarion_ugv_utils::test_utils::SpinSome(node);
       if (protection_status_) {
         return true;
       }
@@ -173,7 +173,7 @@ TEST_F(TestBatteryNodeUvpOff, NoProtectionWhenDisabled)
       }
     });
   while (std::chrono::steady_clock::now() < deadline) {
-    rclcpp::spin_some(battery_driver_node_);
+    husarion_ugv_utils::test_utils::SpinSome(battery_driver_node_);
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
 
@@ -404,7 +404,7 @@ TEST_F(TestBatteryNodeUvpRoboteq, DetectsButNoReactions)
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
   while (std::chrono::steady_clock::now() < deadline) {
     publish_voltage(29.0f);
-    rclcpp::spin_some(battery_driver_node_);
+    husarion_ugv_utils::test_utils::SpinSome(battery_driver_node_);
     if (protection_ && protection_->state == BatteryProtectionMsg::STATE_UVP) {
       break;
     }
@@ -510,7 +510,7 @@ TEST_F(TestBatteryNodeUvpLatchRetry, FailedLatchWriteIsRetried)
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
   while (std::chrono::steady_clock::now() < deadline &&
          !std::filesystem::exists(LatchDirLater() / "latch")) {
-    rclcpp::spin_some(battery_driver_node_);
+    husarion_ugv_utils::test_utils::SpinSome(battery_driver_node_);
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
   ASSERT_TRUE(std::filesystem::exists(LatchDirLater() / "latch"));

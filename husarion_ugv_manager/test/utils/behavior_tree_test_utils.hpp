@@ -23,6 +23,7 @@
 
 #include "behaviortree_cpp/basic_types.h"
 
+#include "husarion_ugv_utils/test/ros_test_utils.hpp"
 #include "rclcpp/rclcpp.hpp"
 
 namespace behavior_tree::test_utils
@@ -44,7 +45,7 @@ bool SpinWhileRunning(
   auto status = BT::NodeStatus::RUNNING;
   while (rclcpp::ok() && !BT::isStatusCompleted(status) &&
          node->now() - start_time <= rclcpp::Duration(timeout)) {
-    rclcpp::spin_some(node);
+    husarion_ugv_utils::test_utils::SpinSome(node);
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     status = GetStatus();
   }

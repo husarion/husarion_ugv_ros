@@ -22,7 +22,7 @@
 #include <memory>
 #include <thread>
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
+#include <ament_index_cpp/get_package_share_path.hpp>
 
 #include "lely/coapp/slave.hpp"
 #include "lely/ev/loop.hpp"
@@ -311,13 +311,11 @@ public:
     canopen_communication_thread_ =
       std::thread([this, motors_states_period, driver_state_period]() {
         std::string slave_eds_path =
-          std::filesystem::path(
-            ament_index_cpp::get_package_share_directory("husarion_ugv_hardware_interfaces")) /
-          "config" / "roboteq_motor_controllers_v80_21a.eds";
+          ament_index_cpp::get_package_share_path("husarion_ugv_hardware_interfaces") / "config" /
+          "roboteq_motor_controllers_v80_21a.eds";
         std::string slave1_eds_bin_path =
-          std::filesystem::path(
-            ament_index_cpp::get_package_share_directory("husarion_ugv_hardware_interfaces")) /
-          "test" / "config" / "slave_1.bin";
+          ament_index_cpp::get_package_share_path("husarion_ugv_hardware_interfaces") / "test" /
+          "config" / "slave_1.bin";
 
         lely::io::IoGuard io_guard;
         lely::io::Poll poll(*ctx_);

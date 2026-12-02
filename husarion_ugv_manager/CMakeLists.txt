@@ -26,6 +26,8 @@ set(PACKAGE_DEPENDENCIES
 foreach(PACKAGE IN ITEMS ${PACKAGE_DEPENDENCIES})
   find_package(${PACKAGE} REQUIRED)
 endforeach()
+# get_package_share_path() reached Jazzy in ament_index_cpp 1.8.4.
+find_package(ament_index_cpp 1.8.4 REQUIRED)
 
 add_library(${PROJECT_NAME}_common INTERFACE)
 target_include_directories(

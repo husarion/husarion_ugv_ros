@@ -976,7 +976,7 @@ void UGVSystem::ConfigureUVP()
 
   uvp_guard_ = std::make_unique<UvpEStopGuard>();
   // A reconfigure must not act on the previous subscription's message.
-  uvp_input_.writeFromNonRT(UvpProtectionInput());
+  uvp_input_.set(UvpProtectionInput());
   uvp_last_msg_ns_.store(0);
   uvp_configured_ns_ = EStopDiagnostics::SteadyNowNs();
 
@@ -1010,13 +1010,16 @@ void UGVSystem::ProtectionCB(const std::shared_ptr<const BatteryProtectionMsg> m
   // Only an identity of the trip, and rclcpp::Time throws on a negative stamp from the topic.
   input.trip_stamp_ns = static_cast<std::int64_t>(msg->trip_stamp.sec) * 1000000000LL +
                         msg->trip_stamp.nanosec;
-  uvp_input_.writeFromNonRT(input);
+  uvp_input_.set(input);
   uvp_last_msg_ns_.store(EStopDiagnostics::SteadyNowNs());
 }
 
 bool UGVSystem::UpdateUVPGuard(const bool e_stop)
 {
-  const auto * input = uvp_input_.readFromRT();
+  if (const auto latest = uvp_input_.try_get()) {
+    uvp_input_rt_ = *latest;
+  }
+  const auto * input = &uvp_input_rt_;
 
   bool triggered = false;
   const double drive_window_s =

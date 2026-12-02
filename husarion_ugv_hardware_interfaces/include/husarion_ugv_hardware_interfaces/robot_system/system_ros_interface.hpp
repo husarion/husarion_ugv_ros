@@ -382,6 +382,11 @@ protected:
   rclcpp::Publisher<BoolMsg>::SharedPtr e_stop_state_publisher_;
   std::unique_ptr<realtime_tools::RealtimePublisher<BoolMsg>> realtime_e_stop_state_publisher_;
   bool e_stop_state_published_ = false;
+  bool last_published_e_stop_ = false;
+
+  // Built here and handed to try_publish(), which copies them only when the publisher is free.
+  RobotDriverStateMsg driver_state_msg_;
+  IOStateMsg io_state_msg_;
 
   diagnostic_updater::Updater diagnostic_updater_;
 

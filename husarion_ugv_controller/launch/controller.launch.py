@@ -15,12 +15,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import yaml
 from husarion_ugv_utils.logging import limit_log_level_to_info
 from launch import LaunchDescription
 from launch.actions import (
     DeclareLaunchArgument,
     GroupAction,
     IncludeLaunchDescription,
+    OpaqueFunction,
     Shutdown,
 )
 from launch.conditions import UnlessCondition
@@ -31,6 +33,7 @@ from launch.substitutions import (
     PathJoinSubstitution,
     PythonExpression,
 )
+from launch.utilities import perform_substitutions
 from launch_ros.actions import Node, SetParameter
 from launch_ros.substitutions import FindPackageShare
 from nav2_common.launch import ReplaceString
@@ -104,7 +107,7 @@ def generate_launch_description():
             [FindPackageShare("husarion_ugv_controller"), "config", "controller_overlay.yaml"]
         ),
         description=(
-            "Path to a parameter file that ros2_control_node loads after controller_config_path,"
+            "Path to a parameter file loaded after controller_config_path,"
             " so its values override the ones there."
         ),
     )
@@ -197,30 +200,35 @@ def generate_launch_description():
         },
     )
 
+    controller_remappings = [
+        ("/diagnostics", "diagnostics"),
+        ("drive_controller/cmd_vel", "cmd_vel"),
+        ("drive_controller/odom", "odometry/wheels"),
+        ("drive_controller/transition_event", "drive_controller/_transition_event"),
+        ("imu_broadcaster/imu", "imu/data"),
+        ("imu_broadcaster/transition_event", "imu_broadcaster/_transition_event"),
+        (
+            "joint_state_broadcaster/transition_event",
+            "joint_state_broadcaster/_transition_event",
+        ),
+        (
+            "twist_mux_controller/transition_event",
+            "twist_mux_controller/_transition_event",
+        ),
+    ]
+    ns_controller_overlay_config_path = ReplaceString(
+        controller_overlay_config_path, {"<namespace>/": ns}
+    )
+
     control_node = Node(
         package="controller_manager",
         executable="ros2_control_node",
         parameters=[
             ns_controller_config_path,
-            ReplaceString(controller_overlay_config_path, {"<namespace>/": ns}),
+            ns_controller_overlay_config_path,
         ],
         namespace=namespace,
-        remappings=[
-            ("/diagnostics", "diagnostics"),
-            ("drive_controller/cmd_vel", "cmd_vel"),
-            ("drive_controller/odom", "odometry/wheels"),
-            ("drive_controller/transition_event", "drive_controller/_transition_event"),
-            ("imu_broadcaster/imu", "imu/data"),
-            ("imu_broadcaster/transition_event", "imu_broadcaster/_transition_event"),
-            (
-                "joint_state_broadcaster/transition_event",
-                "joint_state_broadcaster/_transition_event",
-            ),
-            (
-                "twist_mux_controller/transition_event",
-                "twist_mux_controller/_transition_event",
-            ),
-        ],
+        remappings=controller_remappings,
         arguments=[
             "--ros-args",
             "--log-level",
@@ -251,19 +259,39 @@ def generate_launch_description():
         limit_log_level_to_info("rcl", log_level),
     ]
 
-    controllers_spawner = Node(
-        package="controller_manager",
-        executable="spawner",
-        arguments=[
-            "joint_state_broadcaster",
-            "drive_controller",
-            "imu_broadcaster",
-            "twist_mux_controller",
-            "--activate-as-group",
-            *spawner_common_args,
-        ],
-        namespace=namespace,
-    )
+    # ros2_control 6 (Lyrical) no longer forwards ros2_control_node's parameter files and
+    # remappings to controller nodes, so the spawner hands them over to each controller.
+    def create_controllers_spawner(context):
+        param_files = [perform_substitutions(context, [ns_controller_config_path])]
+        overlay = perform_substitutions(context, [ns_controller_overlay_config_path])
+        with open(overlay) as file:
+            # The spawner crashes on a parameter file without any YAML content.
+            if yaml.safe_load(file):
+                param_files.append(overlay)
+
+        return [
+            Node(
+                package="controller_manager",
+                executable="spawner",
+                arguments=[
+                    "joint_state_broadcaster",
+                    "drive_controller",
+                    "imu_broadcaster",
+                    "twist_mux_controller",
+                    "--activate-as-group",
+                    *[arg for path in param_files for arg in ("--param-file", path)],
+                    *[
+                        arg
+                        for src, dst in controller_remappings
+                        for arg in ("--controller-ros-args", f"-r {src}:={dst}")
+                    ],
+                    *spawner_common_args,
+                ],
+                namespace=namespace,
+            )
+        ]
+
+    controllers_spawner = OpaqueFunction(function=create_controllers_spawner)
 
     actions = [
         declare_common_dir_path_arg,

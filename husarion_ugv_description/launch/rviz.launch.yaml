@@ -1,0 +1,38 @@
+---
+launch:
+
+  - arg:
+      name: namespace
+      default: $(env ROBOT_NAMESPACE '')
+      description: Add namespace to all launched nodes.
+
+  - arg:
+      name: rviz_config
+      default: $(find-pkg-share husarion_ugv_description)/rviz/husarion_ugv.rviz
+      description: RViz configuration file.
+
+  - arg:
+      name: use_sim
+      default: 'False'
+      description: Whether simulation is used.
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - set_parameter:
+      name: use_sim_time
+      value: $(var use_sim)
+
+  - let:
+      name: ns_slash
+      value: $(eval "'$(var namespace)' + '/' if '$(var namespace)' else ''")
+
+  - node:
+      pkg: rviz2
+      exec: rviz2
+      namespace: $(var namespace)
+      args: >-
+        -d $(command "$(find-pkg-prefix husarion_ugv_utils)/lib/husarion_ugv_utils/render_template
+        '$(var rviz_config)' '<namespace>/=$(var ns_slash)' '<namespace>=$(var namespace)'")

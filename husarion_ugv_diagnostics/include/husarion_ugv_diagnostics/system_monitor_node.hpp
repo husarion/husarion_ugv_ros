@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -63,6 +63,9 @@ protected:
    * @return The converted SystemStatus message.
    */
   husarion_ugv_msgs::msg::SystemStatus SystemStatusToMessage(const SystemStatus & status);
+
+  void DiagnoseSystemStatus(
+    const SystemStatus & system_status, diagnostic_updater::DiagnosticStatusWrapper & status) const;
 
 private:
   void TimerCallback();

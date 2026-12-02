@@ -10,7 +10,9 @@
             imu_xyz:='0.052 0.073 -0.006'
             imu_rpy:='0.0 0.0 -1.57'
             namespace:=''
-            use_madgwick_filter:=false">
+            use_madgwick_filter:=false
+            use_mag:=true
+            e_stop_reset_while_charging:=false">
 
     <xacro:if value="${use_sim}">
       <xacro:property name="imu_xyz" value="0.052 0.073 -0.006" />
@@ -62,8 +64,7 @@
     <ros2_control name="${ns}lynx_system" type="system">
       <hardware>
         <xacro:if value="${use_sim}">
-          <plugin>husarion_ugv_gazebo/EStopSystem</plugin>
-          <param name="e_stop_initial_state">true</param>
+          <plugin>gz_ros2_control/GazeboSimSystem</plugin>
         </xacro:if>
 
         <xacro:unless value="${use_sim}">
@@ -85,11 +86,17 @@
           <param name="driver_can_id">1</param>
           <param name="sdo_operation_timeout_ms">100</param>
 
-          <!-- Depends on frequency of the controller, more critical motors state are sent with
-            higher frequency, other parameters are sent with lower, here allowed time is set
-            to be expected period +50% margin -->
-          <param name="pdo_motor_states_timeout_ms">15</param>
+          <!-- PDO timeouts, TPDO limits and the resync watchdog decide when the driver latches
+            the e-stop and are not launch arguments. The values are the ones UGV OS ran with on
+            the fleet. Without the TPDO limits the driver state TPDO runs at about 2 kHz while
+            driving and the e-stop trips under load -->
+          <param name="pdo_motor_states_timeout_ms">25</param>
           <param name="pdo_driver_state_timeout_ms">75</param>
+          <!-- See config/limited_tpdo_rates/canopen_configuration.yaml -->
+          <param name="limit_tpdo_rates">true</param>
+          <!-- Exits with code 74, so the driver needs a restart-always policy -->
+          <param name="canopen_resync_watchdog">true</param>
+          <param name="canopen_resync_watchdog_timeout_s">30</param>
 
           <!-- It will be rounded to the closest value taking into account current controller frequency -->
           <param name="driver_states_update_frequency">20.0</param>
@@ -101,6 +108,25 @@
           <param name="max_write_pdo_cmds_errors_count">2</param>
           <param name="max_read_pdo_motor_states_errors_count">2</param>
           <param name="max_read_pdo_driver_state_errors_count">2</param>
+
+          <!-- SCHED_FIFO priorities of the driver's real-time threads, 1-98. Which ones accept 0
+            is in the hardware interfaces README -->
+          <param name="configure_thread_priority">0</param>
+          <param name="canopen_thread_priority">70</param>
+          <param name="rpdo_dispatch_priority">65</param>
+          <param name="gpio_watchdog_priority">60</param>
+          <param name="gpio_monitor_priority">60</param>
+          <!-- CPUs the same threads pin themselves to, -1 to not pin. Keep them equal to
+            RT_CAN_CORE (0) and RT_CONTROL_CORE (3) in UGV OS rt-tuning.env -->
+          <param name="canopen_thread_cpu">0</param>
+          <param name="rpdo_dispatch_cpu">0</param>
+          <param name="gpio_watchdog_cpu">3</param>
+          <param name="gpio_monitor_cpu">3</param>
+
+          <!-- The e-stop guard of the battery undervoltage protection, not a launch argument -->
+          <param name="uvp_enable">true</param>
+          <!-- false refuses an e-stop reset while the robot is connected to a charger -->
+          <param name="e_stop_reset_while_charging">${e_stop_reset_while_charging}</param>
         </xacro:unless>
       </hardware>
 
@@ -161,7 +187,7 @@
           <param name="mag_bias_x">0.0</param>
           <param name="mag_bias_y">0.0</param>
           <param name="mag_bias_z">0.0</param>
-          <param name="use_mag">true</param>
+          <param name="use_mag">${use_mag}</param>
           <param name="stateless">false</param>
           <param name="remove_gravity_vector">false</param>
           <param name="world_frame">enu</param>
@@ -187,10 +213,12 @@
         <xacro:gazebo.battery config_file="${battery_config_file}" namespace="${namespace}" />
       </xacro:if>
       <xacro:gazebo.controller config_file="${controller_config_file}" namespace="${namespace}" />
+      <xacro:gazebo.estop namespace="${namespace}" />
       <xacro:gazebo.imu reference_frame="imu_link" namespace="${namespace}" />
-      <!-- TODO Add lights visualization -->
-      <!-- <xacro:gazebo.light reference_frame="lights_channel_1_link" name="lights_channel_1" topic="lights/channel_1_frame" namespace="${namespace}" /> -->
-      <!-- <xacro:gazebo.light reference_frame="lights_channel_2_link" name="lights_channel_2" topic="lights/channel_2_frame" namespace="${namespace}" /> -->
+      <xacro:gazebo.light reference_frame="lights_fl_link" name="lights_fl" topic="lights/channel_1_frame" namespace="${namespace}" spot_outer_angle="1.5" led_range="23-12" points="-0.01 -0.066 0.0; 0.0 -0.058 0.0; 0.003 0.056 0.0" />
+      <xacro:gazebo.light reference_frame="lights_fr_link" name="lights_fr" topic="lights/channel_2_frame" namespace="${namespace}" spot_outer_angle="1.5" led_range="23-12" points="-0.01 0.066 0.0; 0.0 0.058 0.0; 0.003 -0.056 0.0" />
+      <xacro:gazebo.light reference_frame="lights_rl_link" name="lights_rl" topic="lights/channel_1_frame" namespace="${namespace}" spot_outer_angle="3.0" led_range="0-11" points="-0.027 0.04 0.01; -0.002 0.025 0.007; 0.006 -0.018 -0.002; -0.002 -0.03 -0.005; -0.067 -0.035 -0.005" />
+      <xacro:gazebo.light reference_frame="lights_rr_link" name="lights_rr" topic="lights/channel_2_frame" namespace="${namespace}" spot_outer_angle="3.0" led_range="0-11" points="-0.027 -0.04 0.01; -0.002 -0.025 0.007; 0.006 0.018 -0.002; -0.002 0.03 -0.005; -0.067 0.035 -0.005" />
       <xacro:gazebo.odometry_publisher namespace="${namespace}" />
     </xacro:if>
   </xacro:macro>

@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -21,6 +21,7 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "yaml-cpp/yaml.h"
@@ -104,7 +105,7 @@ public:
       finished_ = true;
     }
 
-    frame_ = frame;
+    frame_ = std::move(frame);
   }
 
   /**

@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -22,6 +22,9 @@
 
 #include <gmock/gmock.h>
 
+#include <diagnostic_updater/diagnostic_status_wrapper.hpp>
+#include <hardware_interface/types/hardware_component_interface_params.hpp>
+
 #include "husarion_ugv_hardware_interfaces/robot_system/gpio/gpio_controller.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/driver.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/robot_driver.hpp"
@@ -31,6 +34,14 @@
 
 namespace husarion_ugv_hardware_interfaces_test
 {
+
+inline hardware_interface::HardwareComponentInterfaceParams MakeHardwareComponentParams(
+  const hardware_interface::HardwareInfo & hardware_info)
+{
+  hardware_interface::HardwareComponentInterfaceParams params;
+  params.hardware_info = hardware_info;
+  return params;
+}
 
 class MockRobotDriver : public husarion_ugv_hardware_interfaces::RobotDriverInterface
 {
@@ -56,7 +67,8 @@ public:
 class MockGPIODriver : public husarion_ugv_hardware_interfaces::GPIODriverInterface
 {
 public:
-  MOCK_METHOD(void, GPIOMonitorEnable, (const bool, const unsigned), (override));
+  MOCK_METHOD(void, GPIOMonitorEnable, (const bool, const unsigned, const int), (override));
+  MOCK_METHOD(void, GPIOMonitorDisable, (), (override));
   MOCK_METHOD(
     void, ConfigureEdgeEventCallback,
     (const std::function<void(const husarion_ugv_hardware_interfaces::GPIOInfo &)> &), (override));
@@ -80,12 +92,14 @@ class MockGPIOController : public husarion_ugv_hardware_interfaces::GPIOControll
 public:
   MockGPIOController() : GPIOControllerInterface()
   {
-    gpio_driver_ = std::make_shared<::testing::NiceMock<MockGPIODriver>>();
+    mock_gpio_driver_ = std::make_shared<::testing::NiceMock<MockGPIODriver>>();
+    gpio_driver_ = mock_gpio_driver_;
   }
 
   MOCK_METHOD(void, Start, (), (override));
   MOCK_METHOD(void, EStopTrigger, (), (override));
   MOCK_METHOD(void, EStopReset, (), (override));
+  MOCK_METHOD(void, InterruptEStopReset, (), (override));
   MOCK_METHOD(bool, MotorPowerEnable, (const bool), (override));
   MOCK_METHOD(bool, FanEnable, (const bool), (override));
   MOCK_METHOD(bool, AUXPowerEnable, (const bool), (override));
@@ -96,7 +110,12 @@ public:
     (std::unordered_map<husarion_ugv_hardware_interfaces::GPIOPin, bool>),
     QueryControlInterfaceIOStates, (), (const, override));
 
+  ::testing::NiceMock<MockGPIODriver> & GetMockGPIODriver() { return *mock_gpio_driver_; }
+
   using NiceMock = testing::NiceMock<MockGPIOController>;
+
+private:
+  std::shared_ptr<::testing::NiceMock<MockGPIODriver>> mock_gpio_driver_;
 };
 
 class MockEStop : public husarion_ugv_hardware_interfaces::EStopInterface
@@ -107,6 +126,11 @@ public:
   MOCK_METHOD(bool, ReadEStopState, (), (override));
   MOCK_METHOD(void, TriggerEStop, (), (override));
   MOCK_METHOD(void, ResetEStop, (), (override));
+  MOCK_METHOD(void, Close, (), (override));
+  MOCK_METHOD(bool, TriggerEStopFromUVP, (), (override));
+  MOCK_METHOD(
+    std::shared_ptr<husarion_ugv_hardware_interfaces::EStopDiagnostics>, GetDiagnostics, (),
+    (const, override));
 
   using NiceMock = testing::NiceMock<MockEStop>;
 };
@@ -115,6 +139,7 @@ hardware_interface::HardwareInfo GenerateDefaultHardwareInfo()
 {
   hardware_interface::HardwareInfo hardware_info;
   hardware_info.name = "test";
+  hardware_info.type = "system";
   hardware_info.hardware_plugin_name = "UGVSystem";
 
   hardware_interface::InterfaceInfo vel_command_interface;
@@ -172,6 +197,32 @@ hardware_interface::HardwareInfo GenerateDefaultHardwareInfo()
   hardware_info.hardware_parameters = hardware_paremeters;
 
   return hardware_info;
+}
+
+inline std::string GetDiagnosticValue(
+  const diagnostic_msgs::msg::DiagnosticStatus & status, const std::string & key)
+{
+  for (const auto & kv : status.values) {
+    if (kv.key == key) {
+      return kv.value;
+    }
+  }
+  return "<missing>";
+}
+
+inline husarion_ugv_hardware_interfaces::DriverState MakeDriverState(
+  const std::int16_t heatsink_temp, const std::uint8_t fault_flags = 0,
+  const std::uint8_t runtime_flags_channel_1 = 0)
+{
+  husarion_ugv_hardware_interfaces::DriverState state{};
+  state.fault_flags = fault_flags;
+  state.runtime_stat_flag_channel_1 = runtime_flags_channel_1;
+  state.battery_current_1 = 12;
+  state.battery_current_2 = 3;
+  state.battery_voltage = 400;
+  state.mcu_temp = 30;
+  state.heatsink_temp = heatsink_temp;
+  return state;
 }
 
 }  // namespace husarion_ugv_hardware_interfaces_test

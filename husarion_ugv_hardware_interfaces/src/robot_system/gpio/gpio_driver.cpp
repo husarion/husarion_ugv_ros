@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -13,6 +13,8 @@
 // limitations under the License.
 
 #include "husarion_ugv_hardware_interfaces/robot_system/gpio/gpio_driver.hpp"
+
+#include <pthread.h>
 
 #include <algorithm>
 #include <chrono>
@@ -58,13 +60,17 @@ GPIODriver::~GPIODriver()
 }
 
 void GPIODriver::GPIOMonitorEnable(
-  const bool use_rt, const unsigned gpio_monit_thread_sched_priority)
+  const bool use_rt, const unsigned gpio_monit_thread_sched_priority,
+  const int gpio_monit_thread_cpu)
 {
   use_rt_ = use_rt;
   gpio_monit_thread_sched_priority_ = gpio_monit_thread_sched_priority;
+  gpio_monit_thread_cpu_ = gpio_monit_thread_cpu;
 
   GPIOMonitorOn();
 }
+
+void GPIODriver::GPIOMonitorDisable() { GPIOMonitorOff(); }
 
 void GPIODriver::ConfigureEdgeEventCallback(const std::function<void(const GPIOInfo &)> & callback)
 {
@@ -229,8 +235,14 @@ void GPIODriver::GPIOMonitorOn()
 
 void GPIODriver::MonitorAsyncEvents()
 {
+  pthread_setname_np(pthread_self(), "gpio-monit");
   if (use_rt_) {
-    husarion_ugv_utils::ConfigureRT(gpio_monit_thread_sched_priority_);
+    try {
+      husarion_ugv_utils::ConfigureRT(gpio_monit_thread_sched_priority_, gpio_monit_thread_cpu_);
+    } catch (const std::runtime_error & e) {
+      std::cerr << "Failed to configure RT priority for the GPIO monitor thread: " << e.what()
+                << std::endl;
+    }
   }
 
   auto edge_event_buffer = gpiod::edge_event_buffer(edge_event_buffer_size_);

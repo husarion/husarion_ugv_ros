@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -41,7 +41,7 @@ protected:
   virtual void DefineRobotDriver() override;  // virtual for testing
 
   void UpdateHwStates() override;
-  void UpdateMotorsStateDataTimedOut() override;
+  bool UpdateMotorsStateDataTimedOut() override;
 
   void UpdateDriverStateMsg() override;
   void UpdateFlagErrors() override;
@@ -51,6 +51,7 @@ protected:
 
   void DiagnoseErrors(diagnostic_updater::DiagnosticStatusWrapper & status) override;
   void DiagnoseStatus(diagnostic_updater::DiagnosticStatusWrapper & status) override;
+  std::vector<DriverDiagnosticData> CreateDriversDiagnosticData() override;
 
   static const inline std::vector<std::string> kJointOrder = {"fl", "fr", "rl", "rr"};
 };

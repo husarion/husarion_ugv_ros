@@ -1,4 +1,4 @@
-// Copyright 2023 Husarion sp. z o.o.
+// Copyright 2023 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,12 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <cstdlib>
+#include <filesystem>
 #include <memory>
 #include <stdexcept>
 #include <string>
 
 #include <gtest/gtest.h>
+#include <pthread.h>
 #include <sys/socket.h>
+#include <unistd.h>
 
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/canopen_manager.hpp"
 
@@ -79,6 +83,54 @@ TEST_F(TestCANopenManager, ActivateNoCommunication)
 {
   ASSERT_NO_THROW(canopen_manager_->Initialize());
   EXPECT_THROW(canopen_manager_->Activate(), std::runtime_error);
+}
+
+TEST_F(TestCANopenManager, ZeroConfigurePriorityLeavesTheCallingThreadAlone)
+{
+  can_socket_->Initialize();
+  auto settings = husarion_ugv_hardware_interfaces_test::kCANopenSettings;
+  settings.configure_thread_sched_priority = 0;
+  husarion_ugv_hardware_interfaces::CANopenManager canopen_manager(settings);
+
+  sched_param param_before;
+  int policy_before = 0;
+  pthread_getschedparam(pthread_self(), &policy_before, &param_before);
+  ASSERT_NO_THROW(canopen_manager.Initialize());
+  sched_param param_after;
+  int policy_after = 0;
+  pthread_getschedparam(pthread_self(), &policy_after, &param_after);
+  EXPECT_EQ(policy_before, policy_after);
+  EXPECT_EQ(param_before.sched_priority, param_after.sched_priority);
+  ASSERT_NO_THROW(canopen_manager.Deinitialize());
+}
+
+TEST_F(TestCANopenManager, InitializeWithLimitedTPDORates)
+{
+  // A temporary directory of this test only, so another job on the machine cannot change it.
+  const auto tmp_dir = std::filesystem::temp_directory_path() /
+                       ("husarion_ugv_test_" + std::to_string(getpid()));
+  std::filesystem::create_directories(tmp_dir);
+  const char * old_tmpdir = std::getenv("TMPDIR");
+  const std::string saved_tmpdir = old_tmpdir ? old_tmpdir : "";
+  setenv("TMPDIR", tmp_dir.c_str(), 1);
+
+  can_socket_->Initialize();
+  auto settings = husarion_ugv_hardware_interfaces_test::kCANopenSettings;
+  settings.limit_tpdo_rates = true;
+  husarion_ugv_hardware_interfaces::CANopenManager canopen_manager(settings);
+
+  // lely parses the limited master.dcf from a temporary copy, which is removed right after.
+  EXPECT_NO_THROW(canopen_manager.Initialize());
+  EXPECT_NE(canopen_manager.GetMaster(), nullptr);
+  EXPECT_TRUE(std::filesystem::is_empty(tmp_dir));
+  EXPECT_NO_THROW(canopen_manager.Deinitialize());
+
+  if (old_tmpdir) {
+    setenv("TMPDIR", saved_tmpdir.c_str(), 1);
+  } else {
+    unsetenv("TMPDIR");
+  }
+  std::filesystem::remove_all(tmp_dir);
 }
 
 TEST_F(TestCANopenManager, GetMaster)

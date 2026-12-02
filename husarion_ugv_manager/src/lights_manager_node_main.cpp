@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -27,7 +27,9 @@ int main(int argc, char ** argv)
   lights_manager_node->Initialize();
 
   try {
-    rclcpp::spin(lights_manager_node);
+    if (rclcpp::ok()) {
+      rclcpp::spin(lights_manager_node);
+    }
   } catch (const std::runtime_error & err) {
     std::cerr << "[lights_manager] Caught exception: " << err.what() << std::endl;
   }

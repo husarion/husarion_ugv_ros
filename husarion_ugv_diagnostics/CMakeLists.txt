@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.11)
+cmake_minimum_required(VERSION 3.20)
 
 # Handle superbuild first
 option(USE_SUPERBUILD "Whether or not a superbuild should be invoked" ON)
@@ -30,7 +30,16 @@ foreach(PACKAGE IN ITEMS ${PACKAGE_DEPENDENCIES})
   find_package(${PACKAGE} REQUIRED)
 endforeach()
 
-include_directories(include)
+add_library(${PROJECT_NAME}_common INTERFACE)
+target_include_directories(
+  ${PROJECT_NAME}_common
+  INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+            $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
+target_link_libraries(
+  ${PROJECT_NAME}_common
+  INTERFACE ${diagnostic_msgs_TARGETS} diagnostic_updater::diagnostic_updater
+            ${husarion_ugv_msgs_TARGETS} husarion_ugv_utils::husarion_ugv_utils
+            rclcpp::rclcpp ${std_msgs_TARGETS})
 
 set(CPPUPROFILE_PREFIX ${CMAKE_BINARY_DIR}/ep_cppuprofile/src/ep_cppuprofile)
 set(ENV{PKG_CONFIG_PATH} "${CPPUPROFILE_PREFIX}/lib:$ENV{PKG_CONFIG_PATH}")
@@ -42,8 +51,8 @@ generate_parameter_library(system_monitor_parameters
 
 add_executable(system_monitor_node src/main.cpp src/system_monitor_node.cpp)
 target_include_directories(system_monitor_node
-                           PUBLIC ${CMAKE_INSTALL_PREFIX}/include)
-ament_target_dependencies(system_monitor_node ${PACKAGE_DEPENDENCIES})
+                           PRIVATE ${CMAKE_INSTALL_PREFIX}/include)
+target_link_libraries(system_monitor_node ${PROJECT_NAME}_common)
 target_link_libraries(system_monitor_node system_monitor_parameters
                       PkgConfig::CPPUPROFILE)
 
@@ -60,17 +69,16 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_system_monitor test/unit/test_system_monitor_node.cpp
     src/system_monitor_node.cpp)
   target_include_directories(${PROJECT_NAME}_test_system_monitor
-                             PUBLIC ${CMAKE_INSTALL_PREFIX}/include)
-  ament_target_dependencies(${PROJECT_NAME}_test_system_monitor
-                            ament_cmake_gtest ${PACKAGE_DEPENDENCIES})
+                             PRIVATE ${CMAKE_INSTALL_PREFIX}/include)
+  target_link_libraries(${PROJECT_NAME}_test_system_monitor
+                        ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_system_monitor
                         system_monitor_parameters PkgConfig::CPPUPROFILE)
 
   ament_add_gmock(${PROJECT_NAME}_test_filesystem test/unit/test_filesystem.cpp)
   target_include_directories(${PROJECT_NAME}_test_filesystem
-                             PUBLIC ${CMAKE_INSTALL_PREFIX}/include)
-  ament_target_dependencies(${PROJECT_NAME}_test_filesystem ament_cmake_gtest
-                            ${PACKAGE_DEPENDENCIES})
+                             PRIVATE ${CMAKE_INSTALL_PREFIX}/include)
+  target_link_libraries(${PROJECT_NAME}_test_filesystem ${PROJECT_NAME}_common)
 
   # Integration tests
   option(TEST_INTEGRATION "Run integration tests" OFF)
@@ -78,6 +86,17 @@ if(BUILD_TESTING)
     add_ros_test(test/integration/system_monitor_node.test.py)
   endif()
 
+  # colcon tests packages in parallel. A DDS domain per package keeps one
+  # package's test topics and services from reaching another's (IDs 61-69 across
+  # this repository).
+  get_property(
+    package_tests
+    DIRECTORY
+    PROPERTY TESTS)
+  set_tests_properties(
+    ${package_tests}
+    PROPERTIES ENVIRONMENT
+               "ROS_DOMAIN_ID=64;ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST")
 endif()
 
 ament_export_dependencies(${PACKAGE_DEPENDENCIES})

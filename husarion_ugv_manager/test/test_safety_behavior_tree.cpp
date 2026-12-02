@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -22,7 +22,7 @@
 
 #include "gtest/gtest.h"
 
-#include "ament_index_cpp/get_package_share_directory.hpp"
+#include "ament_index_cpp/get_package_share_path.hpp"
 #include "behaviortree_cpp/basic_types.h"
 #include "rclcpp/rclcpp.hpp"
 
@@ -128,7 +128,7 @@ TestSafetyBehaviorTree::~TestSafetyBehaviorTree() { rclcpp::shutdown(); }
 std::vector<rclcpp::Parameter> TestSafetyBehaviorTree::CreateTestParameters() const
 {
   const auto panther_manager_pkg_path =
-    ament_index_cpp::get_package_share_directory("husarion_ugv_manager");
+    ament_index_cpp::get_package_share_path("husarion_ugv_manager").string();
   const std::string bt_project_path = panther_manager_pkg_path + "/behavior_trees/SafetyBT.btproj";
 
   std::vector<std::string> plugin_libs;
@@ -361,6 +361,36 @@ TEST_F(TestSafetyBehaviorTree, PowerSupplyHealthOverheatFatalTemp)
   SpinWhileRunning();
   // Shutdown of the robot should be invoked so the shutdown tree status should change
   EXPECT_NE(BT::NodeStatus::IDLE, safety_manager_node_->GetShutdownTreeStatus());
+}
+
+TEST_F(TestSafetyBehaviorTree, PowerButtonDuringStartupWait)
+{
+  // Another namespace, so the e_stop_trigger service of the fixture does not end the wait.
+  auto params = CreateTestParameters();
+  params.push_back(rclcpp::Parameter("ros_communication_timeout.startup", 5.0));
+  rclcpp::NodeOptions options;
+  options.parameter_overrides(params);
+  options.arguments({"--ros-args", "-r", "__ns:=/without_service"});
+  auto node = std::make_shared<SafetyManagerNodeWrapper>("test_manager_without_service", options);
+  node->GetFactory().addSubstitutionRule("ExecuteCommand", "AlwaysSuccess");
+  node->GetFactory().addSubstitutionRule("ShutdownHostsFromFile", "AlwaysSuccess");
+
+  auto io_state_pub = safety_manager_node_->create_publisher<IOStateMsg>(
+    "/without_service/hardware/io_state",
+    rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
+  IOStateMsg io_state;
+  io_state.power_button = true;
+  io_state_pub->publish(io_state);
+
+  const auto start = std::chrono::steady_clock::now();
+  node->Initialize();
+  const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+
+  // The press ends the wait with a shutdown, long before the 5 s timeout.
+  EXPECT_LT(elapsed.count(), 4.0);
+  EXPECT_NE(BT::NodeStatus::IDLE, node->GetShutdownTreeStatus());
+  // ShutdownRobot shuts the context down; the fixture initializes a new one for each test.
+  EXPECT_FALSE(rclcpp::ok());
 }
 
 int main(int argc, char ** argv)

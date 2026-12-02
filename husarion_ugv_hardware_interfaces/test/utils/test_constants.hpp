@@ -1,4 +1,4 @@
-// Copyright 2023 Husarion sp. z o.o.
+// Copyright 2023 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -37,6 +37,8 @@ const husarion_ugv_hardware_interfaces::CANopenSettings kCANopenSettings{
   std::chrono::milliseconds(15),
   std::chrono::milliseconds(75),
   std::chrono::milliseconds(100),
+  70,  // canopen_thread_sched_priority
+  65,  // rpdo_dispatch_sched_priority
 };
 
 const husarion_ugv_hardware_interfaces::DrivetrainSettings kDrivetrainSettings{

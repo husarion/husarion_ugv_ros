@@ -1,41 +1,141 @@
-ARG ROS_DISTRO=jazzy
+# husarion/ros ships the held patched Fast DDS and the RMWs. Pinned by digest so the driver shares
+# its layers with the other images on the robot.
+ARG ROS_BASE=husarion/ros:jazzy-ros-core-20261120@sha256:bff619b2e6b6a7fa2f861446fa4f2ed300c18549fc12afc5006358d0ba4963d7
 
-FROM husarnet/ros:${ROS_DISTRO}-ros-core
+# BuildKit is needed for the RUN --mount below (buildx, or Docker 23 and newer).
+FROM ${ROS_BASE} AS base
 
-ARG BUILD_TEST=OFF
+SHELL ["/bin/bash", "-c"]
 
+ENV USER=root
 ENV HUSARION_ROS_BUILD_TYPE=hardware
 
-STOPSIGNAL SIGINT
-
 WORKDIR /ros2_ws
+
+# rosdep calls plain apt-get, so retries have to come from the apt config.
+RUN printf 'Acquire::Retries "8";\nAcquire::http::Timeout "60";\n' > /etc/apt/apt.conf.d/80-retries
+
+FROM base AS sources
+
 COPY . src/husarion_ugv_ros
 
-RUN apt-get update  && \
-    apt-get upgrade -y && \
+RUN apt-get update && \
     apt-get install -y \
         ros-dev-tools && \
-    # Setup workspace
     vcs import src < src/husarion_ugv_ros/husarion_ugv/${HUSARION_ROS_BUILD_TYPE}_deps.repos && \
-    # Install dependencies
+    # The workspace build shadows the apt library; the messages stay from apt.
+    git -C src/pal_statistics apply \
+        /ros2_ws/src/husarion_ugv_ros/husarion_ugv/patches/pal_statistics-idle-poll.patch && \
+    touch src/pal_statistics/pal_statistics_msgs/COLCON_IGNORE && \
+    echo $(cat /ros2_ws/src/husarion_ugv_ros/husarion_ugv/package.xml | grep '<version>' | sed -r 's/.*<version>([0-9]+.[0-9]+.[0-9]+)<\/version>/\1/g') >> /version.txt && \
+    mkdir /manifests && \
+    find src \( -name package.xml -o -name COLCON_IGNORE -o -name AMENT_IGNORE -o -name CATKIN_IGNORE \) \
+        -exec cp --parents {} /manifests/ \;
+
+# Shared base of the builder and the shipped image, so the build links against what ships.
+FROM base AS runtime-deps
+
+# Bump (e.g. to the date) to refresh the cached layer after a ROS sync.
+ARG APT_CACHE_BUST=
+
+# Only the manifests are mounted, so a code change keeps this layer cached.
+RUN --mount=type=bind,from=sources,source=/manifests,target=/tmp/src \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        python3-rosdep && \
     rosdep init && \
     rosdep update --rosdistro $ROS_DISTRO && \
-    rosdep install --from-paths src -y -i && \
-    # Build
-    source /opt/ros/$ROS_DISTRO/setup.bash && \
-    colcon build --symlink-install --packages-up-to husarion_ugv --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=$BUILD_TEST && \
-    # Get version
-    echo $(cat /ros2_ws/src/husarion_ugv_ros/husarion_ugv/package.xml | grep '<version>' | sed -r 's/.*<version>([0-9]+.[0-9]+.[0-9]+)<\/version>/\1/g') >> /version.txt && \
-    # Size optimization
-    export SUDO_FORCE_REMOVE=yes && \
-    apt-get remove -y \
-        ros-dev-tools && \
-    apt-get autoremove -y && \
+    rosdep install --from-paths /tmp/src -y -i --dependency-types=exec && \
+    # docker/demo/compose.rviz.yaml runs rviz from this image, and no hardware package needs it.
+    apt-get install -y ros-${ROS_DISTRO}-rviz2 && \
+    # The RMWs are dlopen'ed and have no rosdep key, so neither rosdep nor ldd covers them.
+    for rmw in cyclonedds fastrtps zenoh; do \
+        test -f /opt/ros/${ROS_DISTRO}/lib/librmw_${rmw}_cpp.so || exit 1; \
+    done && \
+    # dpkg --purge, not autoremove: on arm64 autoremove dropped the RMWs and click.
+    rm -rf /etc/ros/rosdep /root/.ros/rosdep && \
+    dpkg --purge python3-rosdep python3-rosdep-modules && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 
+FROM runtime-deps AS builder
+
+ARG BUILD_TEST=OFF
+
+COPY --from=sources /ros2_ws/src src
+
+RUN dpkg-query -W -f '${binary:Package} ${Version}\n' | LC_ALL=C sort > /tmp/runtime-packages && \
+    apt-get update && \
+    apt-get install -y \
+        ros-dev-tools && \
+    rosdep init && \
+    rosdep update --rosdistro $ROS_DISTRO && \
+    rosdep install --from-paths src -y -i && \
+    # The build may add packages but not change shipped ones. A stale cached runtime-deps layer
+    # fails here: rebuild it with a new APT_CACHE_BUST.
+    dpkg-query -W -f '${binary:Package} ${Version}\n' | LC_ALL=C sort > /tmp/builder-packages && \
+    changed=$(LC_ALL=C comm -23 /tmp/runtime-packages /tmp/builder-packages) && \
+    if [ -n "${changed}" ]; then \
+        echo "The build changed packages of the runtime stage, rebuild it with a new APT_CACHE_BUST:" >&2; \
+        echo "${changed}" >&2; \
+        exit 1; \
+    fi && \
+    # Without --symlink-install, so the install space does not point into build/ or src/.
+    source /opt/ros/$ROS_DISTRO/setup.bash && \
+    colcon build --packages-up-to husarion_ugv pal_statistics --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=$BUILD_TEST
+
+FROM runtime-deps
+
+STOPSIGNAL SIGINT
+
+LABEL com.husarion.ugv.config-model=overrides
+
+COPY --from=builder /ros2_ws/install /ros2_ws/install
+COPY --from=sources /version.txt /version.txt
+
+# Catch libraries that only the builder stage had.
+RUN source /opt/ros/$ROS_DISTRO/setup.bash && \
+    source /ros2_ws/install/setup.bash && \
+    if find /ros2_ws/install -type f \( -name '*.so*' -o -perm -u+x \) -print0 | \
+        xargs -0 -r -n1 sh -c 'ldd "$0" 2>/dev/null | sed "s|^|$0: |"' | grep 'not found'; then \
+        exit 1; \
+    fi && \
+    ldd /opt/ros/$ROS_DISTRO/lib/controller_manager/ros2_control_node | \
+        grep -q ' => /ros2_ws/install/pal_statistics/lib/libpal_statistics\.so ' && \
+    # Walk all submodules of our packages: husarion_ugv_utils.messages needs click.
+    for module in /ros2_ws/install/*/lib/python3*/site-packages/*/__init__.py; do \
+        [ -e "${module}" ] || continue; \
+        python3 -c 'import importlib, pkgutil, sys; \
+package = importlib.import_module(sys.argv[1]); \
+walk = sys.argv[1].startswith("husarion_ugv"); \
+[importlib.import_module(m.name) for m in pkgutil.walk_packages(package.__path__, sys.argv[1] + ".")] if walk else None' \
+            "$(basename "$(dirname "${module}")")" || exit 1; \
+    done && \
+    # Loads only the top-level launch file, not the included ones or the plugins.
+    ros2 launch husarion_ugv_bringup bringup.launch.yaml --show-args > /dev/null && \
+    rm -rf /root/.ros
+
 COPY docker/utils/update_config_directory.sh /usr/local/sbin/update_config_directory
 COPY docker/utils/setup_environment.sh /usr/local/sbin/setup_environment
+COPY docker/utils/supervise_command.sh /usr/local/sbin/supervise_command
+# Replaces the base's entrypoint, which only sources /opt/ros.
+COPY --chmod=755 docker/utils/ros_entrypoint.sh /ros_entrypoint.sh
 
-# Setup envs from eeprom
-RUN sed -i "/# <additional-user-commands>/i set -e -a && source setup_environment" /*_entrypoint.sh
+RUN echo "source \"/opt/ros/$ROS_DISTRO/setup.bash\"" >> /etc/bash.bashrc && \
+    echo "test -f \"/ros2_ws/install/setup.bash\" && source \"/ros2_ws/install/setup.bash\"" >> /etc/bash.bashrc
+
+# The marker stays usable for derived images. The checks fail if the entrypoint layout changes.
+RUN entrypoint=$(ls /*_entrypoint.sh) && \
+    test "${entrypoint}" = /ros_entrypoint.sh && \
+    grep -qx 'set -e -a && source setup_environment' "${entrypoint}" && \
+    grep -qx '# <additional-user-commands>' "${entrypoint}" && \
+    grep -qx '[[:space:]]*source supervise_command "\$@"' "${entrypoint}" && \
+    awk '/# <additional-user-commands>/ { marker = 1 } \
+        marker && /^[[:space:]]*exec / { if (previous !~ /^[[:space:]]*source supervise_command /) bad = 1 } \
+        { previous = $0 } \
+        END { exit !marker || bad }' "${entrypoint}" && \
+    # A package installed by this Dockerfile must not have replaced the base's patched Fast DDS.
+    apt-mark showhold | grep -qx "ros-${ROS_DISTRO}-fastrtps" && \
+    dpkg-query -W -f='${Version}' "ros-${ROS_DISTRO}-fastrtps" | grep -q '+husarion' && \
+    dpkg --verify "ros-${ROS_DISTRO}-fastrtps" && \
+    test "$(find / -xdev \( -name 'libfastrtps.so*' -o -name 'libfastdds.so*' \) -type f -not -path "/opt/ros/${ROS_DISTRO}/lib/*" | wc -l)" = 0

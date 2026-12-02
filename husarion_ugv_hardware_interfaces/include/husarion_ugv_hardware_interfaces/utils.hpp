@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -16,7 +16,9 @@
 #define HUSARION_UGV_HARDWARE_INTERFACES_HUSARION_UGV_HARDWARE_INTERFACES_UTILS_HPP_
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
+#include <optional>
 #include <stdexcept>
 #include <string>
 
@@ -58,6 +60,30 @@ bool OperationWithAttempts(
  * @return true if sequence is present in name and is valid
  */
 bool CheckIfJointNameContainValidSequence(const std::string & name, const std::string & sequence);
+
+// 99 stays free for the kernel threads that must outrank the driver.
+constexpr unsigned kMaxRTPriority = 98;
+
+/**
+ * @brief Parses the SCHED_FIFO priority of one of the driver's RT threads from a hardware
+ * parameter value. 0 means the thread does not set a priority and keeps the scheduling it
+ * inherited.
+ * @return the priority, or std::nullopt if text is not a whole number in [0, kMaxRTPriority]
+ */
+std::optional<unsigned> ParseRTPriority(const std::string & text);
+
+/**
+ * @brief Parses the CPU one of the driver's RT threads is pinned to from a hardware parameter
+ * value
+ * @param text the value, -1 means "do not pin"
+ * @param cpu_count number of CPUs of the machine
+ * @return the CPU, -1, or std::nullopt if text is neither -1 nor a whole number in [0,
+ * cpu_count - 1]
+ */
+std::optional<int> ParseCPU(const std::string & text, const int cpu_count);
+
+std::string MakeDCFUploadFilesAbsolute(
+  const std::string & dcf, const std::filesystem::path & dcf_dir);
 
 }  // namespace husarion_ugv_hardware_interfaces
 

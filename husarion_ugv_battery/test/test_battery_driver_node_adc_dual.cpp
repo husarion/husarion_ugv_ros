@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -15,6 +15,9 @@
 #include "utils/test_battery_driver_node.hpp"
 
 #include <chrono>
+#include <cmath>
+#include <functional>
+#include <limits>
 
 #include "gtest/gtest.h"
 
@@ -26,6 +29,27 @@ class TestBatteryNodeADCDual : public TestBatteryNode
 {
 public:
   TestBatteryNodeADCDual() : TestBatteryNode(true, true) {}
+
+  // A battery 2 message published before an ADC file write can still sit in the subscription
+  // queue, so skip messages until one reflects the write.
+  bool WaitForBattery2State(const std::function<bool()> & reflects_write)
+  {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+    while (std::chrono::steady_clock::now() < deadline) {
+      if (
+        husarion_ugv_utils::test_utils::WaitForMsg(
+          battery_driver_node_, battery_2_state_, std::chrono::milliseconds(1000)) &&
+        reflects_write()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static bool Differ(const float a, const float b)
+  {
+    return std::fabs(a - b) >= std::numeric_limits<float>::epsilon();
+  }
 };
 
 TEST_F(TestBatteryNodeADCDual, BatteryValues)
@@ -51,8 +75,8 @@ TEST_F(TestBatteryNodeADCDual, BatteryValues)
   // Change value of battery 2 reading one by one and check if corresponding values in battery 1
   // stops matching
   WriteNumberToFile<int>(1600, std::filesystem::path(device1_path_ / "in_voltage3_raw"));
-  ASSERT_TRUE(husarion_ugv_utils::test_utils::WaitForMsg(
-    battery_driver_node_, battery_2_state_, std::chrono::milliseconds(1000)));
+  ASSERT_TRUE(WaitForBattery2State(
+    [this] { return Differ(battery_1_state_->voltage, battery_2_state_->voltage); }));
   EXPECT_FALSE(
     fabs(battery_1_state_->voltage - battery_2_state_->voltage) <
     std::numeric_limits<float>::epsilon());
@@ -67,16 +91,16 @@ TEST_F(TestBatteryNodeADCDual, BatteryValues)
 
   WriteNumberToFile<int>(900, std::filesystem::path(device1_path_ / "in_voltage1_raw"));
   WriteNumberToFile<int>(100, std::filesystem::path(device0_path_ / "in_voltage2_raw"));
-  ASSERT_TRUE(husarion_ugv_utils::test_utils::WaitForMsg(
-    battery_driver_node_, battery_2_state_, std::chrono::milliseconds(1000)));
+  ASSERT_TRUE(WaitForBattery2State(
+    [this] { return Differ(battery_1_state_->current, battery_2_state_->current); }));
   EXPECT_FALSE(
     fabs(battery_1_state_->current - battery_2_state_->current) <
     std::numeric_limits<float>::epsilon());
   EXPECT_FLOAT_EQ(battery_1_state_->temperature, battery_2_state_->temperature);
 
   WriteNumberToFile<int>(1000, std::filesystem::path(device0_path_ / "in_voltage0_raw"));
-  ASSERT_TRUE(husarion_ugv_utils::test_utils::WaitForMsg(
-    battery_driver_node_, battery_2_state_, std::chrono::milliseconds(1000)));
+  ASSERT_TRUE(WaitForBattery2State(
+    [this] { return Differ(battery_1_state_->temperature, battery_2_state_->temperature); }));
   EXPECT_FALSE(
     fabs(battery_1_state_->temperature - battery_2_state_->temperature) <
     std::numeric_limits<float>::epsilon());

@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,9 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <atomic>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <functional>
+#include <future>
+#include <map>
 #include <memory>
+#include <mutex>
+#include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <gmock/gmock.h>
@@ -23,9 +32,26 @@
 #include <hardware_interface/types/hardware_interface_type_values.hpp>
 #include <rclcpp/rclcpp.hpp>
 
+#include "husarion_ugv_msgs/msg/battery_protection.hpp"
+
 #include "husarion_ugv_hardware_interfaces/robot_system/ugv_system.hpp"
 
 #include "utils/system_test_utils.hpp"
+
+namespace
+{
+
+template <typename InterfacePtr>
+std::map<std::string, double> InterfaceValues(const std::vector<InterfacePtr> & interfaces)
+{
+  std::map<std::string, double> values;
+  for (const auto & interface : interfaces) {
+    values[interface->get_name()] = interface->template get_optional<double>().value();
+  }
+  return values;
+}
+
+}  // namespace
 
 class MockUGVSystem : public husarion_ugv_hardware_interfaces::UGVSystem
 {
@@ -57,7 +83,7 @@ public:
   MOCK_METHOD(void, DefineRobotDriver, (), (override));
 
   MOCK_METHOD(void, UpdateHwStates, (), (override));
-  MOCK_METHOD(void, UpdateMotorsStateDataTimedOut, (), (override));
+  MOCK_METHOD(bool, UpdateMotorsStateDataTimedOut, (), (override));
   MOCK_METHOD(void, UpdateDriverStateMsg, (), (override));
   MOCK_METHOD(void, UpdateFlagErrors, (), (override));
   MOCK_METHOD(void, UpdateDriverStateDataTimedOut, (), (override));
@@ -66,17 +92,24 @@ public:
 
   MOCK_METHOD(void, DiagnoseErrors, (diagnostic_updater::DiagnosticStatusWrapper &), (override));
   MOCK_METHOD(void, DiagnoseStatus, (diagnostic_updater::DiagnosticStatusWrapper &), (override));
+  MOCK_METHOD(std::vector<DriverDiagnosticData>, CreateDriversDiagnosticData, (), (override));
 
   void SetHwCommandVelocity(const std::vector<double> & velocity)
   {
     hw_commands_velocities_ = velocity;
   }
+  std::vector<double> GetHwCommandVelocity() const { return hw_commands_velocities_; }
+  bool AreVelocityCommandsNearZero() { return UGVSystem::AreVelocityCommandsNearZero(); }
   void SetHwStatePosition(const std::vector<double> & position) { hw_states_positions_ = position; }
   void SetHwStateVelocity(const std::vector<double> & velocity)
   {
     hw_states_velocities_ = velocity;
   }
   void SetHwStateEffort(const std::vector<double> & effort) { hw_states_efforts_ = effort; }
+  void DiagnoseEStop(diagnostic_updater::DiagnosticStatusWrapper & status)
+  {
+    UGVSystem::DiagnoseEStop(status);
+  }
 
   std::shared_ptr<husarion_ugv_hardware_interfaces_test::MockRobotDriver::NiceMock>
   GetMockRobotDriver()
@@ -93,6 +126,38 @@ public:
   std::shared_ptr<husarion_ugv_hardware_interfaces_test::MockEStop::NiceMock> GetMockEStop()
   {
     return mock_e_stop_;
+  }
+
+  bool HasSystemROSInterface() const { return system_ros_interface_ != nullptr; }
+  bool CallbacksReachROSInterface()
+  {
+    std::lock_guard<std::mutex> lck(ros_interface_for_callbacks_mtx_);
+    return ros_interface_for_callbacks_ != nullptr;
+  }
+  bool HasEStop() const { return e_stop_ != nullptr; }
+  bool HasGPIOController() const { return gpio_controller_ != nullptr; }
+
+  void TickCANopenResyncWatchdog(const bool data_timed_out)
+  {
+    UpdateCANopenResyncWatchdog(data_timed_out);
+  }
+
+  void EnableCANopenResyncWatchdog() { canopen_settings_.canopen_resync_watchdog = true; }
+
+  const husarion_ugv_hardware_interfaces::CANopenSettings & GetCANopenSettings() const
+  {
+    return canopen_settings_;
+  }
+
+  std::chrono::seconds GetCANopenResyncWatchdogTimeout() const
+  {
+    return canopen_resync_watchdog_timeout_;
+  }
+
+  void SetPDOTimeoutOngoingSince(const std::chrono::steady_clock::time_point time_point)
+  {
+    pdo_timeout_ongoing_ = true;
+    pdo_timeout_since_ = time_point;
   }
 
   using NiceMock = testing::NiceMock<MockUGVSystem>;
@@ -116,7 +181,14 @@ public:
     hardware_info_ = husarion_ugv_hardware_interfaces_test::GenerateDefaultHardwareInfo();
   }
 
-  ~TestUGVSystem() {}
+  // A failed ASSERT leaves the test before its own rclcpp::shutdown(), and the next init would
+  // throw.
+  ~TestUGVSystem()
+  {
+    if (rclcpp::ok()) {
+      rclcpp::shutdown();
+    }
+  }
 
 protected:
   std::shared_ptr<MockUGVSystem::NiceMock> ugv_system_;
@@ -127,7 +199,8 @@ TEST_F(TestUGVSystem, OnInit)
 {
   EXPECT_CALL(*ugv_system_, ReadCANopenSettingsDriverCANIDs()).Times(1);
 
-  auto callback_return = ugv_system_->on_init(hardware_info_);
+  auto callback_return = ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_));
 
   EXPECT_EQ(callback_return, hardware_interface::CallbackReturn::SUCCESS);
 }
@@ -136,7 +209,8 @@ TEST_F(TestUGVSystem, OnConfigure)
 {
   rclcpp::init(0, nullptr);
 
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
 
   EXPECT_CALL(*ugv_system_, DefineRobotDriver()).Times(1);
   EXPECT_CALL(*ugv_system_, ConfigureGPIOController()).Times(1);
@@ -155,7 +229,8 @@ TEST_F(TestUGVSystem, OnCleanup)
 {
   rclcpp::init(0, nullptr);
 
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
   ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
 
   EXPECT_CALL(*ugv_system_->GetMockRobotDriver(), Deinitialize()).Times(1);
@@ -170,7 +245,8 @@ TEST_F(TestUGVSystem, OnActivate)
 {
   rclcpp::init(0, nullptr);
 
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
   ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
   auto callback_return = ugv_system_->on_activate(rclcpp_lifecycle::State());
 
@@ -183,7 +259,8 @@ TEST_F(TestUGVSystem, OnDeactivate)
 {
   rclcpp::init(0, nullptr);
 
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
   ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
   ASSERT_NO_THROW(ugv_system_->on_activate(rclcpp_lifecycle::State()));
 
@@ -199,7 +276,8 @@ TEST_F(TestUGVSystem, OnShutdown)
 {
   rclcpp::init(0, nullptr);
 
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
   ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
 
   EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop()).Times(1);
@@ -211,11 +289,201 @@ TEST_F(TestUGVSystem, OnShutdown)
   rclcpp::shutdown();
 }
 
+void ExpectTeardownOrder(MockUGVSystem & ugv_system)
+{
+  // The driver is deinitialized once nothing can call into it, and the GPIO controller, which cuts
+  // motor power when destroyed, goes after the driver.
+  testing::InSequence sequence;
+  // The e-stop refuses resets before the watchdog stops, so none can turn it on again. The ROS
+  // interface goes before the GPIO monitor, so no service callback reads a stopped monitor.
+  EXPECT_CALL(*ugv_system.GetMockEStop(), Close()).WillOnce(testing::Invoke([&]() {
+    EXPECT_TRUE(ugv_system.HasSystemROSInterface());
+  }));
+  EXPECT_CALL(ugv_system.GetMockGPIOController()->GetMockGPIODriver(), GPIOMonitorDisable())
+    .WillOnce(testing::Invoke([&]() { EXPECT_FALSE(ugv_system.HasSystemROSInterface()); }));
+  EXPECT_CALL(*ugv_system.GetMockRobotDriver(), Deinitialize()).WillOnce(testing::Invoke([&]() {
+    EXPECT_FALSE(ugv_system.HasSystemROSInterface());
+    EXPECT_FALSE(ugv_system.HasEStop());
+    EXPECT_TRUE(ugv_system.HasGPIOController());
+  }));
+}
+
+TEST_F(TestUGVSystem, OnShutdownTearsDownCallersBeforeCallees)
+{
+  rclcpp::init(0, nullptr);
+
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop());
+  ExpectTeardownOrder(*ugv_system_);
+  EXPECT_EQ(
+    ugv_system_->on_shutdown(rclcpp_lifecycle::State()),
+    hardware_interface::CallbackReturn::SUCCESS);
+  EXPECT_FALSE(ugv_system_->HasGPIOController());
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, OnCleanupTearsDownCallersBeforeCallees)
+{
+  rclcpp::init(0, nullptr);
+
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+
+  ExpectTeardownOrder(*ugv_system_);
+  EXPECT_EQ(
+    ugv_system_->on_cleanup(rclcpp_lifecycle::State()),
+    hardware_interface::CallbackReturn::SUCCESS);
+  EXPECT_FALSE(ugv_system_->HasGPIOController());
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, OnErrorTearsDownCallersBeforeCallees)
+{
+  rclcpp::init(0, nullptr);
+
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop());
+  ExpectTeardownOrder(*ugv_system_);
+  EXPECT_EQ(
+    ugv_system_->on_error(rclcpp_lifecycle::State()), hardware_interface::CallbackReturn::SUCCESS);
+  EXPECT_FALSE(ugv_system_->HasGPIOController());
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, OnErrorAndShutdownAfterConfigureFailedEarly)
+{
+  // The driver fails to initialize, so configure returns before the e-stop exists.
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  ON_CALL(*ugv_system_->GetMockRobotDriver(), Initialize())
+    .WillByDefault(::testing::Throw(std::runtime_error("CAN bus not available")));
+  ASSERT_EQ(
+    ugv_system_->on_configure(rclcpp_lifecycle::State()),
+    hardware_interface::CallbackReturn::ERROR);
+  ASSERT_FALSE(ugv_system_->HasEStop());
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop()).Times(0);
+  EXPECT_EQ(
+    ugv_system_->on_error(rclcpp_lifecycle::State()), hardware_interface::CallbackReturn::SUCCESS);
+  EXPECT_EQ(
+    ugv_system_->on_shutdown(rclcpp_lifecycle::State()),
+    hardware_interface::CallbackReturn::SUCCESS);
+}
+
+TEST_F(TestUGVSystem, OnErrorTearsDownWhenTheTriggerFails)
+{
+  rclcpp::init(0, nullptr);
+
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop())
+    .WillOnce(::testing::Throw(std::runtime_error("GPIO write failed")));
+  ExpectTeardownOrder(*ugv_system_);
+  EXPECT_EQ(
+    ugv_system_->on_error(rclcpp_lifecycle::State()), hardware_interface::CallbackReturn::ERROR);
+  EXPECT_FALSE(ugv_system_->HasGPIOController());
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, GPIOEdgeCallbackDuringTeardown)
+{
+  rclcpp::init(0, nullptr);
+
+  // The edge callback runs on the GPIO monitor thread and on any SetPinValue() caller. One that
+  // keeps firing while the component tears down must neither crash nor publish afterwards.
+  std::function<void(const husarion_ugv_hardware_interfaces::GPIOInfo &)> edge_callback;
+  ON_CALL(
+    ugv_system_->GetMockGPIOController()->GetMockGPIODriver(),
+    ConfigureEdgeEventCallback(testing::_))
+    .WillByDefault(testing::SaveArg<0>(&edge_callback));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  ASSERT_TRUE(edge_callback);
+
+  std::atomic_bool stop{false};
+  std::atomic<int> fired{0};
+  const husarion_ugv_hardware_interfaces::GPIOInfo info{
+    husarion_ugv_hardware_interfaces::GPIOPin::FAN_SW, gpiod::line::direction::OUTPUT};
+  auto firing = std::async(std::launch::async, [&]() {
+    while (!stop) {
+      edge_callback(info);
+      fired++;
+    }
+  });
+  // Declared after firing, so it stops the worker before firing waits for it, also when an
+  // assertion below returns early.
+  struct StopOnExit
+  {
+    std::atomic_bool & stop;
+    ~StopOnExit() { stop = true; }
+  } stop_on_exit{stop};
+
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (fired == 0 && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::yield();
+  }
+  ASSERT_GT(fired, 0) << "The edge callback did not run before the teardown.";
+  ASSERT_TRUE(ugv_system_->CallbacksReachROSInterface());
+
+  EXPECT_EQ(
+    ugv_system_->on_shutdown(rclcpp_lifecycle::State()),
+    hardware_interface::CallbackReturn::SUCCESS);
+  stop = true;
+  firing.get();
+  EXPECT_FALSE(ugv_system_->HasSystemROSInterface());
+  EXPECT_FALSE(ugv_system_->CallbacksReachROSInterface());
+  // A callback after the teardown must not reach the destroyed interface.
+  EXPECT_NO_THROW(edge_callback(info));
+
+  rclcpp::shutdown();
+}
+
+TEST(TestSystemROSInterfaceDiagnostics, ThrowingTaskReportsStale)
+{
+  auto task = husarion_ugv_hardware_interfaces::SystemROSInterface::ReportStaleOnException(
+    [](diagnostic_updater::DiagnosticStatusWrapper &) {
+      throw std::runtime_error("driver deinitialized");
+    });
+
+  diagnostic_updater::DiagnosticStatusWrapper status;
+  EXPECT_NO_THROW(task(status));
+  EXPECT_EQ(status.level, diagnostic_updater::DiagnosticStatusWrapper::STALE);
+  EXPECT_EQ(status.message, "Diagnostic task failed: driver deinitialized");
+}
+
+TEST(TestSystemROSInterfaceDiagnostics, TaskThatSucceedsIsUnchanged)
+{
+  auto task = husarion_ugv_hardware_interfaces::SystemROSInterface::ReportStaleOnException(
+    [](diagnostic_updater::DiagnosticStatusWrapper & status) {
+      status.summary(diagnostic_updater::DiagnosticStatusWrapper::WARN, "warn");
+    });
+
+  diagnostic_updater::DiagnosticStatusWrapper status;
+  task(status);
+  EXPECT_EQ(status.level, diagnostic_updater::DiagnosticStatusWrapper::WARN);
+  EXPECT_EQ(status.message, "warn");
+}
+
 TEST_F(TestUGVSystem, OnError)
 {
   rclcpp::init(0, nullptr);
 
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
   ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
 
   EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop()).Times(1);
@@ -229,37 +497,22 @@ TEST_F(TestUGVSystem, OnError)
 
 TEST_F(TestUGVSystem, ExportStateInterfacesInitialValues)
 {
-  std::vector<std::string> prefixes = {"fl", "fr", "rl", "rr"};
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
 
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  const auto state_interfaces = ugv_system_->on_export_state_interfaces();
+  const auto values = InterfaceValues(state_interfaces);
 
-  std::vector<hardware_interface::StateInterface> state_interfaces =
-    ugv_system_->export_state_interfaces();
-
-  ASSERT_EQ(state_interfaces.size(), 12);
-
-  int i = 0;
-  for (const auto & prefix : prefixes) {
-    EXPECT_EQ(
-      state_interfaces[i].get_name(),
-      prefix + "_wheel_joint/" + hardware_interface::HW_IF_POSITION);
-    EXPECT_EQ(
-      state_interfaces[i + 1].get_name(),
-      prefix + "_wheel_joint/" + hardware_interface::HW_IF_VELOCITY);
-    EXPECT_EQ(
-      state_interfaces[i + 2].get_name(),
-      prefix + "_wheel_joint/" + hardware_interface::HW_IF_EFFORT);
-
-    i += 3;
+  ASSERT_EQ(values.size(), 12);
+  for (const auto & prefix : {"fl", "fr", "rl", "rr"}) {
+    for (const auto & interface :
+         {hardware_interface::HW_IF_POSITION, hardware_interface::HW_IF_VELOCITY,
+          hardware_interface::HW_IF_EFFORT}) {
+      const auto name = std::string(prefix) + "_wheel_joint/" + interface;
+      ASSERT_EQ(values.count(name), 1) << name;
+      EXPECT_TRUE(std::isnan(values.at(name))) << name;
+    }
   }
-
-  auto all_interfaces_are_nan = std::all_of(
-    state_interfaces.begin(), state_interfaces.end(),
-    [](const hardware_interface::StateInterface & state) {
-      return std::isnan(state.get_optional().value());
-    });
-
-  EXPECT_TRUE(all_interfaces_are_nan);
 }
 
 TEST_F(TestUGVSystem, ExportStateInterfaces)
@@ -268,78 +521,145 @@ TEST_F(TestUGVSystem, ExportStateInterfaces)
   std::vector<double> velocity = {5.0, 6.0, 7.0, 8.0};
   std::vector<double> effort = {9.0, 10.0, 11.0, 12.0};
 
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
 
   ugv_system_->SetHwStatePosition(position);
   ugv_system_->SetHwStateVelocity(velocity);
   ugv_system_->SetHwStateEffort(effort);
 
-  std::vector<hardware_interface::StateInterface> state_interfaces =
-    ugv_system_->export_state_interfaces();
+  const auto values = InterfaceValues(ugv_system_->on_export_state_interfaces());
 
-  ASSERT_EQ(state_interfaces.size(), 12);
-
-  for (std::size_t i = 0; i < 4; i++) {
-    EXPECT_DOUBLE_EQ(state_interfaces[i * 3].get_optional().value(), position[i]);
-    EXPECT_DOUBLE_EQ(state_interfaces[i * 3 + 1].get_optional().value(), velocity[i]);
-    EXPECT_DOUBLE_EQ(state_interfaces[i * 3 + 2].get_optional().value(), effort[i]);
+  ASSERT_EQ(values.size(), 12);
+  const std::vector<std::string> prefixes = {"fl", "fr", "rl", "rr"};
+  for (std::size_t i = 0; i < prefixes.size(); i++) {
+    const auto joint = prefixes[i] + "_wheel_joint/";
+    EXPECT_DOUBLE_EQ(values.at(joint + hardware_interface::HW_IF_POSITION), position[i]);
+    EXPECT_DOUBLE_EQ(values.at(joint + hardware_interface::HW_IF_VELOCITY), velocity[i]);
+    EXPECT_DOUBLE_EQ(values.at(joint + hardware_interface::HW_IF_EFFORT), effort[i]);
   }
 }
 
 TEST_F(TestUGVSystem, ExportCommandInterfacesInitialValues)
 {
-  std::vector<std::string> prefixes = {"fl", "fr", "rl", "rr"};
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
 
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  const auto values = InterfaceValues(ugv_system_->on_export_command_interfaces());
 
-  std::vector<hardware_interface::CommandInterface> command_interfaces =
-    ugv_system_->export_command_interfaces();
-
-  ASSERT_EQ(command_interfaces.size(), 4);
-
-  EXPECT_EQ(
-    command_interfaces[0].get_name(),
-    std::string("fl_wheel_joint/") + hardware_interface::HW_IF_VELOCITY);
-  EXPECT_EQ(
-    command_interfaces[1].get_name(),
-    std::string("fr_wheel_joint/") + hardware_interface::HW_IF_VELOCITY);
-  EXPECT_EQ(
-    command_interfaces[2].get_name(),
-    std::string("rl_wheel_joint/") + hardware_interface::HW_IF_VELOCITY);
-  EXPECT_EQ(
-    command_interfaces[3].get_name(),
-    std::string("rr_wheel_joint/") + hardware_interface::HW_IF_VELOCITY);
-
-  std::for_each(
-    command_interfaces.begin(), command_interfaces.end(),
-    [](const hardware_interface::CommandInterface & command) {
-      EXPECT_DOUBLE_EQ(command.get_optional().value(), 0.0);
-    });
+  ASSERT_EQ(values.size(), 4);
+  for (const auto & prefix : {"fl", "fr", "rl", "rr"}) {
+    const auto name = std::string(prefix) + "_wheel_joint/" + hardware_interface::HW_IF_VELOCITY;
+    ASSERT_EQ(values.count(name), 1) << name;
+    EXPECT_DOUBLE_EQ(values.at(name), 0.0) << name;
+  }
 }
 
 TEST_F(TestUGVSystem, ExportCommandInterfaces)
 {
   std::vector<double> velocity = {1.0, 2.0, 3.0, 4.0};
 
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
 
   ugv_system_->SetHwCommandVelocity(velocity);
 
-  std::vector<hardware_interface::CommandInterface> command_interfaces =
-    ugv_system_->export_command_interfaces();
+  const auto values = InterfaceValues(ugv_system_->on_export_command_interfaces());
 
-  ASSERT_EQ(command_interfaces.size(), 4);
-
-  for (std::size_t i = 0; i < 4; i++) {
-    EXPECT_DOUBLE_EQ(command_interfaces[i].get_optional().value(), velocity[i]);
+  ASSERT_EQ(values.size(), 4);
+  const std::vector<std::string> prefixes = {"fl", "fr", "rl", "rr"};
+  for (std::size_t i = 0; i < prefixes.size(); i++) {
+    EXPECT_DOUBLE_EQ(
+      values.at(prefixes[i] + "_wheel_joint/" + hardware_interface::HW_IF_VELOCITY), velocity[i]);
   }
+}
+
+TEST_F(TestUGVSystem, ReadPublishesStatesToInterfaces)
+{
+  rclcpp::init(0, nullptr);
+
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  const auto state_interfaces = ugv_system_->on_export_state_interfaces();
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  ASSERT_NO_THROW(ugv_system_->on_activate(rclcpp_lifecycle::State()));
+
+  const std::vector<double> position = {1.0, 2.0, 3.0, 4.0};
+  const std::vector<double> velocity = {5.0, 6.0, 7.0, 8.0};
+  const std::vector<double> effort = {9.0, 10.0, 11.0, 12.0};
+  ugv_system_->SetHwStatePosition(position);
+  ugv_system_->SetHwStateVelocity(velocity);
+  ugv_system_->SetHwStateEffort(effort);
+
+  ugv_system_->read(rclcpp::Time(0, 0, RCL_STEADY_TIME), rclcpp::Duration(0, 0));
+
+  const auto values = InterfaceValues(state_interfaces);
+  const std::vector<std::string> prefixes = {"fl", "fr", "rl", "rr"};
+  for (std::size_t i = 0; i < prefixes.size(); i++) {
+    const auto joint = prefixes[i] + "_wheel_joint/";
+    EXPECT_DOUBLE_EQ(values.at(joint + hardware_interface::HW_IF_POSITION), position[i]);
+    EXPECT_DOUBLE_EQ(values.at(joint + hardware_interface::HW_IF_VELOCITY), velocity[i]);
+    EXPECT_DOUBLE_EQ(values.at(joint + hardware_interface::HW_IF_EFFORT), effort[i]);
+  }
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, ZeroVelocityCheckReadsCommandInterfaces)
+{
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  const auto command_interfaces = ugv_system_->on_export_command_interfaces();
+
+  EXPECT_TRUE(ugv_system_->AreVelocityCommandsNearZero());
+
+  // No write() in between: the e-stop reset must still see the controller's latest command.
+  ASSERT_TRUE(command_interfaces.at(2)->set_value(0.5));
+  EXPECT_FALSE(ugv_system_->AreVelocityCommandsNearZero());
+
+  ASSERT_TRUE(command_interfaces.at(2)->set_value(0.0));
+  EXPECT_TRUE(ugv_system_->AreVelocityCommandsNearZero());
+}
+
+TEST_F(TestUGVSystem, WriteTakesCommandsFromInterfaces)
+{
+  rclcpp::init(0, nullptr);
+
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  const auto command_interfaces = ugv_system_->on_export_command_interfaces();
+
+  // A command left from before configure must not reach the motors.
+  for (const auto & command : command_interfaces) {
+    ASSERT_TRUE(command->set_value(1.5));
+  }
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  for (const auto & [name, value] : InterfaceValues(command_interfaces)) {
+    EXPECT_DOUBLE_EQ(value, 0.0) << name;
+  }
+
+  std::map<std::string, double> commands = {
+    {"fl_wheel_joint", 1.0},
+    {"fr_wheel_joint", 2.0},
+    {"rl_wheel_joint", 3.0},
+    {"rr_wheel_joint", 4.0}};
+  for (const auto & command : command_interfaces) {
+    ASSERT_TRUE(command->set_value(commands.at(command->get_prefix_name())));
+  }
+
+  ugv_system_->write(rclcpp::Time(0, 0, RCL_STEADY_TIME), rclcpp::Duration(0, 0));
+
+  EXPECT_EQ(ugv_system_->GetHwCommandVelocity(), std::vector<double>({1.0, 2.0, 3.0, 4.0}));
+
+  rclcpp::shutdown();
 }
 
 TEST_F(TestUGVSystem, Read)
 {
   rclcpp::init(0, nullptr);
 
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
   ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
   ASSERT_NO_THROW(ugv_system_->on_activate(rclcpp_lifecycle::State()));
 
@@ -360,6 +680,86 @@ TEST_F(TestUGVSystem, Read)
   rclcpp::shutdown();
 }
 
+TEST_F(TestUGVSystem, ReadKeepsDriverStateRate)
+{
+  rclcpp::init(0, nullptr);
+
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  ASSERT_NO_THROW(ugv_system_->on_activate(rclcpp_lifecycle::State()));
+
+  int driver_state_updates = 0;
+  ON_CALL(*ugv_system_, UpdateDriverStateMsg()).WillByDefault([&]() { ++driver_state_updates; });
+
+  // 100 Hz reads up to 0.4 ms late for one second, 20 Hz driver state expected
+  const int64_t start_ns = 1'000'000'000;
+  for (int i = 0; i < 100; ++i) {
+    const int64_t jitter_ns = (i % 3) * 200'000;
+    ugv_system_->read(
+      rclcpp::Time(start_ns + i * 10'000'000 + jitter_ns, RCL_STEADY_TIME),
+      rclcpp::Duration(0, 10'000'000));
+  }
+
+  EXPECT_EQ(driver_state_updates, 20);
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, DiagnoseEStop)
+{
+  using husarion_ugv_hardware_interfaces::EStopLatchSource;
+  rclcpp::init(0, nullptr);
+
+  const auto e_stop_diagnostics =
+    std::make_shared<husarion_ugv_hardware_interfaces::EStopDiagnostics>();
+  ON_CALL(*ugv_system_->GetMockEStop(), GetDiagnostics())
+    .WillByDefault(::testing::Return(e_stop_diagnostics));
+
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+
+  const auto diagnose = [this]() -> diagnostic_msgs::msg::DiagnosticStatus {
+    diagnostic_updater::DiagnosticStatusWrapper status;
+    ugv_system_->DiagnoseEStop(status);
+    return status;
+  };
+  const auto value_of = husarion_ugv_hardware_interfaces_test::GetDiagnosticValue;
+
+  // A robot parked since boot or stopped by the driver is not a fault.
+  auto status = diagnose();
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::OK, status.level);
+  EXPECT_EQ("latched", value_of(status, "State"));
+
+  e_stop_diagnostics->SetSource(EStopLatchSource::SOFTWARE);
+  status = diagnose();
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::OK, status.level);
+  EXPECT_THAT(value_of(status, "Source"), ::testing::HasSubstr("software"));
+
+  e_stop_diagnostics->SetSource(EStopLatchSource::RELEASED);
+  status = diagnose();
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::OK, status.level);
+  EXPECT_EQ("released", value_of(status, "State"));
+
+  // Only a stop by a device outside the driver asks for attention.
+  e_stop_diagnostics->SetSource(EStopLatchSource::HARDWARE);
+  e_stop_diagnostics->SetResetRefused("line stuck");
+  status = diagnose();
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::WARN, status.level);
+  EXPECT_THAT(value_of(status, "Source"), ::testing::HasSubstr("hardware line"));
+  EXPECT_EQ("line stuck", value_of(status, "Last refused reset"));
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, DiagnoseEStopWithoutState)
+{
+  diagnostic_updater::DiagnosticStatusWrapper status;
+  ugv_system_->DiagnoseEStop(status);
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::STALE, status.level);
+}
+
 TEST_F(TestUGVSystem, Write)
 {
   rclcpp::init(0, nullptr);
@@ -367,7 +767,8 @@ TEST_F(TestUGVSystem, Write)
   const auto velocity = std::vector<float>{1.0, 2.0, 3.0, 4.0};
 
   // System is deactivated, no speed commands sent
-  ASSERT_NO_THROW(ugv_system_->on_init(hardware_info_));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
   ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
 
   EXPECT_CALL(*ugv_system_->GetMockEStop(), ReadEStopState()).Times(1);
@@ -405,9 +806,426 @@ TEST_F(TestUGVSystem, Write)
   rclcpp::shutdown();
 }
 
+TEST_F(TestUGVSystem, CANopenOptInsOffByDefault)
+{
+  for (const auto & value : {"", "false"}) {
+    auto ugv_system =
+      std::make_shared<MockUGVSystem::NiceMock>(std::vector<std::string>{"fl", "fr", "rl", "rr"});
+    auto hardware_info = hardware_info_;
+    if (std::string(value) != "") {
+      hardware_info.hardware_parameters["canopen_resync_watchdog"] = value;
+      hardware_info.hardware_parameters["limit_tpdo_rates"] = value;
+    }
+    ASSERT_EQ(
+      ugv_system->on_init(
+        husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+      hardware_interface::CallbackReturn::SUCCESS);
+    EXPECT_FALSE(ugv_system->GetCANopenSettings().canopen_resync_watchdog) << value;
+    EXPECT_FALSE(ugv_system->GetCANopenSettings().limit_tpdo_rates) << value;
+
+    // Without the watchdog a long timeout keeps the process running.
+    ugv_system->SetPDOTimeoutOngoingSince(std::chrono::steady_clock::now() - std::chrono::hours(1));
+    ugv_system->TickCANopenResyncWatchdog(true);
+  }
+}
+
+TEST_F(TestUGVSystem, CANopenOptInsOn)
+{
+  auto hardware_info = hardware_info_;
+  hardware_info.hardware_parameters["canopen_resync_watchdog"] = "true";
+  hardware_info.hardware_parameters["limit_tpdo_rates"] = "True";
+  ASSERT_EQ(
+    ugv_system_->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+    hardware_interface::CallbackReturn::SUCCESS);
+  EXPECT_TRUE(ugv_system_->GetCANopenSettings().canopen_resync_watchdog);
+  EXPECT_TRUE(ugv_system_->GetCANopenSettings().limit_tpdo_rates);
+}
+
+TEST_F(TestUGVSystem, CANopenResyncWatchdogRestartsOnActivate)
+{
+  rclcpp::init(0, nullptr);
+
+  auto hardware_info = hardware_info_;
+  hardware_info.hardware_parameters["canopen_resync_watchdog"] = "true";
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+
+  // A timeout that was ongoing an hour ago, before a deactivate and a new activation, does not
+  // count: the first timed out read after the activation starts a new count.
+  ugv_system_->SetPDOTimeoutOngoingSince(std::chrono::steady_clock::now() - std::chrono::hours(1));
+  ASSERT_NO_THROW(ugv_system_->on_activate(rclcpp_lifecycle::State()));
+  ugv_system_->TickCANopenResyncWatchdog(true);
+  ugv_system_->TickCANopenResyncWatchdog(true);
+
+  rclcpp::shutdown();
+}
+
+namespace
+{
+
+husarion_ugv_msgs::msg::BatteryProtection UVPMsg(const float drive_window_s)
+{
+  husarion_ugv_msgs::msg::BatteryProtection msg;
+  msg.state = husarion_ugv_msgs::msg::BatteryProtection::STATE_UVP;
+  msg.mode = husarion_ugv_msgs::msg::BatteryProtection::MODE_STOP;
+  msg.reactions_enabled = true;
+  msg.drive_window_s = drive_window_s;
+  msg.trip_id = 1;
+  msg.trip_stamp.sec = 1000;
+  return msg;
+}
+
+std::string ValueOf(const diagnostic_msgs::msg::DiagnosticStatus & status, const std::string & key)
+{
+  for (const auto & kv : status.values) {
+    if (kv.key == key) {
+      return kv.value;
+    }
+  }
+  return std::string("<missing>");
+}
+
+}  // namespace
+
+class TestUGVSystemUVP : public TestUGVSystem
+{
+protected:
+  void Configure(const bool uvp_enable)
+  {
+    if (uvp_enable) {
+      hardware_info_.hardware_parameters["uvp_enable"] = "true";
+    }
+    ON_CALL(*ugv_system_->GetMockEStop(), GetDiagnostics())
+      .WillByDefault(::testing::Return(e_stop_diagnostics_));
+    // The mock e-stop latches on a trigger and stays latched until the test releases it.
+    ON_CALL(*ugv_system_->GetMockEStop(), ReadEStopState())
+      .WillByDefault(::testing::Invoke([this]() { return latched_.load(); }));
+    ON_CALL(*ugv_system_->GetMockEStop(), TriggerEStopFromUVP())
+      .WillByDefault(::testing::Invoke([this]() {
+        ++trigger_attempts_;
+        if (refuse_triggers_ > 0) {
+          --refuse_triggers_;
+          return false;
+        }
+        latched_ = true;
+        ++triggers_;
+        return true;
+      }));
+
+    ASSERT_NO_THROW(ugv_system_->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+    ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+    ASSERT_NO_THROW(ugv_system_->on_activate(rclcpp_lifecycle::State()));
+
+    probe_node_ = std::make_shared<rclcpp::Node>("uvp_probe");
+    protection_pub_ = probe_node_->create_publisher<husarion_ugv_msgs::msg::BatteryProtection>(
+      "battery/protection", rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
+  }
+
+  // Runs the control loop at 100 Hz until the predicate holds or the timeout passes.
+  bool ReadUntil(const std::function<bool()> & pred, const std::chrono::milliseconds timeout)
+  {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (std::chrono::steady_clock::now() < deadline) {
+      ugv_system_->read(rclcpp::Time(0, 0, RCL_STEADY_TIME), rclcpp::Duration(0, 10'000'000));
+      if (pred()) {
+        return true;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return false;
+  }
+
+  diagnostic_msgs::msg::DiagnosticStatus DiagnoseEStop()
+  {
+    diagnostic_updater::DiagnosticStatusWrapper status;
+    ugv_system_->DiagnoseEStop(status);
+    return status;
+  }
+
+  std::shared_ptr<husarion_ugv_hardware_interfaces::EStopDiagnostics> e_stop_diagnostics_ =
+    std::make_shared<husarion_ugv_hardware_interfaces::EStopDiagnostics>();
+  std::atomic_bool latched_{false};
+  std::atomic_int triggers_{0};
+  std::atomic_int trigger_attempts_{0};
+  // Triggers refused before the mock e-stop accepts one, as while a reset holds the e-stop.
+  std::atomic_int refuse_triggers_{0};
+  rclcpp::Node::SharedPtr probe_node_;
+  rclcpp::Publisher<husarion_ugv_msgs::msg::BatteryProtection>::SharedPtr protection_pub_;
+};
+
+TEST_F(TestUGVSystemUVP, DisabledAddsNothing)
+{
+  rclcpp::init(0, nullptr);
+  Configure(false);
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop()).Times(0);
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStopFromUVP()).Times(0);
+
+  protection_pub_->publish(UVPMsg(0.1f));
+  EXPECT_FALSE(ReadUntil([this]() { return triggers_ > 0; }, std::chrono::milliseconds(1000)));
+  EXPECT_EQ(0u, probe_node_->count_subscribers("/battery/protection"));
+  EXPECT_EQ("<missing>", ValueOf(DiagnoseEStop(), "UVP"));
+
+  rclcpp::shutdown();
+}
+
+void ReconfigureAndTick(MockUGVSystem & ugv_system)
+{
+  ugv_system.SetPDOTimeoutOngoingSince(std::chrono::steady_clock::now() - std::chrono::hours(1));
+  ugv_system.on_cleanup(rclcpp_lifecycle::State());
+  ugv_system.on_configure(rclcpp_lifecycle::State());
+  // read() runs while INACTIVE: the first timed out read on the fresh master starts a new count.
+  ugv_system.TickCANopenResyncWatchdog(true);
+  ugv_system.TickCANopenResyncWatchdog(true);
+  // _Exit skips the leaked mock check that exit() would fail on in the forked process.
+  std::_Exit(0);
+}
+
+TEST_F(TestUGVSystem, CANopenResyncWatchdogRestartsOnReconfigure)
+{
+  rclcpp::init(0, nullptr);
+
+  auto hardware_info = hardware_info_;
+  hardware_info.hardware_parameters["canopen_resync_watchdog"] = "true";
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  EXPECT_EXIT(ReconfigureAndTick(*ugv_system_), ::testing::ExitedWithCode(0), "");
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystemUVP, TripsOnceAndReTriggersAfterTheDriveWindow)
+{
+  rclcpp::init(0, nullptr);
+  Configure(true);
+  // The protection never releases the e-stop.
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(0);
+
+  protection_pub_->publish(UVPMsg(0.3f));
+  ASSERT_TRUE(ReadUntil([this]() { return triggers_ > 0; }, std::chrono::milliseconds(3000)));
+  EXPECT_EQ(1u, probe_node_->count_subscribers("/battery/protection"));
+
+  // The same trip triggers once.
+  EXPECT_FALSE(ReadUntil([this]() { return triggers_ > 1; }, std::chrono::milliseconds(500)));
+  EXPECT_EQ("tripped, holding the e-stop", ValueOf(DiagnoseEStop(), "UVP"));
+
+  // Released, and not through the reset service: the window opens all the same.
+  latched_ = false;
+  const auto released = std::chrono::steady_clock::now();
+  ASSERT_TRUE(ReadUntil([this]() { return triggers_ > 1; }, std::chrono::milliseconds(2000)));
+  EXPECT_GE(std::chrono::steady_clock::now() - released, std::chrono::milliseconds(290));
+  EXPECT_TRUE(latched_);
+
+  // Released again after the re-trigger: a new window.
+  latched_ = false;
+  ASSERT_TRUE(ReadUntil([this]() { return true; }, std::chrono::milliseconds(20)));
+  EXPECT_NE("<missing>", ValueOf(DiagnoseEStop(), "UVP drive window remaining (s)"));
+  ASSERT_TRUE(ReadUntil([this]() { return triggers_ > 2; }, std::chrono::milliseconds(2000)));
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, CANopenResyncWatchdog)
+{
+  ugv_system_->EnableCANopenResyncWatchdog();
+
+  // A timeout that clears resets the watchdog - the next one starts counting from zero
+  ugv_system_->SetPDOTimeoutOngoingSince(std::chrono::steady_clock::now() - std::chrono::hours(1));
+  ugv_system_->TickCANopenResyncWatchdog(false);
+  ugv_system_->TickCANopenResyncWatchdog(true);
+  ugv_system_->TickCANopenResyncWatchdog(true);
+
+  // A continuous timeout past the threshold exits the process
+  ugv_system_->SetPDOTimeoutOngoingSince(std::chrono::steady_clock::now() - std::chrono::hours(1));
+  EXPECT_EXIT(
+    ugv_system_->TickCANopenResyncWatchdog(true),
+    ::testing::ExitedWithCode(husarion_ugv_hardware_interfaces::kCANopenResyncWatchdogExitCode),
+    "");
+}
+
+TEST_F(TestUGVSystem, CANopenResyncWatchdogTimeoutParameter)
+{
+  auto hardware_info = hardware_info_;
+  hardware_info.hardware_parameters["canopen_resync_watchdog"] = "true";
+  hardware_info.hardware_parameters["canopen_resync_watchdog_timeout_s"] = "7200";
+  ASSERT_EQ(
+    ugv_system_->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+    hardware_interface::CallbackReturn::SUCCESS);
+  EXPECT_EQ(ugv_system_->GetCANopenResyncWatchdogTimeout(), std::chrono::seconds(7200));
+
+  // An hour of timeout is still below the configured two hours
+  ugv_system_->SetPDOTimeoutOngoingSince(std::chrono::steady_clock::now() - std::chrono::hours(1));
+  ugv_system_->TickCANopenResyncWatchdog(true);
+}
+
+TEST_F(TestUGVSystem, CANopenResyncWatchdogTimeoutInvalid)
+{
+  for (const auto & value : {"0", "-5", "45s", "soon", "99999999999"}) {
+    auto ugv_system =
+      std::make_shared<MockUGVSystem::NiceMock>(std::vector<std::string>{"fl", "fr", "rl", "rr"});
+    auto hardware_info = hardware_info_;
+    hardware_info.hardware_parameters["canopen_resync_watchdog"] = "true";
+    hardware_info.hardware_parameters["canopen_resync_watchdog_timeout_s"] = value;
+    ASSERT_EQ(
+      ugv_system->on_init(
+        husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+      hardware_interface::CallbackReturn::SUCCESS);
+    EXPECT_EQ(ugv_system->GetCANopenResyncWatchdogTimeout(), std::chrono::seconds(30)) << value;
+  }
+}
+
+void ReadWithHeartbeatTimeoutAndExit(MockUGVSystem & ugv_system)
+{
+  ugv_system.read(rclcpp::Time(0, 0, RCL_STEADY_TIME), rclcpp::Duration(0, 0));
+  // The count was ended, so a timed out read right after it starts a new one.
+  ugv_system.TickCANopenResyncWatchdog(true);
+  // _Exit skips the leaked mock check that exit() would fail on in the forked process.
+  std::_Exit(0);
+}
+
+TEST_F(TestUGVSystem, CANopenResyncWatchdogIgnoresHeartbeatTimeouts)
+{
+  rclcpp::init(0, nullptr);
+
+  auto hardware_info = hardware_info_;
+  hardware_info.hardware_parameters["canopen_resync_watchdog"] = "true";
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  ASSERT_NO_THROW(ugv_system_->on_activate(rclcpp_lifecycle::State()));
+
+  // Motor controllers without power stop their heartbeats. A restart cannot heal that, so it
+  // must not end in a restart loop.
+  ON_CALL(*ugv_system_->GetMockRobotDriver(), UpdateMotorsState())
+    .WillByDefault(::testing::Throw(std::runtime_error("Motor controller heartbeat timeout.")));
+
+  ugv_system_->SetPDOTimeoutOngoingSince(std::chrono::steady_clock::now() - std::chrono::hours(1));
+  EXPECT_EXIT(ReadWithHeartbeatTimeoutAndExit(*ugv_system_), ::testing::ExitedWithCode(0), "");
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystemUVP, ReconfigureWithALatchedTripTriggersAgain)
+{
+  rclcpp::init(0, nullptr);
+  Configure(true);
+  protection_pub_->publish(UVPMsg(60.0f));
+  ASSERT_TRUE(ReadUntil([this]() { return triggers_ == 1; }, std::chrono::milliseconds(3000)));
+
+  // No publisher across the reconfigure, so only the previous run's input could trigger.
+  protection_pub_.reset();
+  ASSERT_NO_THROW(ugv_system_->on_cleanup(rclcpp_lifecycle::State()));
+  latched_ = false;
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  ASSERT_NO_THROW(ugv_system_->on_activate(rclcpp_lifecycle::State()));
+  EXPECT_FALSE(ReadUntil([this]() { return triggers_ > 1; }, std::chrono::milliseconds(500)));
+  EXPECT_EQ("not received yet", ValueOf(DiagnoseEStop(), "UVP data"));
+
+  // The battery driver's latched message arrives on the new subscription and stops the robot.
+  protection_pub_ = probe_node_->create_publisher<husarion_ugv_msgs::msg::BatteryProtection>(
+    "battery/protection", rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
+  protection_pub_->publish(UVPMsg(60.0f));
+  ASSERT_TRUE(ReadUntil([this]() { return triggers_ == 2; }, std::chrono::milliseconds(3000)));
+  EXPECT_NE("<missing>", ValueOf(DiagnoseEStop(), "UVP data age (s)"));
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystemUVP, NegativeTripStampDoesNotThrow)
+{
+  rclcpp::init(0, nullptr);
+  Configure(true);
+  // rclcpp::Time refuses a negative stamp; the callback must still take the message.
+  auto msg = UVPMsg(60.0f);
+  msg.trip_stamp.sec = -5;
+  protection_pub_->publish(msg);
+  ASSERT_TRUE(ReadUntil([this]() { return triggers_ == 1; }, std::chrono::milliseconds(3000)));
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystemUVP, RefusedTriggerIsRetriedNextCycle)
+{
+  rclcpp::init(0, nullptr);
+  refuse_triggers_ = 2;
+  Configure(true);
+  protection_pub_->publish(UVPMsg(60.0f));
+  ASSERT_TRUE(ReadUntil([this]() { return triggers_ == 1; }, std::chrono::milliseconds(3000)));
+  EXPECT_EQ(3, trigger_attempts_.load());
+  EXPECT_TRUE(latched_);
+  EXPECT_EQ("1", ValueOf(DiagnoseEStop(), "UVP e-stop triggers"));
+
+  // Accepted once: no more attempts for the same trip.
+  EXPECT_FALSE(
+    ReadUntil([this]() { return trigger_attempts_ > 3; }, std::chrono::milliseconds(300)));
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystemUVP, ReactionsOffNeverTrigger)
+{
+  rclcpp::init(0, nullptr);
+  Configure(true);
+  auto msg = UVPMsg(0.1f);
+  msg.reactions_enabled = false;
+  protection_pub_->publish(msg);
+  EXPECT_FALSE(ReadUntil([this]() { return triggers_ > 0; }, std::chrono::milliseconds(1000)));
+  EXPECT_EQ("not tripped", ValueOf(DiagnoseEStop(), "UVP"));
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystemUVP, StaleProtectionDataIsAnError)
+{
+  rclcpp::init(0, nullptr);
+  Configure(true);
+  auto msg = UVPMsg(60.0f);
+  msg.state = husarion_ugv_msgs::msg::BatteryProtection::STATE_OK;
+  protection_pub_->publish(msg);
+  ASSERT_TRUE(ReadUntil(
+    [this]() { return ValueOf(DiagnoseEStop(), "UVP data age (s)") != "<missing>"; },
+    std::chrono::milliseconds(3000)));
+  EXPECT_NE(diagnostic_updater::DiagnosticStatusWrapper::ERROR, DiagnoseEStop().level);
+
+  std::this_thread::sleep_for(std::chrono::milliseconds(3200));
+  const auto status = DiagnoseEStop();
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::ERROR, status.level);
+  EXPECT_THAT(status.message, ::testing::HasSubstr("stale"));
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, DiagnoseEStopLatchedByUVP)
+{
+  using husarion_ugv_hardware_interfaces::EStopLatchSource;
+  rclcpp::init(0, nullptr);
+
+  const auto e_stop_diagnostics =
+    std::make_shared<husarion_ugv_hardware_interfaces::EStopDiagnostics>();
+  ON_CALL(*ugv_system_->GetMockEStop(), GetDiagnostics())
+    .WillByDefault(::testing::Return(e_stop_diagnostics));
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+
+  e_stop_diagnostics->SetSource(EStopLatchSource::UVP);
+  diagnostic_updater::DiagnosticStatusWrapper status;
+  ugv_system_->DiagnoseEStop(status);
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::WARN, status.level);
+  EXPECT_THAT(status.message, ::testing::HasSubstr("undervoltage"));
+
+  rclcpp::shutdown();
+}
+
 int main(int argc, char ** argv)
 {
   testing::InitGoogleTest(&argc, argv);
+  // The death tests run after rclcpp and the mocks started threads
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
   const auto result = RUN_ALL_TESTS();
   return result;
 }

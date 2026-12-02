@@ -1,4 +1,4 @@
-// Copyright 2024 Husarion sp. z o.o.
+// Copyright 2024 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -14,6 +14,8 @@
 
 #include <chrono>
 #include <memory>
+#include <stdexcept>
+#include <string>
 #include <thread>
 
 #include "gtest/gtest.h"
@@ -25,6 +27,7 @@
 #include "husarion_ugv_msgs/msg/io_state.hpp"
 
 #include "husarion_ugv_battery/battery_publisher/battery_publisher.hpp"
+#include "husarion_ugv_utils/test/ros_test_utils.hpp"
 
 using BatteryStateMsg = sensor_msgs::msg::BatteryState;
 using IOStateMsg = husarion_ugv_msgs::msg::IOState;
@@ -48,8 +51,25 @@ public:
 
   bool ChargerConnected() const { return BatteryPublisher::ChargerConnected(); }
 
+  bool DiagnoseMissingData(diagnostic_updater::DiagnosticStatusWrapper & status)
+  {
+    return BatteryPublisher::DiagnoseMissingData(status);
+  }
+
+  void WarnOnReadFailures(diagnostic_updater::DiagnosticStatusWrapper & status) const
+  {
+    BatteryPublisher::WarnOnReadFailures(status);
+  }
+
+  bool fail_reads = false;
+
   // Mock up methods to make wrapper a valid subclass
-  void Update() {};
+  void Update()
+  {
+    if (fail_reads) {
+      throw std::runtime_error("ADC read failed");
+    }
+  };
   void Reset() {};
   void PublishBatteryState() {};
   void PublishChargingStatus() {};
@@ -114,10 +134,61 @@ TEST_F(TestBatteryPublisher, ChargerConnected)
   IOStateMsg io_state;
   io_state.charger_connected = true;
   io_state_pub_->publish(io_state);
-  rclcpp::spin_some(node_->get_node_base_interface());
+  husarion_ugv_utils::test_utils::SpinSome(node_->get_node_base_interface());
   std::this_thread::sleep_for(std::chrono::milliseconds(10));
 
   EXPECT_TRUE(battery_publisher_->ChargerConnected());
+}
+
+TEST_F(TestBatteryPublisher, DiagnoseMissingData)
+{
+  // Nothing read yet.
+  diagnostic_updater::DiagnosticStatusWrapper status;
+  EXPECT_TRUE(battery_publisher_->DiagnoseMissingData(status));
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::STALE, status.level);
+
+  battery_publisher_->Publish();
+  status.clearSummary();
+  status.values.clear();
+  EXPECT_FALSE(battery_publisher_->DiagnoseMissingData(status));
+  EXPECT_TRUE(status.values.empty());
+
+  // A failed read within the timeout is only counted.
+  battery_publisher_->fail_reads = true;
+  battery_publisher_->Publish();
+  status.clearSummary();
+  status.values.clear();
+  EXPECT_FALSE(battery_publisher_->DiagnoseMissingData(status));
+  ASSERT_EQ(2, status.values.size());
+  EXPECT_EQ("1", status.values[0].value);
+  EXPECT_EQ("ADC read failed", status.values[1].value);
+
+  // ...and still raises the errors task to WARN for that report.
+  status.summary(diagnostic_updater::DiagnosticStatusWrapper::OK, "Battery has no errors");
+  battery_publisher_->WarnOnReadFailures(status);
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::WARN, status.level);
+  EXPECT_NE(std::string::npos, status.message.find("ADC read failed"));
+
+  // A report without failed reads is OK again.
+  battery_publisher_->fail_reads = false;
+  battery_publisher_->Publish();
+  status.clearSummary();
+  status.values.clear();
+  EXPECT_FALSE(battery_publisher_->DiagnoseMissingData(status));
+  status.summary(diagnostic_updater::DiagnosticStatusWrapper::OK, "Battery has no errors");
+  battery_publisher_->WarnOnReadFailures(status);
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::OK, status.level);
+  battery_publisher_->fail_reads = true;
+
+  // Reads that keep failing past the timeout make the battery STALE, never OK.
+  std::this_thread::sleep_for(
+    std::chrono::milliseconds(static_cast<int>(kBatteryTimeout * 1000 + 100)));
+  battery_publisher_->Publish();
+  status.clearSummary();
+  status.values.clear();
+  EXPECT_TRUE(battery_publisher_->DiagnoseMissingData(status));
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::STALE, status.level);
+  EXPECT_NE(std::string::npos, status.message.find("ADC read failed"));
 }
 
 int main(int argc, char ** argv)

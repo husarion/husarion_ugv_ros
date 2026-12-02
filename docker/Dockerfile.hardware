@@ -1,8 +1,13 @@
-ARG ROS_DISTRO=jazzy
+# husarion/ros ships the held patched Fast DDS and the RMWs. Pinned by digest so the driver shares
+# its layers with the other images on the robot.
+ARG ROS_BASE=husarion/ros:jazzy-ros-core-20261120@sha256:bff619b2e6b6a7fa2f861446fa4f2ed300c18549fc12afc5006358d0ba4963d7
 
 # BuildKit is needed for the RUN --mount below (buildx, or Docker 23 and newer).
-FROM husarnet/ros:${ROS_DISTRO}-ros-core AS base
+FROM ${ROS_BASE} AS base
 
+SHELL ["/bin/bash", "-c"]
+
+ENV USER=root
 ENV HUSARION_ROS_BUILD_TYPE=hardware
 
 WORKDIR /ros2_ws
@@ -36,13 +41,8 @@ ARG APT_CACHE_BUST=
 # Only the manifests are mounted, so a code change keeps this layer cached.
 RUN --mount=type=bind,from=sources,source=/manifests,target=/tmp/src \
     apt-get update && \
-    apt-get upgrade -y && \
-    # The RMW implementation is chosen at runtime, so no package depends on one.
     apt-get install -y --no-install-recommends \
-        python3-rosdep \
-        ros-${ROS_DISTRO}-rmw-cyclonedds-cpp \
-        ros-${ROS_DISTRO}-rmw-fastrtps-cpp \
-        ros-${ROS_DISTRO}-rmw-zenoh-cpp && \
+        python3-rosdep && \
     rosdep init && \
     rosdep update --rosdistro $ROS_DISTRO && \
     rosdep install --from-paths /tmp/src -y -i --dependency-types=exec && \
@@ -57,25 +57,6 @@ RUN --mount=type=bind,from=sources,source=/manifests,target=/tmp/src \
     dpkg --purge python3-rosdep python3-rosdep-modules && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
-
-# Stock Fast DDS 2.14 loses its SHM listener after an unclean participant death (two deaths and
-# no new node can join), cuts ~1/256 large SHM samples and can split the SHM network after a cold
-# boot. Held so no later apt run restores it, and installed after every ROS apt RUN so the builder
-# links against it. A single unpatched copy keeps the bugs alive, hence the shadow check.
-ARG FASTDDS_PATCHED=v5
-ARG FASTDDS_SHA256_AMD64=322b33f4a9a8437c5794dd927c282814cd15ed7c4a75389a156a5212379866ca
-ARG FASTDDS_SHA256_ARM64=12dbcaf214115950bd5d7dcbb9f7e6ca66f0c8c00419f664a498174b77bf6bdd
-RUN set -eu; arch=$(dpkg --print-architecture); \
-    case "$arch" in amd64) sum=$FASTDDS_SHA256_AMD64 ;; arm64) sum=$FASTDDS_SHA256_ARM64 ;; *) exit 1 ;; esac; \
-    curl -fsSL --retry 5 -o /tmp/fastdds.deb \
-      "https://github.com/husarion/fastdds-patched/releases/download/${FASTDDS_PATCHED}/fastrtps-${ROS_DISTRO}-${arch}.deb"; \
-    echo "${sum}  /tmp/fastdds.deb" | sha256sum -c -; \
-    apt-get update && apt-get install -y --no-install-recommends /tmp/fastdds.deb; \
-    pkg=$(dpkg-deb -f /tmp/fastdds.deb Package); apt-mark hold "$pkg"; rm -f /tmp/fastdds.deb; \
-    dpkg-query -W -f='${Version}' "$pkg" | grep -q '+husarion'; \
-    dpkg --verify "$pkg"; \
-    test "$(find / -xdev \( -name 'libfastrtps.so*' -o -name 'libfastdds.so*' \) -type f -not -path "/opt/ros/${ROS_DISTRO}/lib/*" | wc -l)" = 0; \
-    apt-get clean && rm -rf /var/lib/apt/lists/*
 
 FROM runtime-deps AS builder
 
@@ -137,17 +118,24 @@ walk = sys.argv[1].startswith("husarion_ugv"); \
 COPY docker/utils/update_config_directory.sh /usr/local/sbin/update_config_directory
 COPY docker/utils/setup_environment.sh /usr/local/sbin/setup_environment
 COPY docker/utils/supervise_command.sh /usr/local/sbin/supervise_command
+# Replaces the base's entrypoint, which only sources /opt/ros.
+COPY --chmod=755 docker/utils/ros_entrypoint.sh /ros_entrypoint.sh
 
-# The marker stays usable for derived images. The checks fail if the base entrypoint changes.
+RUN echo "source \"/opt/ros/$ROS_DISTRO/setup.bash\"" >> /etc/bash.bashrc && \
+    echo "test -f \"/ros2_ws/install/setup.bash\" && source \"/ros2_ws/install/setup.bash\"" >> /etc/bash.bashrc
+
+# The marker stays usable for derived images. The checks fail if the entrypoint layout changes.
 RUN entrypoint=$(ls /*_entrypoint.sh) && \
-    test "$(echo "${entrypoint}" | wc -l)" -eq 1 && \
-    grep -q '# <additional-user-commands>' "${entrypoint}" && \
-    sed -i \
-        -e '/# <additional-user-commands>/i set -e -a && source setup_environment' \
-        -e '/# <additional-user-commands>/,$ s/^\([[:space:]]*\)exec \(.*\)$/\1source supervise_command \2\n\1exec \2/' \
-        "${entrypoint}" && \
+    test "${entrypoint}" = /ros_entrypoint.sh && \
+    grep -qx 'set -e -a && source setup_environment' "${entrypoint}" && \
+    grep -qx '# <additional-user-commands>' "${entrypoint}" && \
     grep -qx '[[:space:]]*source supervise_command "\$@"' "${entrypoint}" && \
     awk '/# <additional-user-commands>/ { marker = 1 } \
         marker && /^[[:space:]]*exec / { if (previous !~ /^[[:space:]]*source supervise_command /) bad = 1 } \
         { previous = $0 } \
-        END { exit !marker || bad }' "${entrypoint}"
+        END { exit !marker || bad }' "${entrypoint}" && \
+    # A package installed by this Dockerfile must not have replaced the base's patched Fast DDS.
+    apt-mark showhold | grep -qx "ros-${ROS_DISTRO}-fastrtps" && \
+    dpkg-query -W -f='${Version}' "ros-${ROS_DISTRO}-fastrtps" | grep -q '+husarion' && \
+    dpkg --verify "ros-${ROS_DISTRO}-fastrtps" && \
+    test "$(find / -xdev \( -name 'libfastrtps.so*' -o -name 'libfastdds.so*' \) -type f -not -path "/opt/ros/${ROS_DISTRO}/lib/*" | wc -l)" = 0

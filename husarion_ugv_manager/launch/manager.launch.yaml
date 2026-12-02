@@ -41,14 +41,12 @@ launch:
       name: husarion_ugv_manager_pkg
       value: $(find-pkg-share husarion_ugv_manager)
 
-  - let:
-      name: husarion_ugv_manager_common_dir
-      value: $(eval "'$(var common_dir_path)/husarion_ugv_manager' if '$(var common_dir_path)'
-        else '$(var husarion_ugv_manager_pkg)'")
-
   - arg:
       name: lights_bt_project_path
-      default: $(var husarion_ugv_manager_common_dir)/behavior_trees/LightsBT.btproj
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_manager', 'behavior_trees/LightsBT.btproj', ['behavior_trees/lights.xml'])"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
       description: Path to BehaviorTree project file, responsible for lights management.
 
   - arg:
@@ -59,7 +57,10 @@ launch:
 
   - arg:
       name: shutdown_hosts_config_path
-      default: $(var husarion_ugv_manager_common_dir)/config/shutdown_hosts.yaml
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_manager', 'config/shutdown_hosts.yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
       description: Path to file with list of hosts to request shutdown.
 
   - let:

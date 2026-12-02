@@ -81,14 +81,12 @@ launch:
       name: localization_config_filename
       value: $(var localization_mode)_localization$(var gps_postfix).yaml
 
-  - let:
-      name: husarion_ugv_localization_common_dir
-      value: $(eval "'$(var common_dir_path)/husarion_ugv_localization' if '$(var common_dir_path)'
-        else '$(find-pkg-share husarion_ugv_localization)'")
-
   - arg:
       name: localization_config_path
-      default: $(var husarion_ugv_localization_common_dir)/config/$(var localization_config_filename)
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_localization', 'config/$(var localization_config_filename)')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
       description: Specify the path to the localization configuration file.
 
   - let:

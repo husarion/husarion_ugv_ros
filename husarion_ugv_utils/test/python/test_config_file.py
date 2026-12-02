@@ -15,9 +15,7 @@
 import os
 
 import pytest
-from husarion_ugv_utils.config_file import ConfigFile
-from launch import LaunchContext
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from husarion_ugv_utils.config_file import resolve
 
 PACKAGE = "fake_pkg"
 
@@ -41,62 +39,37 @@ def common(tmp_path):
     return str(tmp_path / "config")
 
 
-def resolve(substitution, **launch_configurations):
-    context = LaunchContext()
-    context.launch_configurations.update(launch_configurations)
-    return substitution.perform(context)
-
-
 def test_empty_common_dir_gives_default(share):
-    assert resolve(ConfigFile("", PACKAGE, ["config", "a.yaml"])) == os.path.join(
-        share, "config", "a.yaml"
-    )
+    assert resolve("", PACKAGE, "config/a.yaml") == os.path.join(share, "config", "a.yaml")
 
 
 def test_missing_override_gives_default(share, common):
     os.makedirs(common)
-    assert resolve(ConfigFile(common, PACKAGE, ["config", "a.yaml"])) == os.path.join(
-        share, "config", "a.yaml"
-    )
+    assert resolve(common, PACKAGE, "config/a.yaml") == os.path.join(share, "config", "a.yaml")
 
 
 def test_override_wins(share, common):
     write(os.path.join(common, PACKAGE, "config", "a.yaml"))
-    assert resolve(ConfigFile(common, PACKAGE, ["config", "a.yaml"])) == os.path.join(
+    assert resolve(common, PACKAGE, "config/a.yaml") == os.path.join(
         common, PACKAGE, "config", "a.yaml"
     )
 
 
 def test_directory_is_not_an_override(share, common):
     os.makedirs(os.path.join(common, PACKAGE, "config", "a.yaml"))
-    assert resolve(ConfigFile(common, PACKAGE, ["config", "a.yaml"])) == os.path.join(
-        share, "config", "a.yaml"
-    )
+    assert resolve(common, PACKAGE, "config/a.yaml") == os.path.join(share, "config", "a.yaml")
 
 
 def test_override_without_companion_gives_default(share, common):
     write(os.path.join(common, PACKAGE, "bt", "project.btproj"))
-    substitution = ConfigFile(common, PACKAGE, ["bt", "project.btproj"], [["bt", "tree.xml"]])
-    assert resolve(substitution) == os.path.join(share, "bt", "project.btproj")
+    assert resolve(common, PACKAGE, "bt/project.btproj", ["bt/tree.xml"]) == os.path.join(
+        share, "bt", "project.btproj"
+    )
 
 
 def test_override_with_companion(share, common):
     write(os.path.join(common, PACKAGE, "bt", "project.btproj"))
     write(os.path.join(common, PACKAGE, "bt", "tree.xml"))
-    substitution = ConfigFile(common, PACKAGE, ["bt", "project.btproj"], [["bt", "tree.xml"]])
-    assert resolve(substitution) == os.path.join(common, PACKAGE, "bt", "project.btproj")
-
-
-def test_substitutions_resolved_at_launch(share, common):
-    write(os.path.join(common, PACKAGE, "config", "lynx.yaml"))
-    substitution = ConfigFile(
-        LaunchConfiguration("common_dir_path"),
-        PACKAGE,
-        ["config", PythonExpression(["'", LaunchConfiguration("model"), ".yaml'"])],
-    )
-    assert resolve(substitution, common_dir_path=common, model="lynx") == os.path.join(
-        common, PACKAGE, "config", "lynx.yaml"
-    )
-    assert resolve(substitution, common_dir_path=common, model="panther") == os.path.join(
-        share, "config", "panther.yaml"
+    assert resolve(common, PACKAGE, "bt/project.btproj", ["bt/tree.xml"]) == os.path.join(
+        common, PACKAGE, "bt", "project.btproj"
     )

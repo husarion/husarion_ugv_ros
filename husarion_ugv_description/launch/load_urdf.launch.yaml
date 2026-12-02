@@ -13,19 +13,12 @@ launch:
       description: Path to the Ignition LinearBatteryPlugin configuration file. This configuration
         is intended for use in simulations only.
 
-  - let:
-      name: husarion_ugv_description_common_dir
-      value: $(eval "'$(var common_dir_path)/husarion_ugv_description' if '$(var common_dir_path)'
-        else '$(find-pkg-share husarion_ugv_description)'")
-
-  - let:
-      name: husarion_ugv_controller_common_dir
-      value: $(eval "'$(var common_dir_path)/husarion_ugv_controller' if '$(var common_dir_path)'
-        else '$(find-pkg-share husarion_ugv_controller)'")
-
   - arg:
       name: components_config_path
-      default: $(var husarion_ugv_description_common_dir)/config/components.yaml
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_description', 'config/components.yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
       description: Specify file which contains components. These components will be included
         in URDF.
 
@@ -96,7 +89,10 @@ launch:
 
   - arg:
       name: controller_config_path
-      default: $(var husarion_ugv_controller_common_dir)/config/$(var wheel_type)_controller.yaml
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_controller', 'config/$(var wheel_type)_controller.yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
       description: Path to controller configuration file.
 
   - arg:

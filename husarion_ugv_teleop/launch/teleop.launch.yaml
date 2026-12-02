@@ -7,11 +7,6 @@ launch:
       description: Path to the common configuration directory. If set, configs are loaded
         from <common_dir_path>/husarion_ugv_teleop/ instead of the package share dir.
 
-  - let:
-      name: husarion_ugv_teleop_common_dir
-      value: $(eval "'$(var common_dir_path)/husarion_ugv_teleop' if '$(var common_dir_path)'
-        else '$(find-pkg-share husarion_ugv_teleop)'")
-
   - arg:
       name: log_level
       default: INFO
@@ -45,8 +40,10 @@ launch:
 
   - let:
       name: joy2twist_params_file
-      value: $(var husarion_ugv_teleop_common_dir)/config/joy2twist_$(env ROBOT_MODEL_NAME
-        panther).yaml
+      value: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_teleop', 'config/joy2twist_$(env ROBOT_MODEL_NAME panther).yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
 
   - include:
       file: $(find-pkg-share joy2twist)/launch/gamepad_controller.launch.py

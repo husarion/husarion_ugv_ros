@@ -40,19 +40,20 @@ launch:
         - value: 'False'
         - value: 'false'
 
-  - let:
-      name: husarion_ugv_lights_common_dir
-      value: $(eval "'$(var common_dir_path)/husarion_ugv_lights' if '$(var common_dir_path)'
-        else '$(find-pkg-share husarion_ugv_lights)'")
-
   - arg:
       name: animations_config_path
-      default: $(var husarion_ugv_lights_common_dir)/config/$(var robot_model)_animations.yaml
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_lights', 'config/$(var robot_model)_animations.yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
       description: Path to a YAML file with a description of led configuration.
 
   - arg:
       name: user_led_animations_path
-      default: $(var husarion_ugv_lights_common_dir)/config/user_animations.yaml
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_lights', 'config/user_animations.yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
       description: Path to a YAML file with a description of the user defined animations.
 
   - let:

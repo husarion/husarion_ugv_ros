@@ -36,14 +36,12 @@ launch:
         - value: WH05
         - value: custom
 
-  - let:
-      name: husarion_ugv_controller_common_dir
-      value: $(eval "'$(var common_dir_path)/husarion_ugv_controller' if '$(var common_dir_path)'
-        else '$(find-pkg-share husarion_ugv_controller)'")
-
   - arg:
       name: controller_config_path
-      default: $(var husarion_ugv_controller_common_dir)/config/$(var wheel_type)_controller.yaml
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_controller', 'config/$(var wheel_type)_controller.yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
       description: Path to controller configuration file.
 
   - arg:

@@ -69,6 +69,7 @@ class PrefixReporter:
 def drop_invalid_checksums(add_sentence, checksum_ok, warn):
     # Upstream nmea_navsat_driver 2.0.1 logs a bad checksum with logger.warn(), which rclpy on
     # Lyrical no longer has, so the rejection there raises AttributeError and kills the node.
+    # Drop this once https://github.com/ros-drivers/nmea_navsat_driver/pull/200 is released.
     def add(sentence):
         if not checksum_ok(sentence):
             warn(f"Received a sentence with an invalid checksum. Sentence was: {sentence}")

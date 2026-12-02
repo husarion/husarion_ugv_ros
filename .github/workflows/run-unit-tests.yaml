@@ -74,8 +74,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .ccache
-          key: ccache-jazzy-${{ matrix.build_type }}-${{ github.sha }}
-          restore-keys: ccache-jazzy-${{ matrix.build_type }}-
+          key: ccache-${{ matrix.ros_distro }}-${{ matrix.build_type }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.ros_distro }}-${{ matrix.build_type }}-
 
       - name: Build and test
         uses: ros-tooling/action-ros-ci@v0.4
@@ -109,7 +109,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: .ccache
-          key: ccache-jazzy-${{ matrix.build_type }}-${{ github.sha }}
+          key: ccache-${{ matrix.ros_distro }}-${{ matrix.build_type }}-${{ github.sha }}
 
       - name: Upload test results
         if: failure() && steps.build_test.outputs.ros-workspace-directory-name != ''

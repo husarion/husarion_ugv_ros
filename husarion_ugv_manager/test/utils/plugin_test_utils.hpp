@@ -153,8 +153,8 @@ public:
     bt_node_.reset();
     rclcpp::shutdown();
     if (executor_thread_) {
-      executor_.reset();
       executor_thread_->join();
+      executor_.reset();
     }
   }
 

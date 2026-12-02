@@ -51,9 +51,6 @@ public:
     };
   }
 
-  /**
-   * @brief The timeout a host gets: its own, capped by the override when one is set.
-   */
   static float EffectiveTimeout(const float host_timeout, const std::optional<float> & override_s)
   {
     if (!override_s.has_value() || !(override_s.value() > 0.0f)) {

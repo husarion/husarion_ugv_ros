@@ -31,7 +31,6 @@ namespace husarion_ugv_manager
 class ChargeAsapIndicator
 {
 public:
-  // BatteryProtection STATE_CHARGE_ASAP.
   static constexpr std::uint8_t kStateChargeAsap = 2;
   // Longer than the animation, so the alert layer never queues it twice.
   static constexpr std::int64_t kPeriodNs = 5'000'000'000;

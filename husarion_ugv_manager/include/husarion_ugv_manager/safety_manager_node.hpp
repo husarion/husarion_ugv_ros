@@ -78,19 +78,15 @@ protected:
    */
   bool SystemReady();
 
-  // The battery undervoltage protection, only when uvp_enable is set.
   void InitializeUVP();
   // Whether a shutdown takes the UVP sequence: asked for, or any shutdown while UVP is latched.
   bool UseUVPShutdown(const bool uvp_requested) const;
-  // uvp_requested: asked for by the protection, which takes the UVP sequence.
   void ShutdownRobot(const std::string & reason, const bool uvp_requested = false);
-  // Ends the node once the shutdown tree is done. Virtual for the tests, which keep running.
+  // Virtual for the tests, which keep running.
   virtual void StopNode();
   void DiagnoseUVP(diagnostic_updater::DiagnosticStatusWrapper & status);
 
-  // The hosts, each with its wait capped, then the AUX power. It runs in front of the Shutdown
-  // tree, which powers this computer off. Kept in the node rather than in the user's behavior tree
-  // project, which may predate it.
+  // Kept in the node rather than in the user's behavior tree project, which may predate it.
   static constexpr char kUVPShutdownTreeXML[] = R"(
 <root BTCPP_format="4">
   <BehaviorTree ID="UVPShutdown">

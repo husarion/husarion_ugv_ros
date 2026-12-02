@@ -23,11 +23,9 @@
 namespace husarion_ugv_manager
 {
 
-// The parts of husarion_ugv_msgs/BatteryProtection the safety manager acts on.
 struct UvpReactionInput
 {
   bool received = false;
-  // BatteryProtection STATE_* and MODE_* values.
   std::uint8_t state = 0;
   std::uint8_t mode = 0;
   bool reactions_enabled = false;
@@ -43,7 +41,6 @@ struct UvpReactionInput
   bool charging = false;
   // Not debounced.
   bool charger_connected = false;
-  // How long ago the message arrived.
   double sample_age_s = 0.0;
 
   static constexpr std::uint8_t kStateUvp = 3;
@@ -61,17 +58,12 @@ struct UvpReactionActions
 /**
  * @brief The safety manager's part of the battery undervoltage protection.
  *
- * In STOP mode it turns the AUX power off at the trip when asked to, and asks for the UVP shutdown
- * once the robot went the stop timeout T without charging. T counts from the trip, or from the end
- * of the last charge after it, as the battery driver reports it, so a restart of the safety manager
- * neither extends nor shortens it. Charging cancels T.
- * In SHUTDOWN mode it asks for the shutdown once the robot has not charged for
- * a confirm time (10 s) since the trip, counting a charger the battery driver has not
- * debounced yet: a robot that a charger powers on would otherwise trip and shut down before the
- * charging counts.
+ * The stop timeout T counts from the trip, or from the end of the last charge after it, as the
+ * battery driver reports it, so a restart of the safety manager neither extends nor shortens it.
+ * SHUTDOWN mode also counts a charger the battery driver has not debounced yet: a robot that a
+ * charger powers on would otherwise trip and shut down before the charging counts.
  * Data older than the stale timeout keeps the trip, but no longer counts as charging: a battery
- * driver that stopped publishing cannot hold the shutdown. No ROS dependency, the time is passed
- * in.
+ * driver that stopped publishing cannot hold the shutdown.
  */
 class UvpReaction
 {
@@ -110,7 +102,6 @@ public:
 
   // True while a trip with reactions holds: every shutdown then takes the UVP sequence.
   bool Latched() const { return latched_; }
-  // Seconds until the shutdown, empty when none is due.
   std::optional<double> SecondsToShutdown(const std::int64_t now_ns) const;
   bool ShutdownRequested() const { return shutdown_requested_; }
 
@@ -120,7 +111,6 @@ private:
   std::optional<std::pair<std::uint32_t, std::int64_t>> trip_;
   std::optional<std::int64_t> deadline_ns_;
   std::optional<std::int64_t> no_charge_since_ns_;
-  // Since when the charger reads connected in SHUTDOWN mode without the charging confirmed.
   std::optional<std::int64_t> charger_only_since_ns_;
   bool latched_ = false;
   bool shutdown_requested_ = false;

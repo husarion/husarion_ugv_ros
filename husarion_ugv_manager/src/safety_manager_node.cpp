@@ -544,7 +544,7 @@ void SafetyManagerNode::StopNode() { rclcpp::shutdown(); }
 BT::NodeStatus SafetyManagerNode::TickUntilDone(BehaviorTreeManager & tree_manager)
 {
   auto status = BT::NodeStatus::RUNNING;
-  rclcpp::Rate rate(30.0);  // 30 Hz
+  rclcpp::Rate rate(30.0);
   while (rclcpp::ok() && status == BT::NodeStatus::RUNNING) {
     tree_manager.TickOnce();
     status = tree_manager.GetTreeStatus();

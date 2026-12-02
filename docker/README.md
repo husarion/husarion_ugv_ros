@@ -41,14 +41,19 @@ cd docker/demo
 
 ### 🤖 Robot
 
-1. (Optional) Updating configuration files.
+1. (Optional) Override configuration files.
 
-   > [!NOTE]
-   > This may overwrite your changes made in the `config` directory. If you want to keep your configuration you should skip this step or create backup of the `config` directory.
+   The driver reads its configuration from the image and uses a file from `/home/husarion/config` (mounted at `/config`) only where one exists: `/config/<package>/<path>` replaces the default `<path>` of that package, for example `/config/husarion_ugv_controller/config/WH01_controller.yaml`. Delete the file to go back to the default. Defaults that change in a newer image apply to every file you have not overridden.
+
+   To start from a default, copy it out of the image and edit the copy:
 
    ```bash
-   docker run --rm -v /home/husarion/config:/config husarion/panther:jazzy-<newest_tag> update_config_directory
+   mkdir -p /home/husarion/config/husarion_ugv_controller/config
+   docker run --rm husarion/husarion-ugv:jazzy-<newest_tag> cat /ros2_ws/install/husarion_ugv_controller/share/husarion_ugv_controller/config/WH01_controller.yaml > /home/husarion/config/husarion_ugv_controller/config/WH01_controller.yaml
    ```
+
+   > [!NOTE]
+   > `update_config_directory` copies every default into `/config`, which turns all of them into overrides: later image updates no longer change those files. A `/config` filled by an older image works the same way. Delete the copies you did not change to get the defaults back.
 
 2. Activate Panther
 

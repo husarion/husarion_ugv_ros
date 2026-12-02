@@ -16,6 +16,7 @@
 # limitations under the License.
 
 
+from husarion_ugv_utils.config_file import ConfigFile
 from husarion_ugv_utils.logging import limit_log_level_to_info
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, Shutdown
@@ -40,25 +41,14 @@ def generate_launch_description():
         default_value="",
         description="Path to the common configuration directory.",
     )
-    husarion_ugv_lights_common_dir = PythonExpression(
-        [
-            "'",
-            common_dir_path,
-            "/husarion_ugv_lights' if '",
-            common_dir_path,
-            "' else '",
-            husarion_ugv_lights_pkg,
-            "'",
-        ]
-    )
 
     animations_config = PythonExpression(["'", robot_model, "_animations.yaml'"])
 
     animations_config_path = LaunchConfiguration("animations_config_path")
     declare_animations_config_path_arg = DeclareLaunchArgument(
         "animations_config_path",
-        default_value=PathJoinSubstitution(
-            [husarion_ugv_lights_common_dir, "config", animations_config]
+        default_value=ConfigFile(
+            common_dir_path, "husarion_ugv_lights", ["config", animations_config]
         ),
         description="Path to a YAML file with a description of led configuration.",
     )
@@ -95,8 +85,8 @@ def generate_launch_description():
     user_led_animations_path = LaunchConfiguration("user_led_animations_path")
     declare_user_led_animations_path_arg = DeclareLaunchArgument(
         "user_led_animations_path",
-        default_value=PathJoinSubstitution(
-            [husarion_ugv_lights_common_dir, "config", "user_animations.yaml"]
+        default_value=ConfigFile(
+            common_dir_path, "husarion_ugv_lights", ["config", "user_animations.yaml"]
         ),
         description="Path to a YAML file with a description of the user defined animations.",
     )

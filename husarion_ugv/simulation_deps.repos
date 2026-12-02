@@ -2,11 +2,11 @@ repositories:
   behaviortree_ros2:
     type: git
     url: https://github.com/BehaviorTree/BehaviorTree.ROS2
-    version: 7a6ace6424adaa81737b95d20d81e1e8c0782ed7
+    version: 6c6aa078ee7bc52fec98984bed4964556abf5beb
   husarion_controllers:
     type: git
     url: https://github.com/husarion/husarion_controllers
-    version: 5e3b8974437572f3e60d75fff2e72acabc4e86b6
+    version: b826843a7ae903196613f09e2c71b5872097d3c8
   husarion_gz_worlds:
     type: git
     url: https://github.com/husarion/husarion_gz_worlds.git

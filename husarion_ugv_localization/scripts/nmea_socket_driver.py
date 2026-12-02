@@ -66,6 +66,19 @@ class PrefixReporter:
         )
 
 
+def drop_invalid_checksums(add_sentence, checksum_ok, warn):
+    # Upstream nmea_navsat_driver 2.0.1 logs a bad checksum with logger.warn(), which rclpy on
+    # Lyrical no longer has, so the rejection there raises AttributeError and kills the node.
+    # Drop this once https://github.com/ros-drivers/nmea_navsat_driver/pull/200 is released.
+    def add(sentence):
+        if not checksum_ok(sentence):
+            warn(f"Received a sentence with an invalid checksum. Sentence was: {sentence}")
+            return
+        add_sentence(sentence)
+
+    return add
+
+
 def receive(sock, buffer_size, add_sentence, reporter, logger, ok):
     while ok():
         try:
@@ -100,6 +113,7 @@ def open_socket(ip, port, timeout):
 def main(args=None):
     # Imported here so the tests can load this file without a ROS environment.
     import rclpy
+    from libnmea_navsat_driver.checksum_utils import check_nmea_checksum
     from libnmea_navsat_driver.driver import Ros2NMEADriver
     from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 
@@ -146,7 +160,11 @@ def main(args=None):
             received = receive(
                 sock,
                 buffer_size,
-                lambda sentence: driver.add_sentence(sentence, frame_id),
+                drop_invalid_checksums(
+                    lambda sentence: driver.add_sentence(sentence, frame_id),
+                    check_nmea_checksum,
+                    logger.warning,
+                ),
                 reporter,
                 logger,
                 rclpy.ok,

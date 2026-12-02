@@ -33,11 +33,11 @@ jobs:
         run: bash docker/test/test_update_config_directory.sh
 
   build-and-test:
-    name: Run unit tests ${{ matrix.build_type }} build type
+    name: Run unit tests ${{ matrix.ros_distro }} ${{ matrix.build_type }} build type
     runs-on: ubuntu-latest
     timeout-minutes: 60
     container:
-      image: rostooling/setup-ros-docker:ubuntu-noble-latest
+      image: rostooling/setup-ros-docker:ubuntu-${{ matrix.ubuntu }}-latest
       options: --cap-add=NET_ADMIN
       env:
         USER: husarion
@@ -45,6 +45,12 @@ jobs:
       fail-fast: false
       matrix:
         build_type: [simulation, hardware]
+        ros_distro: [jazzy, lyrical]
+        include:
+          - ros_distro: jazzy
+            ubuntu: noble
+          - ros_distro: lyrical
+            ubuntu: resolute
 
     env:
       HUSARION_ROS_BUILD_TYPE: ${{ matrix.build_type }}
@@ -76,7 +82,7 @@ jobs:
         id: build_test
         with:
           vcs-repo-file-url: ${{ github.workspace }}/husarion_ugv/${{ env.HUSARION_ROS_BUILD_TYPE }}_deps.repos
-          target-ros2-distro: jazzy
+          target-ros2-distro: ${{ matrix.ros_distro }}
           colcon-defaults: |
             {
               "build": {
@@ -109,7 +115,7 @@ jobs:
         if: failure() && steps.build_test.outputs.ros-workspace-directory-name != ''
         uses: actions/upload-artifact@v7
         with:
-          name: test-results-${{ matrix.build_type }}
+          name: test-results-${{ matrix.ros_distro }}-${{ matrix.build_type }}
           path: |
             ${{ steps.build_test.outputs.ros-workspace-directory-name }}/build/*/test_results
             ${{ steps.build_test.outputs.ros-workspace-directory-name }}/log/latest_test

@@ -51,7 +51,6 @@ def test_upstream_driver_accepts_the_stripped_sentence(driver):
     try:
         node = Ros2NMEADriver()
         try:
-            assert not node.add_sentence(prefix + sentence, "gps")
             assert node.add_sentence(sentence, "gps")
         finally:
             node.destroy_node()
@@ -69,6 +68,17 @@ def test_upstream_checksum_rejects_prefix_and_accepts_stripped_sentence():
     assert checksum_ok(GGA)
     assert checksum_ok(RMC)
     assert not checksum_ok("(null)" + GGA)
+
+
+@needs_upstream
+def test_invalid_checksum_is_dropped_before_the_driver(driver):
+    sentences = []
+    warnings = []
+    add = driver.drop_invalid_checksums(sentences.append, checksum_ok, warnings.append)
+    add(GGA)
+    add(GGA[:-1] + "0")
+    assert sentences == [GGA]
+    assert len(warnings) == 1
 
 
 def test_clean_sentence_passes_unchanged(driver):

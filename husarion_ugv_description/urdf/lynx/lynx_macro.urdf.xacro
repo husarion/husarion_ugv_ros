@@ -190,6 +190,7 @@
           <param name="mag_bias_x">0.0</param>
           <param name="mag_bias_y">0.0</param>
           <param name="mag_bias_z">0.0</param>
+          <!-- Rotor magnets corrupt the magnetometer heading (bench test, up to +-40 deg), see husarion_ugv_localization/README.md -->
           <param name="use_mag">${use_mag}</param>
           <param name="stateless">false</param>
           <param name="remove_gravity_vector">false</param>

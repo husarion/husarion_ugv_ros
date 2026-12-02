@@ -24,15 +24,11 @@ from launch.actions import (
     Shutdown,
     TimerAction,
 )
-from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import TextSubstitution
 from launch.utilities import perform_substitutions
 from launch_ros.actions import LoadComposableNodes
 from launch_ros.substitutions import FindPackageShare
 
-from husarion_ugv_utils import messages
-
-# bringup.launch.py starts battery, lights, manager and ekf from a 10 s TimerAction.
+# bringup.launch.yaml starts battery, lights, manager and ekf from a 10 s TimerAction.
 SHUTDOWN_AFTER_S = 15.0
 
 
@@ -46,8 +42,6 @@ def run_bringup(launch_arguments=None):
         return None
 
     with pytest.MonkeyPatch.context() as mp:
-        # The husarion_ugv metapackage is not on the path in this package's tests.
-        mp.setattr(messages, "Command", lambda command: TextSubstitution(text="0.0.0"))
         for name in list(os.environ):
             if name.startswith("ROBOT_") or name == "SYSTEM_BUILD_VERSION":
                 mp.delenv(name)
@@ -56,12 +50,10 @@ def run_bringup(launch_arguments=None):
         mp.setattr(ExecuteProcess, "execute", record)
         mp.setattr(LoadComposableNodes, "execute", lambda self, context: None)
         bringup = IncludeLaunchDescription(
-            PythonLaunchDescriptionSource(
-                os.path.join(
-                    FindPackageShare("husarion_ugv_bringup").find("husarion_ugv_bringup"),
-                    "launch",
-                    "bringup.launch.py",
-                )
+            os.path.join(
+                FindPackageShare("husarion_ugv_bringup").find("husarion_ugv_bringup"),
+                "launch",
+                "bringup.launch.yaml",
             ),
             launch_arguments=(launch_arguments or {}).items(),
         )

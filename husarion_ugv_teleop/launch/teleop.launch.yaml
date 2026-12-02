@@ -34,7 +34,9 @@ launch:
       description: Launch gamepad node.
       choice:
         - value: 'True'
+        - value: 'true'
         - value: 'False'
+        - value: 'false'
 
   - arg:
       name: joy_dev
@@ -49,12 +51,3 @@ launch:
   - include:
       file: $(find-pkg-share joy2twist)/launch/gamepad_controller.launch.py
       if: $(var launch_gamepad)
-      arg:
-        - name: log_level
-          value: $(var log_level)
-        - name: namespace
-          value: $(var namespace)
-        - name: joy2twist_params_file
-          value: $(var joy2twist_params_file)
-        - name: joy_dev
-          value: $(var joy_dev)

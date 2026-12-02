@@ -2,17 +2,6 @@
 launch:
 
   - arg:
-      name: common_dir_path
-      default: ''
-      description: Path to the common configuration directory. If set, configs are loaded
-        from <common_dir_path>/husarion_ugv_localization/ instead of the package share dir.
-
-  - let:
-      name: husarion_ugv_localization_common_dir
-      value: $(eval "'$(var common_dir_path)/husarion_ugv_localization' if '$(var common_dir_path)'
-        else '$(find-pkg-share husarion_ugv_localization)'")
-
-  - arg:
       name: log_level
       default: INFO
       description: Logging level
@@ -25,7 +14,7 @@ launch:
 
   - arg:
       name: nmea_params_path
-      default: $(var husarion_ugv_localization_common_dir)/config/nmea_navsat.yaml
+      default: $(find-pkg-share husarion_ugv_localization)/config/nmea_navsat.yaml
       description: Path to the parameter file for the nmea_socket_driver node.
 
   - arg:

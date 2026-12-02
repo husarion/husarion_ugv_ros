@@ -2,19 +2,8 @@
 launch:
 
   - arg:
-      name: common_dir_path
-      default: ''
-      description: Path to the common configuration directory. If set, configs are loaded
-        from <common_dir_path>/husarion_ugv_battery/ instead of the package share dir.
-
-  - let:
-      name: husarion_ugv_battery_common_dir
-      value: $(eval "'$(var common_dir_path)/husarion_ugv_battery' if '$(var common_dir_path)'
-        else '$(find-pkg-share husarion_ugv_battery)'")
-
-  - arg:
       name: battery_config_path
-      default: $(var husarion_ugv_battery_common_dir)/config/battery.yaml
+      default: $(find-pkg-share husarion_ugv_battery)/config/battery.yaml
       description: Path to the battery driver configuration file.
 
   - arg:
@@ -33,7 +22,6 @@ launch:
       default: $(env ROBOT_NAMESPACE '')
       description: Add namespace to all launched nodes.
 
-  # Mirrors limit_log_level_to_info: clamp DEBUG -> INFO for the rcl logger
   - let:
       name: rcl_log_level
       value: $(eval "'INFO' if '$(var log_level)' == 'DEBUG' else '$(var log_level)'")

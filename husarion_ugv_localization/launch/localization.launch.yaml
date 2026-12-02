@@ -12,7 +12,9 @@ launch:
       description: Include GPS for data fusion
       choice:
         - value: 'True'
+        - value: 'true'
         - value: 'False'
+        - value: 'false'
 
   - arg:
       name: launch_nmea_gps
@@ -20,7 +22,9 @@ launch:
       description: Launch NMEA navsat gps driver
       choice:
         - value: 'True'
+        - value: 'true'
         - value: 'False'
+        - value: 'false'
 
   - arg:
       name: localization_mode
@@ -55,7 +59,9 @@ launch:
       description: Enable or disable EKF.
       choice:
         - value: 'True'
+        - value: 'true'
         - value: 'False'
+        - value: 'false'
 
   - arg:
       name: use_sim
@@ -63,7 +69,9 @@ launch:
       description: Whether simulation is used.
       choice:
         - value: 'True'
+        - value: 'true'
         - value: 'False'
+        - value: 'false'
 
   - let:
       name: gps_postfix
@@ -120,13 +128,6 @@ launch:
   - include:
       file: $(find-pkg-share husarion_ugv_localization)/launch/nmea_navsat.launch.yaml
       if: $(var launch_nmea_gps)
-      arg:
-        - name: common_dir_path
-          value: $(var common_dir_path)
-        - name: log_level
-          value: $(var log_level)
-        - name: namespace
-          value: $(var namespace)
 
   - node:
       pkg: robot_localization

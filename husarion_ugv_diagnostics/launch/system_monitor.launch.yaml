@@ -2,17 +2,6 @@
 launch:
 
   - arg:
-      name: common_dir_path
-      default: ''
-      description: Path to the common configuration directory. If set, configs are loaded
-        from <common_dir_path>/husarion_ugv_diagnostics/ instead of the package share dir.
-
-  - let:
-      name: husarion_ugv_diagnostics_common_dir
-      value: $(eval "'$(var common_dir_path)/husarion_ugv_diagnostics' if '$(var common_dir_path)'
-        else '$(find-pkg-share husarion_ugv_diagnostics)'")
-
-  - arg:
       name: log_level
       default: INFO
       description: Logging level
@@ -30,7 +19,7 @@ launch:
 
   - arg:
       name: system_monitor_config_path
-      default: $(var husarion_ugv_diagnostics_common_dir)/config/system_monitor.yaml
+      default: $(find-pkg-share husarion_ugv_diagnostics)/config/system_monitor.yaml
       description: Specify the path to the system monitor configuration file.
 
   - let:

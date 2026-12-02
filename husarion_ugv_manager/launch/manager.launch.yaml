@@ -33,7 +33,9 @@ launch:
       description: Start the Groot2 publishers of the manager behavior trees.
       choice:
         - value: 'True'
+        - value: 'true'
         - value: 'False'
+        - value: 'false'
 
   - let:
       name: husarion_ugv_manager_pkg

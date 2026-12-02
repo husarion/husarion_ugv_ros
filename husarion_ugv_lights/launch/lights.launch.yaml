@@ -36,7 +36,9 @@ launch:
       description: Whether simulation is used
       choice:
         - value: 'True'
+        - value: 'true'
         - value: 'False'
+        - value: 'false'
 
   - let:
       name: husarion_ugv_lights_common_dir

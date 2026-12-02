@@ -20,7 +20,9 @@ launch:
       description: Determine orientation from IMU
       choice:
         - value: 'True'
+        - value: 'true'
         - value: 'False'
+        - value: 'false'
 
   - arg:
       name: wheel_type
@@ -72,7 +74,9 @@ launch:
       description: Whether simulation is used
       choice:
         - value: 'True'
+        - value: 'true'
         - value: 'False'
+        - value: 'false'
 
   - set_parameter:
       name: use_sim_time
@@ -82,6 +86,7 @@ launch:
       name: ns_slash
       value: $(eval "'$(var namespace)' + '/' if '$(var namespace)' else ''")
 
+  # The first element is -1 when orientation is not estimated, see sensor_msgs/msg/Imu.
   - let:
       name: orientation_covariance
       value: $(eval "'[1.8e-3, 0.0, 0.0, 0.0, 1.8e-3, 0.0, 0.0, 0.0, 1.8e-3]' if '$(var
@@ -89,101 +94,83 @@ launch:
         0.0, 0.0, 1.8e-3]'")
 
   - let:
-      name: rendered_controller_config
-      value: /tmp/husarion_ugv_controller_$(var namespace).yaml
+      name: render_template
+      value: $(find-pkg-prefix husarion_ugv_utils)/lib/husarion_ugv_utils/render_template
 
-  # ReplaceString equivalent: render <namespace>/ and <static_covariance_orientation>
-  # placeholders into a tmp controller config.
   - let:
-      name: render_controller_config_cmd
-      value: cp "$(var controller_config_path)" "$(var rendered_controller_config)" && sed
-        -i -e 's|<namespace>/|$(var ns_slash)|g' -e 's|<static_covariance_orientation>|$(var
-        orientation_covariance)|g' "$(var rendered_controller_config)"
+      name: rendered_controller_config
+      value: >-
+        $(command "$(var render_template) '$(var controller_config_path)'
+        '<namespace>/=$(var ns_slash)'
+        '<static_covariance_orientation>=$(var orientation_covariance)'")
 
-  - executable:
-      cmd: bash -c $(var render_controller_config_cmd)
+  - let:
+      name: rendered_controller_overlay_config
+      value: >-
+        $(command "$(var render_template) '$(var controller_overlay_config_path)'
+        '<namespace>/=$(var ns_slash)'")
 
   # Scoped: load_urdf declares arguments that must not leak into later includes.
   - group:
       children:
         - include:
             file: $(find-pkg-share husarion_ugv_description)/launch/load_urdf.launch.yaml
-            arg:
-              - name: namespace
-                value: $(var namespace)
-              - name: robot_model
-                value: $(var robot_model)
-              - name: log_level
-                value: $(var log_level)
-              - name: use_madgwick_filter
-                value: $(var use_madgwick_filter)
 
   - let:
       name: rcl_log_level
       value: $(eval "'INFO' if '$(var log_level)' == 'DEBUG' else '$(var log_level)'")
 
   - let:
-      name: pluginlib_log_level
-      value: $(eval "'INFO' if '$(var log_level)' == 'DEBUG' else '$(var log_level)'")
+      name: ns_dot
+      value: $(eval "'$(var namespace)' + '.' if '$(var namespace)' else ''")
 
-  - let:
-      name: jsb_log_unit
-      value: $(eval "'$(var namespace).joint_state_broadcaster' if '$(var namespace)' else
-        'joint_state_broadcaster'")
+  - node:
+      unless: $(var use_sim)
+      pkg: controller_manager
+      exec: ros2_control_node
+      namespace: $(var namespace)
+      on_exit: shutdown
+      param:
+        - from: $(var rendered_controller_config)
+        - from: $(var rendered_controller_overlay_config)
+      remap:
+        - from: /diagnostics
+          to: diagnostics
+        - from: drive_controller/cmd_vel
+          to: cmd_vel
+        - from: drive_controller/odom
+          to: odometry/wheels
+        - from: drive_controller/transition_event
+          to: drive_controller/_transition_event
+        - from: imu_broadcaster/imu
+          to: imu/data
+        - from: imu_broadcaster/transition_event
+          to: imu_broadcaster/_transition_event
+        - from: joint_state_broadcaster/transition_event
+          to: joint_state_broadcaster/_transition_event
+        - from: twist_mux_controller/transition_event
+          to: twist_mux_controller/_transition_event
+      args: >
+        --ros-args
+        --log-level $(var log_level)
+        --log-level rcl:=$(var rcl_log_level)
+        --log-level pluginlib.ClassLoader:=$(var rcl_log_level)
+        --log-level $(var ns_dot)joint_state_broadcaster:=$(var rcl_log_level)
+        --log-level $(var ns_dot)controller_manager:=$(var rcl_log_level)
 
-  - let:
-      name: cm_log_unit
-      value: $(eval "'$(var namespace).controller_manager' if '$(var namespace)' else 'controller_manager'")
-
-  # Wait briefly for the rendered config file to land before starting controllers.
-  - timer:
-      period: 1.0
-      children:
-        - node:
-            unless: $(var use_sim)
-            pkg: controller_manager
-            exec: ros2_control_node
-            namespace: $(var namespace)
-            on_exit: shutdown
-            param:
-              - from: $(var rendered_controller_config)
-            remap:
-              - from: /diagnostics
-                to: diagnostics
-              - from: drive_controller/cmd_vel
-                to: cmd_vel
-              - from: drive_controller/odom
-                to: odometry/wheels
-              - from: drive_controller/transition_event
-                to: drive_controller/_transition_event
-              - from: imu_broadcaster/imu
-                to: imu/data
-              - from: imu_broadcaster/transition_event
-                to: imu_broadcaster/_transition_event
-              - from: joint_state_broadcaster/transition_event
-                to: joint_state_broadcaster/_transition_event
-              - from: twist_mux_controller/transition_event
-                to: twist_mux_controller/_transition_event
-            args: >
-              --ros-args
-              --log-level $(var log_level)
-              --log-level rcl:=$(var rcl_log_level)
-              --log-level pluginlib.ClassLoader:=$(var pluginlib_log_level)
-              --log-level $(var jsb_log_unit):=$(var rcl_log_level)
-              --log-level $(var cm_log_unit):=$(var rcl_log_level)
-
-        - node:
-            pkg: controller_manager
-            exec: spawner
-            namespace: $(var namespace)
-            args: >
-              joint_state_broadcaster
-              drive_controller
-              imu_broadcaster
-              twist_mux_controller
-              --activate-as-group
-              --controller-manager controller_manager
-              --controller-manager-timeout 90
-              --ros-args
-              --log-level $(var log_level)
-              --log-level rcl:=$(var rcl_log_level)
+  # CM services appear after hardware activation; max_roboteq_*_attempts can take ~60 s.
+  - node:
+      pkg: controller_manager
+      exec: spawner
+      namespace: $(var namespace)
+      args: >
+        joint_state_broadcaster
+        drive_controller
+        imu_broadcaster
+        twist_mux_controller
+        --activate-as-group
+        --controller-manager controller_manager
+        --controller-manager-timeout 90
+        --ros-args
+        --log-level $(var log_level)
+        --log-level rcl:=$(var rcl_log_level)

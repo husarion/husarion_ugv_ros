@@ -48,7 +48,9 @@ launch:
       description: Whether simulation is used.
       choice:
         - value: 'True'
+        - value: 'true'
         - value: 'False'
+        - value: 'false'
 
   - arg:
       name: wheel_type
@@ -69,7 +71,7 @@ launch:
 
   - arg:
       name: wheel_config_path
-      default: $(var husarion_ugv_description_common_dir)/config/$(var wheel_type).yaml
+      default: $(find-pkg-share husarion_ugv_description)/config/$(var wheel_type).yaml
       description: Path to wheel configuration file.
 
   - set_parameter:
@@ -77,48 +79,19 @@ launch:
       value: $(var use_sim)
 
   - let:
-      name: namespace_ext
+      name: ns_slash
       value: $(eval "'$(var namespace)' + '/' if '$(var namespace)' else ''")
 
-  - let:
-      name: imu_xyz
-      value: $(env ROBOT_IMU_LOCALIZATION_X 0.168) $(env ROBOT_IMU_LOCALIZATION_Y 0.028) $(env
-        ROBOT_IMU_LOCALIZATION_Z 0.083)
-
-  - let:
-      name: imu_rpy
-      value: $(env ROBOT_IMU_ORIENTATION_R 3.14) $(env ROBOT_IMU_ORIENTATION_P -1.57) $(env
-        ROBOT_IMU_ORIENTATION_Y 0.0)
-
-  - let:
-      name: urdf_xacro
-      value: $(var husarion_ugv_description_common_dir)/urdf/$(var robot_model).urdf.xacro
-
-  - let:
-      name: rendered_robot_description
-      value: /tmp/husarion_ugv_robot_description_$(var namespace).urdf
-
-  # Build the full xacro shell command as a single string. Substitutions are resolved at
-  # let-eval time, so the result is a single argv when later passed to `bash -c`.
-  - let:
-      name: xacro_shell_cmd
-      value: 'xacro "$(var urdf_xacro)" use_sim:=$(var use_sim) wheel_config_file:="$(var
-        wheel_config_path)" controller_config_file:="$(var controller_config_path)" battery_config_file:="$(var
-        gz_battery_config_path)" imu_xyz:="$(var imu_xyz)" imu_rpy:="$(var imu_rpy)" namespace:=''$(var
-        namespace)'' components_config_path:="$(var components_config_path)" > "$(var rendered_robot_description)"'
-
-  - let:
-      name: set_param_shell_cmd
-      value: rd=`cat "$(var rendered_robot_description)"`; ros2 param set '$(var namespace_ext)robot_state_publisher'
-        robot_description "$rd"
-
-  # Render xacro to a temp file synchronously.
   - executable:
-      cmd: bash -c $(var xacro_shell_cmd)
-
-  - timer:
-      period: 1.0
-      children:
-        - executable:
-            output: screen
-            cmd: bash -c $(var set_param_shell_cmd)
+      output: screen
+      cmd: >-
+        ros2 param set $(var ns_slash)robot_state_publisher robot_description
+        $(command "xacro $(find-pkg-share husarion_ugv_description)/urdf/$(var robot_model).urdf.xacro
+        use_sim:=$(var use_sim)
+        wheel_config_file:='$(var wheel_config_path)'
+        controller_config_file:='$(var controller_config_path)'
+        battery_config_file:='$(var gz_battery_config_path)'
+        imu_xyz:='$(env ROBOT_IMU_LOCALIZATION_X 0.168) $(env ROBOT_IMU_LOCALIZATION_Y 0.028) $(env ROBOT_IMU_LOCALIZATION_Z 0.083)'
+        imu_rpy:='$(env ROBOT_IMU_ORIENTATION_R 3.14) $(env ROBOT_IMU_ORIENTATION_P -1.57) $(env ROBOT_IMU_ORIENTATION_Y 0.0)'
+        namespace:='$(var namespace)'
+        components_config_path:='$(var components_config_path)'")

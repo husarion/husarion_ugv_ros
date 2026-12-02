@@ -53,10 +53,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install netcat-traditional
+      - name: Install netcat-traditional and ccache
         run: |
           apt-get update
-          apt-get install -y netcat-traditional
+          apt-get install -y netcat-traditional ccache
+
+      - name: Configure ccache
+        run: |
+          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
+          echo "CCACHE_BASEDIR=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
+          echo "CCACHE_MAXSIZE=2G" >> "$GITHUB_ENV"
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: ccache-jazzy-${{ matrix.build_type }}-${{ github.sha }}
+          restore-keys: ccache-jazzy-${{ matrix.build_type }}-
 
       - name: Build and test
         uses: ros-tooling/action-ros-ci@v0.4
@@ -68,13 +81,29 @@ jobs:
             {
               "build": {
                 "packages-up-to": ["husarion_ugv"],
-                "cmake-args": ["-DCMAKE_BUILD_TYPE=Release"]
+                "cmake-args": [
+                  "-DCMAKE_BUILD_TYPE=Release",
+                  "-DCMAKE_C_COMPILER_LAUNCHER=ccache",
+                  "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+                ]
               },
               "test": {
                 "packages-up-to": ["husarion_ugv"],
                 "packages-select-regex": ["husarion_ugv*"]
               }
             }
+
+      - name: Show ccache statistics
+        if: always()
+        run: ccache --show-stats
+
+      # Saved even when tests fail: the compiled objects are still valid.
+      - name: Save ccache
+        if: always() && steps.build_test.outcome != 'skipped'
+        uses: actions/cache/save@v6
+        with:
+          path: .ccache
+          key: ccache-jazzy-${{ matrix.build_type }}-${{ github.sha }}
 
       - name: Upload test results
         if: failure() && steps.build_test.outputs.ros-workspace-directory-name != ''

@@ -142,10 +142,38 @@ launch:
       name: rcl_log_level
       value: $(eval "'INFO' if '$(var log_level)' == 'DEBUG' else '$(var log_level)'")
 
-  - executable:
-      cmd: ros2 run husarion_ugv_utils welcome_msg $(var robot_model) ---- simulation Robot_namespace=$(var
-        namespace) Initial_pose=($(var x),$(var y),$(var z),$(var roll),$(var pitch),$(var
-        yaw))
+  # Backslashes are doubled because launch substitutions treat them as escapes.
+  - let:
+      if: $(eval "'$(var robot_model)' == 'lynx'")
+      name: ascii_art
+      value: |2
+
+         _
+        | |   _   _ _ __ __  __
+        | |  | | | | '_ \\\\ \\/ /
+        | |__| |_| | | | |>  <
+        |_____\\__, |_| |_/_/\\_\\
+              |___/
+
+  - let:
+      unless: $(eval "'$(var robot_model)' == 'lynx'")
+      name: ascii_art
+      value: |2
+
+         ____             _   _
+        |  _ \\ __ _ _ __ | |_| |__   ___ _ __
+        | |_) / _` | '_ \\| __| '_ \\ / _ \\ '__|
+        |  __/ (_| | | | | |_| | | |  __/ |
+        |_|   \\__,_|_| |_|\\__|_| |_|\\___|_|
+
+  - log:
+      message: |
+        $(var ascii_art)
+        Robot Namespace: $(var namespace)
+        Initial Pose: ($(var x), $(var y), $(var z), $(var roll), $(var pitch), $(var yaw))
+        Website: https://husarion.com
+        Support: https://community.husarion.com/
+        Bug Tracker: https://github.com/husarion/husarion_ugv_ros/issues
 
   - group:
       children:

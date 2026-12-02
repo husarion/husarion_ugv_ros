@@ -28,7 +28,6 @@
   <test_depend>python3-pytest</test_depend>
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>launch</exec_depend>
-  <exec_depend>python3-click</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
 
   <export>

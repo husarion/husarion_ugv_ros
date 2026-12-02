@@ -32,8 +32,7 @@ target_link_libraries(
 install(TARGETS ${PROJECT_NAME} EXPORT export_${PROJECT_NAME})
 install(DIRECTORY include/ DESTINATION include/${PROJECT_NAME})
 
-install(PROGRAMS scripts/error_msg scripts/flatten_ros_params
-                 scripts/render_template scripts/warning_msg scripts/welcome_msg
+install(PROGRAMS scripts/flatten_ros_params scripts/render_template
         DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)

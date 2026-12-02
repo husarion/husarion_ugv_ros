@@ -28,4 +28,3 @@ Run with `ros2 run husarion_ugv_utils <script>`, mostly from launch files.
 
 - `render_template`: writes a copy of a template with placeholders replaced and prints the copy's path.
 - `flatten_ros_params`: prints the path of a parameter file the `controller_manager` spawner can read, rewriting a nested one if needed.
-- `welcome_msg`, `warning_msg`, `error_msg`: print the start banner and colored messages in the launch output.

@@ -121,7 +121,7 @@ RUN source /opt/ros/$ROS_DISTRO/setup.bash && \
     fi && \
     ldd /opt/ros/$ROS_DISTRO/lib/controller_manager/ros2_control_node | \
         grep -q ' => /ros2_ws/install/pal_statistics/lib/libpal_statistics\.so ' && \
-    # Walk all submodules of our packages: husarion_ugv_utils.messages needs click.
+    # Walk all submodules of our packages: the launch files import husarion_ugv_utils at runtime.
     for module in /ros2_ws/install/*/lib/python3*/site-packages/*/__init__.py; do \
         [ -e "${module}" ] || continue; \
         python3 -c 'import importlib, pkgutil, sys; \

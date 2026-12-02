@@ -1,4 +1,4 @@
-// Copyright 2026 Husarion sp. z o.o.
+// Copyright 2026 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -25,14 +25,24 @@
 #include "rclcpp/rclcpp.hpp"
 
 #include "husarion_ugv_msgs/msg/battery_protection.hpp"
-#include "husarion_ugv_msgs/msg/led_animation.hpp"
-#include "husarion_ugv_msgs/srv/set_led_animation.hpp"
 
 #include <husarion_ugv_manager/lights_manager_node.hpp>
 
 using BatteryProtectionMsg = husarion_ugv_msgs::msg::BatteryProtection;
-using LEDAnimationMsg = husarion_ugv_msgs::msg::LEDAnimation;
-using SetLEDAnimationSrv = husarion_ugv_msgs::srv::SetLEDAnimation;
+
+class LightsManagerNodeWrapper : public husarion_ugv_manager::LightsManagerNode
+{
+public:
+  LightsManagerNodeWrapper(const std::string & node_name, const rclcpp::NodeOptions & options)
+  : LightsManagerNode(node_name, options)
+  {
+  }
+
+  BT::Blackboard::Ptr GetLightsTreeBlackboard()
+  {
+    return this->lights_tree_manager_->GetBlackboard();
+  }
+};
 
 class TestLightsManagerUVP : public testing::Test
 {
@@ -55,74 +65,72 @@ protected:
       rclcpp::Parameter("ros_plugin_libs", std::vector<std::string>{}),
       rclcpp::Parameter("uvp_enable", true),
     });
-    node_ = std::make_shared<husarion_ugv_manager::LightsManagerNode>("test_lights_uvp", options);
-    set_animation_server_ = node_->create_service<SetLEDAnimationSrv>(
-      "lights/set_animation", [this](
-                                const SetLEDAnimationSrv::Request::SharedPtr request,
-                                SetLEDAnimationSrv::Response::SharedPtr response) {
-        requests_.push_back(*request);
-        response->success = true;
-      });
+    node_ = std::make_shared<LightsManagerNodeWrapper>("test_lights_uvp", options);
     node_->Initialize();
+    // The tree is ticked only with these two set.
+    node_->GetLightsTreeBlackboard()->set<bool>("e_stop_state", false);
+    node_->GetLightsTreeBlackboard()->set<unsigned>("battery_status", 0);
     protection_pub_ = node_->create_publisher<BatteryProtectionMsg>(
       "battery/protection", rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
   }
 
   ~TestLightsManagerUVP() { std::filesystem::remove(bt_project_path_); }
 
-  // Publishes the state every second, as the battery driver does, while spinning.
-  void PublishFor(const BatteryProtectionMsg & msg, const std::chrono::milliseconds duration)
+  void SpinFor(const std::chrono::milliseconds duration)
   {
     const auto end = std::chrono::steady_clock::now() + duration;
-    auto next_publish = std::chrono::steady_clock::now();
     while (std::chrono::steady_clock::now() < end) {
-      if (std::chrono::steady_clock::now() >= next_publish) {
-        protection_pub_->publish(msg);
-        next_publish += std::chrono::milliseconds(1000);
-      }
       rclcpp::spin_some(node_);
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
   }
 
-  static BatteryProtectionMsg ChargeAsap(const bool reactions_enabled)
+  void Publish(const std::uint8_t state, const bool reactions_enabled)
   {
     BatteryProtectionMsg msg;
-    msg.state = BatteryProtectionMsg::STATE_CHARGE_ASAP;
+    msg.state = state;
     msg.reactions_enabled = reactions_enabled;
-    return msg;
+    protection_pub_->publish(msg);
+    SpinFor(std::chrono::milliseconds(500));
   }
 
+  bool ChargeAsap() { return node_->GetLightsTreeBlackboard()->get<bool>("charge_asap"); }
+
   std::string bt_project_path_;
-  std::shared_ptr<husarion_ugv_manager::LightsManagerNode> node_;
-  rclcpp::Service<SetLEDAnimationSrv>::SharedPtr set_animation_server_;
+  std::shared_ptr<LightsManagerNodeWrapper> node_;
   rclcpp::Publisher<BatteryProtectionMsg>::SharedPtr protection_pub_;
-  std::vector<SetLEDAnimationSrv::Request> requests_;
 };
 
-TEST_F(TestLightsManagerUVP, ChargeAsapPlaysWithReactionsEnabled)
+TEST_F(TestLightsManagerUVP, ChargeAsapSetWithReactionsEnabled)
 {
   EXPECT_EQ(1u, node_->count_subscribers("/battery/protection"));
-  PublishFor(ChargeAsap(true), std::chrono::milliseconds(1500));
-  ASSERT_EQ(1u, requests_.size());
-  EXPECT_EQ(LEDAnimationMsg::CHARGE_ASAP, requests_[0].animation.id);
-  EXPECT_FALSE(requests_[0].repeating);
+  EXPECT_FALSE(ChargeAsap());
+  Publish(BatteryProtectionMsg::STATE_CHARGE_ASAP, true);
+  EXPECT_TRUE(ChargeAsap());
+  Publish(BatteryProtectionMsg::STATE_UVP, true);
+  EXPECT_TRUE(ChargeAsap());
 }
 
 TEST_F(TestLightsManagerUVP, ChargeAsapStaysOffWithReactionsDisabled)
 {
-  PublishFor(ChargeAsap(false), std::chrono::milliseconds(1500));
-  EXPECT_TRUE(requests_.empty());
+  Publish(BatteryProtectionMsg::STATE_CHARGE_ASAP, false);
+  EXPECT_FALSE(ChargeAsap());
 }
 
-TEST_F(TestLightsManagerUVP, NothingWhileOkOrUvp)
+TEST_F(TestLightsManagerUVP, ChargeAsapClearsWithTheProtection)
 {
-  auto msg = ChargeAsap(true);
-  msg.state = BatteryProtectionMsg::STATE_OK;
-  PublishFor(msg, std::chrono::milliseconds(1000));
-  msg.state = BatteryProtectionMsg::STATE_UVP;
-  PublishFor(msg, std::chrono::milliseconds(1000));
-  EXPECT_TRUE(requests_.empty());
+  Publish(BatteryProtectionMsg::STATE_CHARGE_ASAP, true);
+  ASSERT_TRUE(ChargeAsap());
+  Publish(BatteryProtectionMsg::STATE_OK, true);
+  EXPECT_FALSE(ChargeAsap());
+}
+
+TEST_F(TestLightsManagerUVP, ChargeAsapClearsOnStaleData)
+{
+  Publish(BatteryProtectionMsg::STATE_CHARGE_ASAP, true);
+  ASSERT_TRUE(ChargeAsap());
+  SpinFor(std::chrono::milliseconds(3200));
+  EXPECT_FALSE(ChargeAsap());
 }
 
 int main(int argc, char ** argv)

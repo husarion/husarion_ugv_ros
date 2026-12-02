@@ -55,7 +55,7 @@ Node responsible for managing Bumper Lights animation scheduling.
 - `ros_plugin_libs` [*list*, default: **Empty list**]: List with names of ROS plugins that are used in a BT project.
 - `startup_services` [*list*, default: **[lights/set_animation]**]: Services to wait for once at startup. The default is the one the default tree calls. An empty list skips the wait. The node answers its parameter services while it waits.
 - `timer_frequency` [*float*, default: **10.0**]: Frequency **[Hz]** at which lights tree will be ticked.
-- `uvp_enable` [*bool*, default: **true**]: Shows the CHARGE_ASAP animation while the battery undervoltage protection asks to charge. Not a launch argument. See [Battery Undervoltage Protection](./CONFIGURATION.md#battery-undervoltage-protection-uvp).
+- `uvp_enable` [*bool*, default: **true**]: Shows the CRITICAL_BATTERY animation while the battery undervoltage protection asks to charge, whatever the charge percentage. Not a launch argument. See [Battery Undervoltage Protection](./CONFIGURATION.md#battery-undervoltage-protection-uvp).
 
 ### safety_manager_node
 

@@ -56,7 +56,7 @@ The battery undervoltage protection makes the robot react before the battery's B
 | ---- | -------- |
 | Hardware system (`ros2_control`) | In `STOP` mode latches the e-stop at the UVP trip and holds it. Works with `disable_manager:=true`. |
 | Safety manager | Optional AUX power off at the trip, the stop timeout T and the UVP shutdown. |
-| Lights manager | The CHARGE_ASAP animation. |
+| Lights manager | The CRITICAL_BATTERY animation from the CHARGE_ASAP threshold on. |
 
 **STOP mode** (default): at the UVP trip the e-stop latches. The e-stop can be reset with `hardware/e_stop_reset` as usual, with all its checks - the protection never releases it itself. Whenever the e-stop is released while UVP is latched, whatever released it, a drive window of `uvp.drive_window_s` (60 s) opens so the robot can reach a charger, and at its end the e-stop latches again. Every later release opens a new window. If the robot does not charge within `uvp.stop_timeout_min` (T, 5 min) from the trip, it shuts down. Charging cancels T. UVP itself stays latched until the battery charges with its voltage back above the threshold plus the hysteresis, or the robot reboots. If the charging stops while UVP is still latched, a full T starts again. The battery driver counts T, from the trip or from the end of the last charge, so a restart of the safety manager neither extends nor shortens it. With `uvp.aux_off_at_trip` the AUX power goes off at the trip, as soon as the hardware system offers `hardware/aux_power_enable`, and again when the safety manager restarts while UVP is latched, also if it was switched back on in between. The AUX power is cut without a shutdown of what it feeds, so enable it only when no user computer runs from it.
 
@@ -64,7 +64,7 @@ The battery undervoltage protection makes the robot react before the battery's B
 
 **Stale data.** The protection acts on the last `battery/protection` message, and the battery driver publishes it at least once a second. When it stops, the last state holds: a latched UVP stays latched, an OK never trips. Charging no longer holds the shutdown once the data is over 3 s old, as nothing confirms it any more: T, or the 10 s of `SHUTDOWN` mode, then counts from the last message that reported charging, and the "Battery protection reaction" diagnostic task reports an ERROR. The lights manager stops the CHARGE_ASAP animation on stale data.
 
-**`uvp.reactions_enabled: false`** in the battery driver's YAML turns every reaction off, on both thresholds and in both modes - no e-stop, no shutdown, no AUX power off and no CHARGE_ASAP animation. Detection, the `battery/protection` topic and a permanent WARN in the diagnostics stay. This is the way to turn the protection off: with `uvp.enable: false` the topic stops, and the hardware system and the safety manager report missing protection data as an ERROR. `uvp.stop_timeout_min: 998` does the same; the value is kept for compatibility with existing configurations. On a robot whose battery data comes from the motor controllers (no ADC), charging cannot be detected, so the reactions are always off there.
+**`uvp.reactions_enabled: false`** in the battery driver's YAML turns every reaction off, on both thresholds and in both modes - no e-stop, no shutdown, no AUX power off and no CRITICAL_BATTERY animation from the protection. Detection, the `battery/protection` topic and a permanent WARN in the diagnostics stay. This is the way to turn the protection off: with `uvp.enable: false` the topic stops, and the hardware system and the safety manager report missing protection data as an ERROR. `uvp.stop_timeout_min: 998` does the same; the value is kept for compatibility with existing configurations. On a robot whose battery data comes from the motor controllers (no ADC), charging cannot be detected, so the reactions are always off there.
 
 The UVP shutdown sequence is: the user computers from `shutdown_hosts.yaml`, each waited for at most `uvp.shutdown_hosts_timeout_s` (10 s) or its own `timeout` if shorter, then the AUX power off, then the `Shutdown` tree of the BehaviorTree project as in any other shutdown, a custom one included, which powers the Built-in Computer off. With the shipped tree, the user computers that are already down are skipped there; one that did not shut down within the capped wait gets its own `timeout` again. While UVP is latched, every shutdown takes this sequence, including the one at a dead battery and the power button. The UVP part is built into the safety manager, so a custom `safety_bt_project_path` does not have to provide it. It needs the `shutdown_hosts_from_file_bt_node` and `call_set_bool_service_bt_node` plugins: without them only the `Shutdown` tree runs and the diagnostics report an ERROR.
 
@@ -73,6 +73,8 @@ The UVP shutdown sequence is: the user computers from `shutdown_hosts.yaml`, eac
 > The wait for the user computers in a shutdown that is not a UVP shutdown is the per-host `timeout` in [`shutdown_hosts.yaml`](./config/shutdown_hosts.yaml), 10 s in the shipped file. It is not a UVP setting.
 
 The battery dead shutdown (battery health DEAD, below 27 V for over 2 s) is not part of the protection and stays active in every mode, also with the reactions off.
+
+**Lights.** The protection has no animation of its own. From the CHARGE_ASAP threshold on, the lights tree shows CRITICAL_BATTERY even when the Battery percentage is still above `battery.percent.threshold.critical`, so the battery warning has one ladder: LOW_BATTERY, then CRITICAL_BATTERY. A custom lights tree has to read the `charge_asap` blackboard entry the same way as [`lights.xml`](./behavior_trees/lights.xml) does, otherwise it keeps going by the percentage alone.
 
 ### Behaviour with both EMU settings
 
@@ -134,6 +136,7 @@ Default blackboard entries:
 - `battery_percent_round` [*string*, default: **None**] Battery percentage rounded to a value specified with `~lights/update_charging_anim_step` parameter and cast to string.
 - `battery_health` [*unsigned*, default: **None**]: the current Battery health state.
 - `battery_status` [*unsigned*, default: **None**]: the current Battery status.
+- `charge_asap` [*bool*, default: **false**]: the battery undervoltage protection asks to charge (CHARGE_ASAP or UVP, reactions on, data not stale). The shipped tree then shows CRITICAL_BATTERY whatever the Battery percentage is. Always false with `uvp_enable` off.
 - `charging_anim_percent` [*string*, default: **None**]: the charging animation Battery percentage value, cast to a string.
 - `current_anim_id` [*int*, default: **-1**]: ID of currently displayed state animation.
 - `current_battery_anim_id` [*int*, default: **-1**]: ID of currently displayed battery animation.

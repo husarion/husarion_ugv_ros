@@ -36,10 +36,11 @@ namespace husarion_ugv_manager
 {
 
 static_assert(ChargeAsapIndicator::kStateChargeAsap == BatteryProtectionMsg::STATE_CHARGE_ASAP);
+static_assert(ChargeAsapIndicator::kStateUvp == BatteryProtectionMsg::STATE_UVP);
 
 namespace
 {
-// The stale check and the period must not stop when the ROS time does.
+// The stale check must not stop when the ROS time does.
 std::int64_t SteadyNowNs()
 {
   return std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -105,12 +106,9 @@ void LightsManagerNode::Initialize()
     timer_period, std::bind(&LightsManagerNode::LightsTreeTimerCB, this));
 
   if (this->params_.uvp_enable) {
-    set_animation_client_ = this->create_client<SetLEDAnimationSrv>("lights/set_animation");
     protection_sub_ = this->create_subscription<BatteryProtectionMsg>(
       "battery/protection", rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable(),
       std::bind(&LightsManagerNode::ProtectionCB, this, _1));
-    charge_asap_timer_ = this->create_wall_timer(
-      std::chrono::milliseconds(200), std::bind(&LightsManagerNode::ChargeAsapTimerCB, this));
   }
 
   RCLCPP_INFO(this->get_logger(), "Initialized successfully.");
@@ -158,6 +156,7 @@ std::map<std::string, std::any> LightsManagerNode::CreateLightsInitialBlackboard
     {"current_anim_id", undefined_anim_id},
     {"current_battery_anim_id", undefined_anim_id},
     {"current_error_anim_id", undefined_anim_id},
+    {"charge_asap", false},
     {"CRITICAL_BATTERY_THRESHOLD_PERCENT", critical_battery_threshold_percent},
     {"LOW_BATTERY_ANIM_PERIOD", low_battery_anim_period},
     {"LOW_BATTERY_THRESHOLD_PERCENT", low_battery_threshold_percent},
@@ -228,36 +227,15 @@ void LightsManagerNode::ProtectionCB(const BatteryProtectionMsg::SharedPtr msg)
   charge_asap_indicator_.SetProtection(msg->state, msg->reactions_enabled, SteadyNowNs());
 }
 
-void LightsManagerNode::ChargeAsapTimerCB()
-{
-  // Without the lights driver the requests would pile up in the client. The indicator is not
-  // updated meanwhile, so the first flash comes as soon as the driver is there.
-  if (!set_animation_client_->service_is_ready()) {
-    return;
-  }
-  if (!charge_asap_indicator_.Update(SteadyNowNs())) {
-    return;
-  }
-
-  auto request = std::make_shared<SetLEDAnimationSrv::Request>();
-  request->animation.id = LEDAnimationMsg::CHARGE_ASAP;
-  request->animation.param = "";
-  request->repeating = false;
-  set_animation_client_->async_send_request(
-    request, [this](rclcpp::Client<SetLEDAnimationSrv>::SharedFuture future) {
-      const auto response = future.get();
-      if (!response->success) {
-        RCLCPP_WARN_STREAM_THROTTLE(
-          this->get_logger(), *this->get_clock(), 60000,
-          "Failed to show the charge ASAP animation: " << response->message);
-      }
-    });
-}
-
 void LightsManagerNode::LightsTreeTimerCB()
 {
   if (!SystemReady()) {
     return;
+  }
+
+  if (protection_sub_) {
+    lights_tree_manager_->GetBlackboard()->set<bool>(
+      "charge_asap", charge_asap_indicator_.Active(SteadyNowNs()));
   }
 
   lights_tree_manager_->TickOnce();

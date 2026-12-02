@@ -1,4 +1,4 @@
-// Copyright 2026 Husarion sp. z o.o.
+// Copyright 2026 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -23,66 +23,54 @@ using husarion_ugv_manager::ChargeAsapIndicator;
 namespace
 {
 constexpr std::int64_t kMs = 1000000;
+constexpr std::uint8_t kStateUnknown = 0;
 constexpr std::uint8_t kStateOk = 1;
-constexpr std::uint8_t kStateUvp = 3;
 }  // namespace
 
-TEST(TestChargeAsapIndicator, NothingWithoutData)
+TEST(TestChargeAsapIndicator, InactiveWithoutData)
 {
   ChargeAsapIndicator indicator;
-  EXPECT_FALSE(indicator.Update(0));
+  EXPECT_FALSE(indicator.Active(0));
 }
 
-TEST(TestChargeAsapIndicator, PlaysOnlyWithReactionsEnabled)
+TEST(TestChargeAsapIndicator, ActiveOnlyWithReactionsEnabled)
 {
   ChargeAsapIndicator indicator;
   indicator.SetProtection(ChargeAsapIndicator::kStateChargeAsap, false, 0);
-  EXPECT_FALSE(indicator.Update(10 * kMs));
+  EXPECT_FALSE(indicator.Active(10 * kMs));
 
   indicator.SetProtection(ChargeAsapIndicator::kStateChargeAsap, true, 20 * kMs);
-  EXPECT_TRUE(indicator.Update(30 * kMs));
+  EXPECT_TRUE(indicator.Active(30 * kMs));
 }
 
-TEST(TestChargeAsapIndicator, OnlyInChargeAsap)
+TEST(TestChargeAsapIndicator, ActiveInChargeAsapAndUvp)
 {
   ChargeAsapIndicator indicator;
-  for (const auto state : {kStateOk, kStateUvp}) {
+  for (const auto state : {kStateUnknown, kStateOk}) {
     indicator.SetProtection(state, true, 0);
-    EXPECT_FALSE(indicator.Update(10 * kMs));
+    EXPECT_FALSE(indicator.Active(10 * kMs));
+  }
+  for (const auto state : {ChargeAsapIndicator::kStateChargeAsap, ChargeAsapIndicator::kStateUvp}) {
+    indicator.SetProtection(state, true, 0);
+    EXPECT_TRUE(indicator.Active(10 * kMs));
   }
 }
 
-TEST(TestChargeAsapIndicator, RepeatsEveryPeriod)
-{
-  ChargeAsapIndicator indicator;
-  int sent = 0;
-  for (std::int64_t t = 0; t < 20000 * kMs; t += 200 * kMs) {
-    indicator.SetProtection(ChargeAsapIndicator::kStateChargeAsap, true, t);
-    sent += indicator.Update(t) ? 1 : 0;
-  }
-  // At 0, 5, 10 and 15 s.
-  EXPECT_EQ(4, sent);
-}
-
-TEST(TestChargeAsapIndicator, StopsWhenCleared)
+TEST(TestChargeAsapIndicator, ClearsWithTheProtection)
 {
   ChargeAsapIndicator indicator;
   indicator.SetProtection(ChargeAsapIndicator::kStateChargeAsap, true, 0);
-  EXPECT_TRUE(indicator.Update(0));
+  EXPECT_TRUE(indicator.Active(0));
   indicator.SetProtection(kStateOk, true, 100 * kMs);
-  EXPECT_FALSE(indicator.Update(200 * kMs));
-
-  // Back in CHARGE_ASAP: shown at once, not a period after the last one.
-  indicator.SetProtection(ChargeAsapIndicator::kStateChargeAsap, true, 300 * kMs);
-  EXPECT_TRUE(indicator.Update(300 * kMs));
+  EXPECT_FALSE(indicator.Active(200 * kMs));
 }
 
-TEST(TestChargeAsapIndicator, StopsOnStaleData)
+TEST(TestChargeAsapIndicator, InactiveOnStaleData)
 {
   ChargeAsapIndicator indicator;
   indicator.SetProtection(ChargeAsapIndicator::kStateChargeAsap, true, 0);
-  EXPECT_TRUE(indicator.Update(0));
-  EXPECT_FALSE(indicator.Update(5000 * kMs));
+  EXPECT_TRUE(indicator.Active(3000 * kMs));
+  EXPECT_FALSE(indicator.Active(3001 * kMs));
 }
 
 int main(int argc, char ** argv)

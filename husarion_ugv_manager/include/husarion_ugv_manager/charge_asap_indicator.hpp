@@ -1,4 +1,4 @@
-// Copyright 2026 Husarion sp. z o.o.
+// Copyright 2026 Husarion S.A.
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -22,18 +22,17 @@ namespace husarion_ugv_manager
 {
 
 /**
- * @brief Decides when the lights manager shows the CHARGE_ASAP animation.
+ * @brief Tells the lights tree when the battery protection asks to charge.
  *
- * The animation sits on the alert layer of the lights, above the battery animations and below the
- * error ones. That layer plays an animation once, so it is sent again every period for as long as
- * the battery protection reports CHARGE_ASAP with its reactions on. Stale protection data stops it.
+ * The tree then shows CRITICAL_BATTERY whatever the charge percentage says: the protection goes by
+ * the voltage, and one battery warning that escalates reads better than a second one beside it. A
+ * tripped protection counts too, so the warning does not drop at the trip. Stale data stops it.
  */
 class ChargeAsapIndicator
 {
 public:
   static constexpr std::uint8_t kStateChargeAsap = 2;
-  // Longer than the animation, so the alert layer never queues it twice.
-  static constexpr std::int64_t kPeriodNs = 5'000'000'000;
+  static constexpr std::uint8_t kStateUvp = 3;
   static constexpr std::int64_t kStaleNs = 3'000'000'000;
 
   void SetProtection(
@@ -44,27 +43,16 @@ public:
     received_ns_ = now_ns;
   }
 
-  // True when the animation is due now. Counts it as sent.
-  bool Update(const std::int64_t now_ns)
+  bool Active(const std::int64_t now_ns) const
   {
-    const bool active = received_ns_.has_value() && now_ns - received_ns_.value() <= kStaleNs &&
-                        state_ == kStateChargeAsap && reactions_enabled_;
-    if (!active) {
-      last_sent_ns_.reset();
-      return false;
-    }
-    if (last_sent_ns_.has_value() && now_ns - last_sent_ns_.value() < kPeriodNs) {
-      return false;
-    }
-    last_sent_ns_ = now_ns;
-    return true;
+    return received_ns_.has_value() && now_ns - received_ns_.value() <= kStaleNs &&
+           (state_ == kStateChargeAsap || state_ == kStateUvp) && reactions_enabled_;
   }
 
 private:
   std::uint8_t state_ = 0;
   bool reactions_enabled_ = false;
   std::optional<std::int64_t> received_ns_;
-  std::optional<std::int64_t> last_sent_ns_;
 };
 
 }  // namespace husarion_ugv_manager

@@ -19,7 +19,7 @@ launch:
       choice:
         - value: DEBUG
         - value: INFO
-        - value: WARNING
+        - value: WARN
         - value: ERROR
         - value: FATAL
 
@@ -39,7 +39,7 @@ launch:
       value: $(eval "'INFO' if '$(var log_level)' == 'DEBUG' else '$(var log_level)'")
 
   - node:
-      pkg: nmea_navsat_driver
+      pkg: husarion_ugv_localization
       exec: nmea_socket_driver
       name: nmea_navsat_driver
       namespace: $(var namespace)

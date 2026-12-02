@@ -19,6 +19,14 @@ launch:
       description: Path to the common configuration directory.
 
   - arg:
+      name: launch_gamepad
+      default: 'True'
+      description: Launch gamepad node.
+      choice:
+        - value: 'True'
+        - value: 'False'
+
+  - arg:
       name: disable_manager
       default: 'False'
       description: Enable or disable manager_bt_node.
@@ -33,7 +41,7 @@ launch:
       choice:
         - value: DEBUG
         - value: INFO
-        - value: WARNING
+        - value: WARN
         - value: ERROR
         - value: FATAL
 
@@ -148,4 +156,4 @@ launch:
         - name: common_dir_path
           value: $(var common_dir_path)
         - name: launch_gamepad
-          value: 'True'
+          value: $(var launch_gamepad)

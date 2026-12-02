@@ -19,7 +19,7 @@ launch:
       choice:
         - value: DEBUG
         - value: INFO
-        - value: WARNING
+        - value: WARN
         - value: ERROR
         - value: FATAL
 

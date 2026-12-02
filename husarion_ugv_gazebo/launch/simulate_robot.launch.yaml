@@ -27,7 +27,7 @@ launch:
         - value: 'False'
 
   - arg:
-      name: battery_config_path
+      name: gz_battery_config_path
       default: $(var husarion_ugv_gazebo_common_dir)/config/battery_plugin.yaml
       description: Path to the Ignition LinearBatteryPlugin configuration file. This configuration
         is intended for use in simulations only.
@@ -58,7 +58,7 @@ launch:
       choice:
         - value: DEBUG
         - value: INFO
-        - value: WARNING
+        - value: WARN
         - value: ERROR
         - value: FATAL
 

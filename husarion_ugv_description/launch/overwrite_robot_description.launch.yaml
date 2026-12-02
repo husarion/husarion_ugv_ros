@@ -18,7 +18,7 @@ launch:
         else '$(find-pkg-share husarion_ugv_controller)'")
 
   - arg:
-      name: battery_config_path
+      name: gz_battery_config_path
       default: ''
       description: Path to the Ignition LinearBatteryPlugin configuration file. This configuration
         is intended for use in simulations only.
@@ -104,7 +104,7 @@ launch:
       name: xacro_shell_cmd
       value: 'xacro "$(var urdf_xacro)" use_sim:=$(var use_sim) wheel_config_file:="$(var
         wheel_config_path)" controller_config_file:="$(var controller_config_path)" battery_config_file:="$(var
-        battery_config_path)" imu_xyz:="$(var imu_xyz)" imu_rpy:="$(var imu_rpy)" namespace:=''$(var
+        gz_battery_config_path)" imu_xyz:="$(var imu_xyz)" imu_rpy:="$(var imu_rpy)" namespace:=''$(var
         namespace)'' components_config_path:="$(var components_config_path)" > "$(var rendered_robot_description)"'
 
   - let:

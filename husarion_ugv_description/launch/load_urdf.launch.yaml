@@ -8,7 +8,7 @@ launch:
         from <common_dir_path>/<package_name>/ instead of the package share dir.
 
   - arg:
-      name: battery_config_path
+      name: gz_battery_config_path
       default: ''
       description: Path to the Ignition LinearBatteryPlugin configuration file. This configuration
         is intended for use in simulations only.
@@ -33,6 +33,22 @@ launch:
       name: use_madgwick_filter
       default: 'False'
       description: Determine orientation from IMU
+      choice:
+        - value: 'True'
+        - value: 'False'
+
+  - arg:
+      name: use_mag
+      default: 'True'
+      description: Use the IMU magnetometer in the Madgwick filter.
+      choice:
+        - value: 'True'
+        - value: 'False'
+
+  - arg:
+      name: e_stop_reset_while_charging
+      default: 'False'
+      description: Allow an e-stop reset while the robot is connected to a charger.
       choice:
         - value: 'True'
         - value: 'False'
@@ -87,7 +103,7 @@ launch:
       choice:
         - value: DEBUG
         - value: INFO
-        - value: WARNING
+        - value: WARN
         - value: ERROR
         - value: FATAL
 
@@ -145,8 +161,9 @@ launch:
               - name: robot_description
                 value: $(command "xacro $(var urdf_xacro) use_sim:=$(var use_sim) wheel_config_file:=$(var
                   wheel_config_path) controller_config_file:=$(var rendered_controller_config)
-                  battery_config_file:=$(var battery_config_path) imu_xyz:='$(var imu_xyz)'
+                  battery_config_file:=$(var gz_battery_config_path) imu_xyz:='$(var imu_xyz)'
                   imu_rpy:='$(var imu_rpy)' namespace:=$(var namespace) components_config_path:=$(var
-                  components_config_path) use_madgwick_filter:=$(var use_madgwick_filter)")
+                  components_config_path) use_madgwick_filter:=$(var use_madgwick_filter) use_mag:=$(var use_mag) e_stop_reset_while_charging:=$(var
+                  e_stop_reset_while_charging)")
               - name: frame_prefix
                 value: $(var namespace_ext)

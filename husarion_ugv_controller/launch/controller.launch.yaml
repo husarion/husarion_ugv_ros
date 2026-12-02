@@ -45,13 +45,19 @@ launch:
       description: Path to controller configuration file.
 
   - arg:
+      name: controller_overlay_config_path
+      default: $(find-pkg-share husarion_ugv_controller)/config/controller_overlay.yaml
+      description: Path to a parameter file that ros2_control_node loads after controller_config_path,
+        so its values override the ones there.
+
+  - arg:
       name: log_level
       default: INFO
       description: Logging level
       choice:
         - value: DEBUG
         - value: INFO
-        - value: WARNING
+        - value: WARN
         - value: ERROR
         - value: FATAL
 
@@ -97,17 +103,20 @@ launch:
   - executable:
       cmd: bash -c $(var render_controller_config_cmd)
 
-  - include:
-      file: $(find-pkg-share husarion_ugv_description)/launch/load_urdf.launch.yaml
-      arg:
-        - name: namespace
-          value: $(var namespace)
-        - name: robot_model
-          value: $(var robot_model)
-        - name: log_level
-          value: $(var log_level)
-        - name: use_madgwick_filter
-          value: $(var use_madgwick_filter)
+  # Scoped: load_urdf declares arguments that must not leak into later includes.
+  - group:
+      children:
+        - include:
+            file: $(find-pkg-share husarion_ugv_description)/launch/load_urdf.launch.yaml
+            arg:
+              - name: namespace
+                value: $(var namespace)
+              - name: robot_model
+                value: $(var robot_model)
+              - name: log_level
+                value: $(var log_level)
+              - name: use_madgwick_filter
+                value: $(var use_madgwick_filter)
 
   - let:
       name: rcl_log_level
@@ -174,7 +183,7 @@ launch:
               twist_mux_controller
               --activate-as-group
               --controller-manager controller_manager
-              --controller-manager-timeout 10
+              --controller-manager-timeout 90
               --ros-args
               --log-level $(var log_level)
               --log-level rcl:=$(var rcl_log_level)

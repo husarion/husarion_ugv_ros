@@ -19,7 +19,7 @@ launch:
       choice:
         - value: DEBUG
         - value: INFO
-        - value: WARNING
+        - value: WARN
         - value: ERROR
         - value: FATAL
 
@@ -36,6 +36,11 @@ launch:
         - value: 'True'
         - value: 'False'
 
+  - arg:
+      name: joy_dev
+      default: /dev/input/js0
+      description: Path to the joystick device file used by the joy_linux node
+
   - let:
       name: joy2twist_params_file
       value: $(var husarion_ugv_teleop_common_dir)/config/joy2twist_$(env ROBOT_MODEL_NAME
@@ -51,3 +56,5 @@ launch:
           value: $(var namespace)
         - name: joy2twist_params_file
           value: $(var joy2twist_params_file)
+        - name: joy_dev
+          value: $(var joy_dev)

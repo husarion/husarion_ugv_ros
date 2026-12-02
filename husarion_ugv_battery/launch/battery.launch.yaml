@@ -15,7 +15,7 @@ launch:
   - arg:
       name: battery_config_path
       default: $(var husarion_ugv_battery_common_dir)/config/battery.yaml
-      description: Specify the path to the battery driver configuration file.
+      description: Path to the battery driver configuration file.
 
   - arg:
       name: log_level
@@ -24,7 +24,7 @@ launch:
       choice:
         - value: DEBUG
         - value: INFO
-        - value: WARNING
+        - value: WARN
         - value: ERROR
         - value: FATAL
 

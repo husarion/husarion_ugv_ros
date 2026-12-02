@@ -13,7 +13,7 @@ launch:
       choice:
         - value: DEBUG
         - value: INFO
-        - value: WARNING
+        - value: WARN
         - value: ERROR
         - value: FATAL
 
@@ -26,6 +26,14 @@ launch:
       name: use_sim
       default: 'False'
       description: Whether simulation is used
+
+  - arg:
+      name: use_groot
+      default: 'True'
+      description: Start the Groot2 publishers of the manager behavior trees.
+      choice:
+        - value: 'True'
+        - value: 'False'
 
   - let:
       name: husarion_ugv_manager_pkg
@@ -65,6 +73,8 @@ launch:
         - from: $(var husarion_ugv_manager_pkg)/config/lights_manager.yaml
         - name: bt_project_path
           value: $(var lights_bt_project_path)
+        - name: use_groot
+          value: $(var use_groot)
       args: >
         --ros-args
         --log-level $(var log_level)
@@ -82,6 +92,8 @@ launch:
           value: $(var safety_bt_project_path)
         - name: shutdown_hosts_path
           value: $(var shutdown_hosts_config_path)
+        - name: use_groot
+          value: $(var use_groot)
       args: >
         --ros-args
         --log-level $(var log_level)

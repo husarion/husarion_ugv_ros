@@ -23,6 +23,17 @@ launch:
         in URDF. Available options can be found in manuals https://husarion.com/manuals
 
   - arg:
+      name: components_use_tf_prefix
+      default: 'False'
+      description: Prefix the frame names of components with the robot namespace. Keep 'False'
+        with the namespaced tf, where frame names are not prefixed.
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - arg:
       name: namespace
       default: $(env ROBOT_NAMESPACE '')
       description: Add namespace to all launched nodes.
@@ -90,4 +101,5 @@ launch:
         imu_xyz:='$(env ROBOT_IMU_LOCALIZATION_X 0.168) $(env ROBOT_IMU_LOCALIZATION_Y 0.028) $(env ROBOT_IMU_LOCALIZATION_Z 0.083)'
         imu_rpy:='$(env ROBOT_IMU_ORIENTATION_R 3.14) $(env ROBOT_IMU_ORIENTATION_P -1.57) $(env ROBOT_IMU_ORIENTATION_Y 0.0)'
         namespace:='$(var namespace)'
-        components_config_path:='$(var components_config_path)'")
+        components_config_path:='$(var components_config_path)'
+        components_use_tf_prefix:=$(var components_use_tf_prefix)")

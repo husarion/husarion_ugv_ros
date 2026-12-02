@@ -16,6 +16,7 @@
 # limitations under the License.
 
 import yaml
+from husarion_ugv_utils.config_file import ConfigFile
 from husarion_ugv_utils.logging import limit_log_level_to_info
 from launch import LaunchDescription
 from launch.actions import (
@@ -46,17 +47,6 @@ def generate_launch_description():
         default_value="",
         description="Path to the common configuration directory.",
     )
-    husarion_ugv_controller_common_dir = PythonExpression(
-        [
-            "'",
-            common_dir_path,
-            "/husarion_ugv_controller' if '",
-            common_dir_path,
-            "' else '",
-            FindPackageShare("husarion_ugv_controller"),
-            "'",
-        ]
-    )
 
     robot_model = LaunchConfiguration("robot_model")
     declare_robot_model_arg = DeclareLaunchArgument(
@@ -86,12 +76,10 @@ def generate_launch_description():
     controller_config_path = LaunchConfiguration("controller_config_path")
     declare_controller_config_path_arg = DeclareLaunchArgument(
         "controller_config_path",
-        default_value=PathJoinSubstitution(
-            [
-                husarion_ugv_controller_common_dir,
-                "config",
-                PythonExpression(["'", wheel_type, "_controller.yaml'"]),
-            ]
+        default_value=ConfigFile(
+            common_dir_path,
+            "husarion_ugv_controller",
+            ["config", PythonExpression(["'", wheel_type, "_controller.yaml'"])],
         ),
         description=(
             "Path to controller configuration file. By default, it is located in"

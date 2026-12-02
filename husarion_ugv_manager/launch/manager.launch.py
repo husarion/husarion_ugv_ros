@@ -14,6 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from husarion_ugv_utils.config_file import ConfigFile
 from husarion_ugv_utils.logging import limit_log_level_to_info
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
@@ -22,7 +23,6 @@ from launch.substitutions import (
     EnvironmentVariable,
     LaunchConfiguration,
     PathJoinSubstitution,
-    PythonExpression,
 )
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -37,25 +37,17 @@ def generate_launch_description():
         default_value="",
         description="Path to the common configuration directory.",
     )
-    husarion_ugv_manager_common_dir = PythonExpression(
-        [
-            "'",
-            common_dir_path,
-            "/husarion_ugv_manager' if '",
-            common_dir_path,
-            "' else '",
-            FindPackageShare("husarion_ugv_manager"),
-            "'",
-        ]
-    )
 
     husarion_ugv_manager_pkg = FindPackageShare("husarion_ugv_manager")
 
     lights_bt_project_path = LaunchConfiguration("lights_bt_project_path")
     declare_lights_bt_project_path_arg = DeclareLaunchArgument(
         "lights_bt_project_path",
-        default_value=PathJoinSubstitution(
-            [husarion_ugv_manager_common_dir, "behavior_trees", "LightsBT.btproj"]
+        default_value=ConfigFile(
+            common_dir_path,
+            "husarion_ugv_manager",
+            ["behavior_trees", "LightsBT.btproj"],
+            companions=[["behavior_trees", "lights.xml"]],
         ),
         description="Path to BehaviorTree project file, responsible for lights management.",
     )
@@ -95,12 +87,8 @@ def generate_launch_description():
     shutdown_hosts_config_path = LaunchConfiguration("shutdown_hosts_config_path")
     declare_shutdown_hosts_config_path_arg = DeclareLaunchArgument(
         "shutdown_hosts_config_path",
-        default_value=PathJoinSubstitution(
-            [
-                husarion_ugv_manager_common_dir,
-                "config",
-                "shutdown_hosts.yaml",
-            ]
+        default_value=ConfigFile(
+            common_dir_path, "husarion_ugv_manager", ["config", "shutdown_hosts.yaml"]
         ),
         description="Path to file with list of hosts to request shutdown.",
     )

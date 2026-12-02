@@ -148,5 +148,36 @@ def test_controller_overlay_reaches_ros2_control_node(tmp_path):
         assert "lock_memory: true" in file.read()
 
 
+def test_empty_common_dir_uses_package_defaults(tmp_path):
+    common_dir = tmp_path / "config"
+    common_dir.mkdir()
+    commands = run_bringup({"common_dir_path": str(common_dir)})
+    find_node(commands, "ros2_control_node")
+    for cmd in commands:
+        assert not any(str(common_dir) in arg for arg in cmd), cmd
+        for path in params_files(cmd):
+            assert os.path.isfile(path), cmd
+
+
+def test_common_dir_file_overrides_only_its_default(tmp_path):
+    common_dir = tmp_path / "config"
+    share = FindPackageShare("husarion_ugv_controller").find("husarion_ugv_controller")
+    override = common_dir / "husarion_ugv_controller" / "config" / "WH01_controller.yaml"
+    override.parent.mkdir(parents=True)
+    marker = "# common_dir_path override"
+    override.write_text(
+        pathlib.Path(share, "config", "WH01_controller.yaml").read_text() + f"\n{marker}\n"
+    )
+    commands = run_bringup({"common_dir_path": str(common_dir)})
+    # ReplaceString hands ros2_control_node a namespaced copy, so the content tells the file.
+    files = params_files(find_node(commands, "ros2_control_node"))
+    assert any(marker in pathlib.Path(file).read_text() for file in files), files
+    for cmd in commands:
+        assert not any(
+            str(common_dir) in arg and arg != str(override) and str(override) not in arg
+            for arg in cmd
+        ), cmd
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-v"]))

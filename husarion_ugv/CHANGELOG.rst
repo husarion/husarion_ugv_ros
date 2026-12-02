@@ -4,6 +4,10 @@ Changelog for package husarion_ugv
 
 Forthcoming
 -----------
+* driver config is read from the image, and a file in ``common_dir_path`` (``/config`` in the
+  hardware image) overrides only the default it replaces. A missing file no longer stops the
+  launch, and deleting an override restores the default
+* hardware image: a start no longer copies the default config into an empty ``/config``
 * hardware image: ``/ros2_ws/src`` and ``build/`` are gone and the install space is no longer
   symlinked, so a file bind-mounted over ``/ros2_ws/src`` is ignored. Mount it over
   ``/ros2_ws/install/<pkg>/share/<pkg>/`` instead. The C toolchain and the build-only dependencies

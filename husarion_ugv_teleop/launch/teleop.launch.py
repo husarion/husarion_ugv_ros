@@ -14,6 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from husarion_ugv_utils.config_file import ConfigFile
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
@@ -58,17 +59,6 @@ def generate_launch_description():
         default_value="",
         description="Path to the common configuration directory.",
     )
-    husarion_ugv_teleop_common_dir = PythonExpression(
-        [
-            "'",
-            common_dir_path,
-            "/husarion_ugv_teleop' if '",
-            common_dir_path,
-            "' else '",
-            FindPackageShare("husarion_ugv_teleop"),
-            "'",
-        ]
-    )
 
     joy_dev = LaunchConfiguration("joy_dev")
     declare_joy_dev = DeclareLaunchArgument(
@@ -88,12 +78,10 @@ def generate_launch_description():
         launch_arguments={
             "log_level": log_level,
             "namespace": namespace,
-            "joy2twist_params_file": PathJoinSubstitution(
-                [
-                    husarion_ugv_teleop_common_dir,
-                    "config",
-                    PythonExpression(["'joy2twist_", robot_model_name, ".yaml'"]),
-                ]
+            "joy2twist_params_file": ConfigFile(
+                common_dir_path,
+                "husarion_ugv_teleop",
+                ["config", PythonExpression(["'joy2twist_", robot_model_name, ".yaml'"])],
             ),
             "joy_dev": joy_dev,
         }.items(),

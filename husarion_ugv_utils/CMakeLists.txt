@@ -39,6 +39,9 @@ if(BUILD_TESTING)
   ament_add_pytest_test(${PROJECT_NAME}_test_logging
                         test/python/test_logging.py)
 
+  ament_add_pytest_test(${PROJECT_NAME}_test_config_file
+                        test/python/test_config_file.py)
+
   ament_add_gtest(${PROJECT_NAME}_test_common_utilities
                   test/test_common_utilities.cpp)
   target_link_libraries(${PROJECT_NAME}_test_common_utilities ${PROJECT_NAME})

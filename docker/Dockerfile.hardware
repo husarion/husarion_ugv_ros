@@ -107,6 +107,8 @@ FROM runtime-deps
 
 STOPSIGNAL SIGINT
 
+LABEL com.husarion.ugv.config-model=overrides
+
 COPY --from=builder /ros2_ws/install /ros2_ws/install
 COPY --from=sources /version.txt /version.txt
 

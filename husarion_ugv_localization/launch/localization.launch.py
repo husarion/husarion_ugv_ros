@@ -14,6 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from husarion_ugv_utils.config_file import ConfigFile
 from husarion_ugv_utils.logging import limit_log_level_to_info
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
@@ -101,23 +102,12 @@ def generate_launch_description():
         default_value="",
         description="Path to the common configuration directory.",
     )
-    husarion_ugv_localization_common_dir = PythonExpression(
-        [
-            "'",
-            common_dir_path,
-            "/husarion_ugv_localization' if '",
-            common_dir_path,
-            "' else '",
-            FindPackageShare("husarion_ugv_localization"),
-            "'",
-        ]
-    )
 
     localization_config_path = LaunchConfiguration("localization_config_path")
     declare_localization_config_path_arg = DeclareLaunchArgument(
         "localization_config_path",
-        default_value=PathJoinSubstitution(
-            [husarion_ugv_localization_common_dir, "config", localization_config_filename]
+        default_value=ConfigFile(
+            common_dir_path, "husarion_ugv_localization", ["config", localization_config_filename]
         ),
         description="Specify the path to the localization configuration file.",
     )

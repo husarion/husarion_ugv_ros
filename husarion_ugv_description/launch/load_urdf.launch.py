@@ -17,6 +17,7 @@
 
 import os
 
+from husarion_ugv_utils.config_file import ConfigFile
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.substitutions import (
@@ -40,20 +41,6 @@ def generate_launch_description():
         description="Path to the common configuration directory.",
     )
 
-    description_pkg = FindPackageShare("husarion_ugv_description")
-    description_common_dir = PythonExpression(
-        [
-            "'",
-            common_dir_path,
-            "/husarion_ugv_description",
-            "' if '",
-            common_dir_path,
-            "' else '",
-            description_pkg,
-            "'",
-        ]
-    )
-
     gz_battery_config_path = LaunchConfiguration("gz_battery_config_path")
     declare_gz_battery_config_path_arg = DeclareLaunchArgument(
         "gz_battery_config_path",
@@ -67,7 +54,9 @@ def generate_launch_description():
     components_config_path = LaunchConfiguration("components_config_path")
     declare_components_config_path_arg = DeclareLaunchArgument(
         "components_config_path",
-        default_value=PathJoinSubstitution([description_common_dir, "config", "components.yaml"]),
+        default_value=ConfigFile(
+            common_dir_path, "husarion_ugv_description", ["config", "components.yaml"]
+        ),
         description=(
             "Specify file which contains components. These components will be included in URDF."
             "Available options can be found in manuals: https://husarion.com/manuals"

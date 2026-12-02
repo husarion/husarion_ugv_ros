@@ -47,6 +47,7 @@
 
       publish_rate: 100.0
       odom_frame_id: odom
+      tf_frame_prefix_enable: false
       base_frame_id: base_link
       # vx, vy measured experimentally. vyaw: wheel yaw rate vs gyro while turning on a Lynx,
       # 0.05 rad/s RMS even with the multipliers above, because the skid-steer ICR changes

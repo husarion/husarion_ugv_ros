@@ -22,6 +22,16 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  docker-scripts:
+    name: Test docker scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Test update_config_directory
+        run: bash docker/test/test_update_config_directory.sh
+
   build-and-test:
     name: Run unit tests ${{ matrix.ros_distro }} ${{ matrix.build_type }} build type
     runs-on: ubuntu-latest

@@ -53,13 +53,21 @@ cd docker/demo
    ```
 
    > [!NOTE]
-   > `update_config_directory` copies every default into `/config`, which turns all of them into overrides: later image updates no longer change those files. A `/config` filled by an older image works the same way. Delete the copies you did not change to get the defaults back.
+   > `update_config_directory` copies every default into `/config`, which turns all of them into overrides: later image updates no longer change those files. A `/config` filled by an older image works the same way. Delete the copies you did not change to get the defaults back. `update_config_directory --missing-only` copies only the files missing from `/config` and never overwrites one.
 
 2. Activate Panther
 
    ```bash
    docker compose -f compose.hardware.yaml up
    ```
+
+   Extra bringup launch arguments can be passed in the `BRINGUP_EXTRA_ARGS` variable. They are appended to the default arguments, and the last value given for an argument wins, so they can also override a default such as `launch_gamepad:=false`:
+
+   ```bash
+   BRINGUP_EXTRA_ARGS="log_level:=WARN wheel_type:=WH05" docker compose -f compose.hardware.yaml up
+   ```
+
+   Compose reads the variable from the shell or from a `.env` file next to the compose file (a line `BRINGUP_EXTRA_ARGS=log_level:=WARN wheel_type:=WH05`), not from the service's `env_file`.
 
 3. Launch Visualization on PC
 

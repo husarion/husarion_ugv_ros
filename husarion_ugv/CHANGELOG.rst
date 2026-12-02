@@ -18,6 +18,9 @@ Forthcoming
   after a process dies, delivers large samples whole and no longer splits after a cold boot
 * hardware image: the controller_manager statistics threads no longer poll at 2 kHz while nobody
   subscribes to the statistics topics
+* ``update_config_directory --missing-only`` copies only the files missing from ``/config`` and
+  never overwrites one. ``update_config_directory`` re-owns only what it writes and ``/config`` itself, no longer all
+  of ``/config``, and refuses unknown arguments
 
 2.3.2 (2026-06-25)
 ------------------

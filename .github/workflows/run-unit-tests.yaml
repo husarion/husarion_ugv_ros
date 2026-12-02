@@ -79,8 +79,9 @@ jobs:
 
       # action-ros-ci clones this repo again under a random src/<prefix>/ directory on every
       # run, which changes every compile path and defeats ccache. "paths" builds our packages
-      # from the stable actions/checkout copy instead; src/* and src/*/* pick up the .repos
-      # dependencies but stop short of the random clone, which sits one level deeper.
+      # from the stable actions/checkout copy instead (ros_ws lives inside it, hence ../);
+      # src/* and src/*/* pick up the .repos dependencies but stop short of the random clone,
+      # which sits one level deeper.
       - name: Build and test
         uses: ros-tooling/action-ros-ci@v0.4
         id: build_test
@@ -90,7 +91,7 @@ jobs:
           colcon-defaults: |
             {
               "build": {
-                "paths": ["src/*", "src/*/*", "${{ github.workspace }}/husarion_ugv*"],
+                "paths": ["src/*", "src/*/*", "../husarion_ugv*"],
                 "packages-up-to": ["husarion_ugv"],
                 "cmake-args": [
                   "-DCMAKE_BUILD_TYPE=Release",
@@ -99,7 +100,7 @@ jobs:
                 ]
               },
               "test": {
-                "paths": ["src/*", "src/*/*", "${{ github.workspace }}/husarion_ugv*"],
+                "paths": ["src/*", "src/*/*", "../husarion_ugv*"],
                 "packages-up-to": ["husarion_ugv"],
                 "packages-select-regex": ["husarion_ugv*"]
               }

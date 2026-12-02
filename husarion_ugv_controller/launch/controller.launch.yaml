@@ -64,7 +64,8 @@ launch:
   - arg:
       name: namespace
       default: $(env ROBOT_NAMESPACE '')
-      description: Add namespace to all launched nodes.
+      description: Robot namespace, used to render the <namespace>/ placeholders in the controller
+        configs.
 
   - arg:
       name: use_sim
@@ -126,7 +127,6 @@ launch:
       unless: $(var use_sim)
       pkg: controller_manager
       exec: ros2_control_node
-      namespace: $(var namespace)
       on_exit: shutdown
       param:
         - from: $(var rendered_controller_config)
@@ -169,7 +169,6 @@ launch:
       if: $(var overlay_has_params)
       pkg: controller_manager
       exec: spawner
-      namespace: $(var namespace)
       args: >
         joint_state_broadcaster
         drive_controller
@@ -196,7 +195,6 @@ launch:
       unless: $(var overlay_has_params)
       pkg: controller_manager
       exec: spawner
-      namespace: $(var namespace)
       args: >
         joint_state_broadcaster
         drive_controller

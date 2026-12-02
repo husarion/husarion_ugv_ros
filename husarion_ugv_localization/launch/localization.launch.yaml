@@ -49,11 +49,6 @@ launch:
         - value: FATAL
 
   - arg:
-      name: namespace
-      default: $(env ROBOT_NAMESPACE '')
-      description: Add namespace to all launched nodes.
-
-  - arg:
       name: use_ekf
       default: 'True'
       description: Enable or disable EKF.
@@ -101,12 +96,9 @@ launch:
       pkg: robot_localization
       exec: ekf_node
       name: ekf_filter
-      namespace: $(var namespace)
       if: $(var use_ekf)
       param:
         - from: $(var localization_config_path)
-        - name: tf_prefix
-          value: $(var namespace)
       remap:
         - from: /diagnostics
           to: diagnostics
@@ -123,20 +115,23 @@ launch:
         --log-level $(var log_level)
         --log-level rcl:=$(var rcl_log_level)
 
-  - include:
-      file: $(find-pkg-share husarion_ugv_localization)/launch/nmea_navsat.launch.yaml
+  # Scoped, so the empty namespace stays in this group.
+  - group:
       if: $(var launch_nmea_gps)
+      children:
+        - include:
+            file: $(find-pkg-share husarion_ugv_localization)/launch/nmea_navsat.launch.yaml
+            arg:
+              - name: namespace
+                value: ''
 
   - node:
       pkg: robot_localization
       exec: navsat_transform_node
       name: navsat_transform
-      namespace: $(var namespace)
       if: $(var fuse_gps)
       param:
         - from: $(var localization_config_path)
-        - name: tf_prefix
-          value: $(var namespace)
       remap:
         - from: imu
           to: imu/data

@@ -4,9 +4,7 @@ The package contains a launch file and source files used to run the robot simula
 
 ## Launch Files
 
-- `spawn_robot.launch.yaml`: Responsible for spawning the robot in the simulator.
-- `simulate_robot.launch.yaml`: Responsible for giving birth to the robot and simulating its physical behavior, such as driving, displaying data, etc.
-- `simulate_multiple_robots.launch.py`: Similar to the above with logic allowing you to quickly add a swarm of robots.
+- `spawn_robot.launch.yaml`: Spawns one robot in a running simulation and starts its driver stack, RViz and teleoperation in the robot namespace. Include it once per robot to simulate several robots.
 - **`simulation.launch.yaml`**: A target file that runs the gazebo simulator that adds and simulates the robot's behavior in accordance with the given arguments.
 
 ### Worlds

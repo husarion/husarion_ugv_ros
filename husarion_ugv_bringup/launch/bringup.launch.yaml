@@ -35,6 +35,16 @@ launch:
         - value: 'False'
         - value: 'false'
 
+  - arg:
+      name: common_dir_path
+      default: ''
+      description: Directory with configuration overrides, <common_dir_path>/<package>/<path>.
+
+  - arg:
+      name: namespace
+      default: $(env ROBOT_NAMESPACE '')
+      description: Namespace of all launched nodes and of their tf and tf_static topics.
+
   - let:
       name: hw_config_correct
       value: $(env ROBOT_HW_CONFIG_CORRECT false)
@@ -71,11 +81,27 @@ launch:
   - group:
       if: $(var hw_config_correct)
       children:
+        - push_ros_namespace:
+            namespace: $(var namespace)
+
+        - set_remap:
+            from: /diagnostics
+            to: diagnostics
+        - set_remap:
+            from: /tf
+            to: tf
+        - set_remap:
+            from: /tf_static
+            to: tf_static
+
         - include:
             file: $(find-pkg-share husarion_ugv_controller)/launch/controller.launch.yaml
 
         - include:
             file: $(find-pkg-share husarion_ugv_diagnostics)/launch/system_monitor.launch.yaml
+
+        - include:
+            file: $(find-pkg-share husarion_ugv_teleop)/launch/teleop.launch.yaml
 
         - timer:
             period: 10.0
@@ -89,6 +115,3 @@ launch:
                   unless: $(var disable_manager)
               - include:
                   file: $(find-pkg-share husarion_ugv_localization)/launch/localization.launch.yaml
-
-  - include:
-      file: $(find-pkg-share husarion_ugv_teleop)/launch/teleop.launch.yaml

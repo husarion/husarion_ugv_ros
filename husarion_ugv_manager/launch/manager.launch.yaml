@@ -18,11 +18,6 @@ launch:
         - value: FATAL
 
   - arg:
-      name: namespace
-      default: $(env ROBOT_NAMESPACE '')
-      description: Add namespace to all launched nodes.
-
-  - arg:
       name: use_sim
       default: 'False'
       description: Whether simulation is used
@@ -71,7 +66,6 @@ launch:
       pkg: husarion_ugv_manager
       exec: lights_manager_node
       name: lights_manager
-      namespace: $(var namespace)
       param:
         - from: $(var husarion_ugv_manager_pkg)/config/lights_manager.yaml
         - name: bt_project_path
@@ -87,7 +81,6 @@ launch:
       pkg: husarion_ugv_manager
       exec: safety_manager_node
       name: safety_manager
-      namespace: $(var namespace)
       unless: $(var use_sim)
       param:
         - from: $(var husarion_ugv_manager_pkg)/config/safety_manager.yaml

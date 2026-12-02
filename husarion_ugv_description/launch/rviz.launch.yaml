@@ -4,7 +4,8 @@ launch:
   - arg:
       name: namespace
       default: $(env ROBOT_NAMESPACE '')
-      description: Add namespace to all launched nodes.
+      description: Namespace pushed by this launch file. Empty when it is included from a launch
+        file that already pushes the robot namespace.
 
   - arg:
       name: rviz_config
@@ -25,14 +26,17 @@ launch:
       name: use_sim_time
       value: $(var use_sim)
 
-  - let:
-      name: ns_slash
-      value: $(eval "'$(var namespace)' + '/' if '$(var namespace)' else ''")
-
-  - node:
-      pkg: rviz2
-      exec: rviz2
-      namespace: $(var namespace)
-      args: >-
-        -d $(command "$(find-pkg-prefix husarion_ugv_utils)/lib/husarion_ugv_utils/render_template
-        '$(var rviz_config)' '<namespace>/=$(var ns_slash)' '<namespace>=$(var namespace)'")
+  - group:
+      children:
+        - push_ros_namespace:
+            namespace: $(var namespace)
+        - set_remap:
+            from: /tf
+            to: tf
+        - set_remap:
+            from: /tf_static
+            to: tf_static
+        - node:
+            pkg: rviz2
+            exec: rviz2
+            args: -d $(var rviz_config)

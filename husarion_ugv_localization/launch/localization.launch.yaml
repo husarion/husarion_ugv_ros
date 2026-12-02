@@ -41,11 +41,6 @@ launch:
         - value: FATAL
 
   - arg:
-      name: namespace
-      default: $(env ROBOT_NAMESPACE '')
-      description: Add namespace to all launched nodes.
-
-  - arg:
       name: use_ekf
       default: 'True'
       description: Enable or disable EKF.
@@ -107,12 +102,9 @@ launch:
       pkg: robot_localization
       exec: ekf_node
       name: ekf_filter
-      namespace: $(var namespace)
       if: $(var use_ekf)
       param:
         - from: $(var localization_config_path)
-        - name: tf_prefix
-          value: $(var namespace)
       remap:
         - from: /diagnostics
           to: diagnostics
@@ -133,19 +125,21 @@ launch:
       pkg: husarion_ugv_localization
       exec: zero_velocity_detector
       name: zero_velocity_detector
-      namespace: $(var namespace)
       if: $(var use_ekf)
-      param:
-        - name: tf_prefix
-          value: $(var namespace)
       args: >
         --ros-args
         --log-level $(var log_level)
         --log-level rcl:=$(var rcl_log_level)
 
-  - include:
-      file: $(find-pkg-share husarion_ugv_localization)/launch/nmea_navsat.launch.yaml
+  # Scoped, so the empty namespace stays in this group.
+  - group:
       if: $(var use_nmea)
+      children:
+        - include:
+            file: $(find-pkg-share husarion_ugv_localization)/launch/nmea_navsat.launch.yaml
+            arg:
+              - name: namespace
+                value: ''
 
   - group:
       if: $(var use_global)
@@ -154,11 +148,8 @@ launch:
             pkg: robot_localization
             exec: ekf_node
             name: ekf_filter_global
-            namespace: $(var namespace)
             param:
               - from: $(var global_localization_config_path)
-              - name: tf_prefix
-                value: $(var namespace)
               - name: publish_tf
                 value: $(var publish_map_tf_bool)
             remap:
@@ -183,11 +174,8 @@ launch:
             pkg: husarion_ugv_localization
             exec: gps_localization
             name: gps_localization
-            namespace: $(var namespace)
             param:
               - from: $(var global_localization_config_path)
-              - name: tf_prefix
-                value: $(var namespace)
             remap:
               - from: /diagnostics
                 to: diagnostics

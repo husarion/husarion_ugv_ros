@@ -39,20 +39,32 @@ launch:
         - value: 'False'
         - value: 'false'
 
-  - include:
-      file: $(find-pkg-share husarion_ugv_description)/launch/load_urdf.launch.yaml
+  - group:
+      children:
+        - push_ros_namespace:
+            namespace: $(var namespace)
+        - set_remap:
+            from: /tf
+            to: tf
+        - set_remap:
+            from: /tf_static
+            to: tf_static
 
-  - include:
-      file: $(find-pkg-share husarion_ugv_description)/launch/rviz.launch.yaml
+        - node:
+            pkg: joint_state_publisher
+            exec: joint_state_publisher
+            if: $(var use_joint_state_publisher)
 
-  - node:
-      pkg: joint_state_publisher
-      exec: joint_state_publisher
-      namespace: $(var namespace)
-      if: $(var use_joint_state_publisher)
+        - node:
+            pkg: joint_state_publisher_gui
+            exec: joint_state_publisher_gui
+            if: $(var use_joint_state_publisher_gui)
 
-  - node:
-      pkg: joint_state_publisher_gui
-      exec: joint_state_publisher_gui
-      namespace: $(var namespace)
-      if: $(var use_joint_state_publisher_gui)
+        - include:
+            file: $(find-pkg-share husarion_ugv_description)/launch/load_urdf.launch.yaml
+
+        - include:
+            file: $(find-pkg-share husarion_ugv_description)/launch/rviz.launch.yaml
+            arg:
+              - name: namespace
+                value: ''

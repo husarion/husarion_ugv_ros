@@ -21,6 +21,8 @@ The graph below represents Husarion UVG ROS system. Some topics and services hav
 
 Below is information about the physical robot API. For the simulation, topics and services are identical to the physical robot, but due to certain limitations, not all interfaces are present in the simulation.
 
+All nodes, topics and services live in the robot namespace (`namespace` launch argument, `ROBOT_NAMESPACE` by default), including `tf` and `tf_static`. TF frame names are not prefixed (`base_link`, `odom`). A global `/tf` with prefixed frames for several robots comes from the airlock's `tf.merged` mode, not from the driver.
+
 | Symbol | Meaning                         |
 | ------ | ------------------------------- |
 | 🤖      | Available for physical robot    |
@@ -95,9 +97,9 @@ Below is information about the physical robot API. For the simulation, topics an
 | ✅   | ✅   | `robot_description`           | Contains information about robot description from URDF file. <br/> [*std_msgs/String*](https://docs.ros2.org/latest/api/std_msgs/msg/String.html)                                                                                                                                                                                                                         |
 | ✅   | ❌   | `system_status`               | State of the system, including Built-in Computer's CPU temperature and load. <br/> [*husarion_ugv_msgs/SystemStatus*](husarion_ugv_msgs/msg/SystemStatus.msg)                                                                                                                                                                                                                |
 | ✅   | ✅   | `twist_mux_controller/source` | Publishes the source of the active velocity command. The default values for Husarion UGVs are: `manual`, `autonomous`, `unknown`, `not_published`. <br/> [*std_msgs/String*](https://docs.ros2.org/latest/api/std_msgs/msg/String.html) |
-| ✅   | ✅   | `/tf`                         | Transforms of robot system.<br/> [*tf2_msgs/TFMessage*](https://docs.ros2.org/latest/api/tf2_msgs/msg/TFMessage.html)                                                                                                                                                                                                                                                     |
+| ✅   | ✅   | `tf`                          | Transforms of robot system, frames without namespace prefix.<br/> [*tf2_msgs/TFMessage*](https://docs.ros2.org/latest/api/tf2_msgs/msg/TFMessage.html)                                                                                                                                                                                                                                                     |
 | ❌   | ✅   | `/tf_gt`                      | Ground truth transform of robot system. Provides transform from `world` to `base_link` frame.<br/> [*tf2_msgs/TFMessage*](https://docs.ros2.org/latest/api/tf2_msgs/msg/TFMessage.html)                                                                                                                                                                                                                                                     |
-| ✅   | ✅   | `/tf_static`                  | Static transforms of robot system.<br/> [*tf2_msgs/TFMessage*](https://docs.ros2.org/latest/api/tf2_msgs/msg/TFMessage.html)                                                                                                                                                                                                                                              |
+| ✅   | ✅   | `tf_static`                   | Static transforms of robot system, frames without namespace prefix.<br/> [*tf2_msgs/TFMessage*](https://docs.ros2.org/latest/api/tf2_msgs/msg/TFMessage.html)                                                                                                                                                                                                                                              |
 
 #### Hidden topics
 

@@ -100,6 +100,7 @@ public:
   MOCK_METHOD(void, EStopTrigger, (), (override));
   MOCK_METHOD(void, EStopReset, (), (override));
   MOCK_METHOD(void, InterruptEStopReset, (), (override));
+  MOCK_METHOD(void, ClearEStopResetInterrupt, (), (override));
   MOCK_METHOD(bool, MotorPowerEnable, (const bool), (override));
   MOCK_METHOD(bool, FanEnable, (const bool), (override));
   MOCK_METHOD(bool, AUXPowerEnable, (const bool), (override));

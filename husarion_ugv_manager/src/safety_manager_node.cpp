@@ -408,8 +408,11 @@ std::int64_t SafetyManagerNode::SteadyNowNs()
 
 bool SafetyManagerNode::UseUVPShutdown(const bool uvp_requested) const
 {
+  // The latest sample counts too: a power button pressed after a trip arrived but before the UVP
+  // timer latched it still takes the UVP sequence.
   return uvp_shutdown_tree_manager_ &&
-         (uvp_requested || (uvp_reaction_ && uvp_reaction_->Latched()));
+         (uvp_requested || (uvp_reaction_ && uvp_reaction_->Latched()) ||
+          UvpReaction::Latches(uvp_input_));
 }
 
 void SafetyManagerNode::DiagnoseUVP(diagnostic_updater::DiagnosticStatusWrapper & status)
@@ -429,11 +432,11 @@ void SafetyManagerNode::DiagnoseUVP(diagnostic_updater::DiagnosticStatusWrapper 
     message = seconds_to_shutdown.has_value()
                 ? "Battery undervoltage: the robot shuts down unless it charges."
                 : "Battery undervoltage: the shutdown waits while the robot charges.";
-  } else if (
-    uvp_input_.received && uvp_input_.state == UvpReactionInput::kStateUvp &&
-    !uvp_input_.reactions_enabled) {
+  } else if (uvp_input_.received && !uvp_input_.reactions_enabled) {
     level = diagnostic_updater::DiagnosticStatusWrapper::WARN;
-    message = "Battery undervoltage, reactions disabled: " + uvp_reactions_disabled_reason_;
+    message = uvp_input_.state == UvpReactionInput::kStateUvp
+                ? "Battery undervoltage, reactions disabled: " + uvp_reactions_disabled_reason_
+                : "Battery protection reactions disabled: " + uvp_reactions_disabled_reason_;
   }
   status.add(
     "UVP shutdown sequence",

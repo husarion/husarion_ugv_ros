@@ -357,10 +357,12 @@ TEST_F(TestSafetyManagerUVP, DiagnosticsReportTheLatchAndTheData)
   EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::OK, status.level);
 
   protection_pub_->publish(Uvp(BatteryProtectionMsg::MODE_STOP, 5.0f));
-  ASSERT_TRUE(
-    SpinUntil([this]() { return node_->UseUVPShutdown(false); }, std::chrono::seconds(2)));
+  ASSERT_TRUE(SpinUntil(
+    [this]() {
+      return node_->DiagnoseUVP().level == diagnostic_updater::DiagnosticStatusWrapper::WARN;
+    },
+    std::chrono::seconds(2)));
   status = node_->DiagnoseUVP();
-  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::WARN, status.level);
   bool has_age = false;
   bool has_countdown = false;
   for (const auto & kv : status.values) {
@@ -431,6 +433,21 @@ TEST_F(TestSafetyManagerUVP, ReactionsOffKeepTheNormalSequence)
   io_state_pub_->publish(io_state);
   ASSERT_TRUE(SpinUntil([this]() { return node_->stops > 0; }, std::chrono::seconds(2)));
   EXPECT_TRUE(RanNormalSequence());
+}
+
+TEST_F(TestSafetyManagerUVP, ReactionsOffWarnWithoutATrip)
+{
+  Create(true);
+  auto msg = Uvp(BatteryProtectionMsg::MODE_STOP, 5.0f);
+  msg.state = BatteryProtectionMsg::STATE_OK;
+  msg.reactions_enabled = false;
+  protection_pub_->publish(msg);
+  ASSERT_TRUE(SpinUntil(
+    [this]() {
+      return node_->DiagnoseUVP().level == diagnostic_updater::DiagnosticStatusWrapper::WARN;
+    },
+    std::chrono::seconds(2)));
+  EXPECT_EQ(0u, node_->DiagnoseUVP().message.rfind("Battery protection reactions disabled", 0));
 }
 
 TEST_F(TestSafetyManagerUVP, MissingPluginsFallBackToTheNormalSequence)

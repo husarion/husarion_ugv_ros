@@ -100,6 +100,11 @@ public:
 
   UvpReactionActions Update(const UvpReactionInput & input, const std::int64_t now_ns);
 
+  static bool Latches(const UvpReactionInput & input)
+  {
+    return input.received && input.state == UvpReactionInput::kStateUvp && input.reactions_enabled;
+  }
+
   // True while a trip with reactions holds: every shutdown then takes the UVP sequence.
   bool Latched() const { return latched_; }
   std::optional<double> SecondsToShutdown(const std::int64_t now_ns) const;

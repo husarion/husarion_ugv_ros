@@ -198,9 +198,9 @@ bool EStop::TriggerEStopFromUVP()
   uvp_triggers_unapplied_++;
   gpio_controller_->InterruptEStopReset();
 
-  // A GPIO reset can hold the mutex for up to 200 ms, and an interrupt that lands between its two
-  // waits is not seen. The control loop must not wait for it: a reset that holds the mutex applies
-  // the trigger before it releases it, and otherwise the next cycle tries again.
+  // The interrupt ends a GPIO reset that holds the mutex, but the control loop must not wait even
+  // for that: a reset that holds the mutex applies the trigger before it releases it, and
+  // otherwise the next cycle tries again.
   std::unique_lock<std::mutex> e_stop_lck(e_stop_manipulation_mtx_, std::try_to_lock);
   if (!e_stop_lck.owns_lock()) {
     return false;
@@ -306,6 +306,9 @@ void EStop::ResetEStopImpl(const std::uint64_t triggers_before)
   }
   bool gpio_reset_ran = false;
   try {
+    // Cleared before the check: a trigger counts itself before it interrupts, so one the check
+    // does not see interrupts the GPIO reset, and one it sees refuses the reset here.
+    gpio_controller_->ClearEStopResetInterrupt();
     if (TriggerSince(triggers_before)) {
       throw std::runtime_error(
         "E-stop reset refused: the E-stop was triggered while the reset was pending (trigger "

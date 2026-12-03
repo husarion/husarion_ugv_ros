@@ -250,8 +250,7 @@ TEST_F(TestEStop, ResetRefusedWhileTriggerIsPending)
 
 TEST_F(TestEStop, ResetRefusedWhenTriggeredDuringGPIOReset)
 {
-  // A trigger whose interrupt reached the GPIO reset before it started waiting is not seen by the
-  // GPIO reset itself. The count catches it.
+  // A GPIO reset that finishes although a trigger came during it. The count catches it.
   std::future<void> trigger;
   EXPECT_CALL(*gpio_controller_, EStopReset()).WillOnce(Invoke([&]() {
     trigger = std::async(std::launch::async, [&]() { e_stop_->TriggerEStop(); });
@@ -262,6 +261,18 @@ TEST_F(TestEStop, ResetRefusedWhenTriggeredDuringGPIOReset)
   EXPECT_THROW(e_stop_->ResetEStop(), std::runtime_error);
   ASSERT_TRUE(trigger.valid());
   EXPECT_NO_THROW(trigger.get());
+}
+
+TEST_F(TestEStop, ResetClearsAnEarlierInterruptBeforeTheGPIOReset)
+{
+  // The interrupt of a trigger from before the reset must not end the GPIO reset, and one that
+  // comes after the clear must, so the clear comes first.
+  e_stop_->TriggerEStop();
+
+  testing::InSequence sequence;
+  EXPECT_CALL(*gpio_controller_, ClearEStopResetInterrupt()).Times(1);
+  EXPECT_CALL(*gpio_controller_, EStopReset()).Times(1);
+  EXPECT_NO_THROW(e_stop_->ResetEStop());
 }
 
 TEST_F(TestEStop, ResetAfterEarlierTrigger)

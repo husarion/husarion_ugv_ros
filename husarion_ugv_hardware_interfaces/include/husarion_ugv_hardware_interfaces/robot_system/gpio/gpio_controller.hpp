@@ -181,6 +181,12 @@ public:
   virtual void InterruptEStopReset() {};
 
   /**
+   * @brief Drops an interrupt left over from before a reset. The caller clears first and checks
+   * for a trigger after, so a trigger it does not see still interrupts the reset that follows.
+   */
+  virtual void ClearEStopResetInterrupt() {};
+
+  /**
    * @brief This method sets the provided callback function to be executed upon GPIO edge events.
    *
    * @param callback The callback function to handle GPIO edge events.
@@ -329,6 +335,7 @@ public:
   static const std::vector<GPIOInfo> & GetGPIOConfigInfoStorage();
 
   void InterruptEStopReset() override;
+  void ClearEStopResetInterrupt() override;
 
 protected:
   std::unique_ptr<Watchdog> watchdog_;
@@ -344,7 +351,8 @@ private:
    *
    * This method is designed to block execution for the specified timeout duration. It also
    * monitors for an interruption signal which, if received, will cause the method to return
-   * early. The interruption is controlled by the `should_abort_e_stop_reset_` flag.
+   * early. The interruption is controlled by the `should_abort_e_stop_reset_` flag, which stays
+   * set until ClearEStopResetInterrupt(), so an interrupt from before the wait ends it at once.
    *
    * @param timeout Duration to wait for in milliseconds.
    * @return `true` if the wait completed without interruption, `false` if an interruption was

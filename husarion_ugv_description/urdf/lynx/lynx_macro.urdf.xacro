@@ -122,6 +122,9 @@
           <param name="rpdo_dispatch_cpu">0</param>
           <param name="gpio_watchdog_cpu">3</param>
           <param name="gpio_monitor_cpu">3</param>
+          <!-- The safety watchdog stops when the control loop did not run for this long, 0 to
+            not check. The read period stayed under 11 ms on a loaded Lynx (2026-12-03) -->
+          <param name="control_loop_watchdog_timeout_ms">100</param>
 
           <!-- The e-stop guard of the battery undervoltage protection, not a launch argument -->
           <param name="uvp_enable">true</param>

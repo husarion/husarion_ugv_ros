@@ -326,6 +326,60 @@ TEST(TestWatchdog, TurnOffWhenOffAndTurnOnWhenOn)
   EXPECT_FALSE(recorder.LastValue());
 }
 
+TEST(TestWatchdog, StopsWhenTheControlLoopStopsKicking)
+{
+  auto gpio_driver = std::make_shared<MockGPIODriver::NiceMock>();
+  ON_CALL(*gpio_driver, IsPinAvailable(GPIOPin::WATCHDOG)).WillByDefault(testing::Return(true));
+  WatchdogPinRecorder recorder(*gpio_driver);
+
+  husarion_ugv_hardware_interfaces::Watchdog watchdog(
+    gpio_driver, husarion_ugv_hardware_interfaces::Watchdog::kWatchdogSchedPriority, -1,
+    husarion_ugv_hardware_interfaces::Watchdog::kPeriod, std::chrono::milliseconds(60));
+  EXPECT_TRUE(watchdog.TurnOn());
+
+  // Kicked like the control loop does it, the heartbeat goes on well past the timeout.
+  const auto kick_until = std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
+  while (std::chrono::steady_clock::now() < kick_until) {
+    watchdog.Kick();
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  EXPECT_TRUE(watchdog.IsWatchdogEnabled());
+  EXPECT_GT(recorder.Writes(), 10);
+
+  testing::internal::CaptureStderr();
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  while (watchdog.IsWatchdogEnabled() && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  const auto stopped_after = std::chrono::steady_clock::now() - kick_until;
+  EXPECT_FALSE(watchdog.IsWatchdogEnabled());
+  EXPECT_LT(stopped_after, std::chrono::milliseconds(300));
+
+  // TurnOff() returns once the heartbeat has driven the pin low.
+  EXPECT_TRUE(watchdog.TurnOff());
+  EXPECT_FALSE(recorder.LastValue());
+  EXPECT_NE(
+    testing::internal::GetCapturedStderr().find("the control loop did not run"), std::string::npos);
+
+  // A reset turns it on again with a full timeout, however old the last kick is.
+  const int writes = recorder.Writes();
+  EXPECT_TRUE(watchdog.TurnOn());
+  std::this_thread::sleep_for(std::chrono::milliseconds(35));
+  EXPECT_TRUE(watchdog.IsWatchdogEnabled());
+  EXPECT_GT(recorder.Writes(), writes);
+}
+
+TEST(TestWatchdog, WithoutALivenessTimeoutKicksAreNotNeeded)
+{
+  auto gpio_driver = std::make_shared<MockGPIODriver::NiceMock>();
+  ON_CALL(*gpio_driver, IsPinAvailable(GPIOPin::WATCHDOG)).WillByDefault(testing::Return(true));
+
+  husarion_ugv_hardware_interfaces::Watchdog watchdog(gpio_driver);
+  EXPECT_TRUE(watchdog.TurnOn());
+  std::this_thread::sleep_for(std::chrono::milliseconds(150));
+  EXPECT_TRUE(watchdog.IsWatchdogEnabled());
+}
+
 TEST(TestWatchdog, TurnOffDoesNotWaitOutThePeriod)
 {
   auto gpio_driver = std::make_shared<MockGPIODriver::NiceMock>();

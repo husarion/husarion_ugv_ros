@@ -94,6 +94,11 @@ Real-time thread CPUs. Each thread pins itself to the given CPU when it starts, 
 - `gpio_watchdog_cpu` [*int*, default: **-1**]: CPU of the safety watchdog thread. The thread is created once when the GPIO controller starts and parks while the e-stop is latched, so it keeps its CPU and priority across e-stop resets.
 - `gpio_monitor_cpu` [*int*, default: **-1**]: CPU of the GPIO monitor thread.
 
+Loss of motor control. A motor controller keeps its last velocity command until its own command watchdog (`RWD`, 1000 ms in the v3.0 configuration profiles) ends it, so two checks stop the robot through the safety board sooner. Neither needs the CAN bus to work, only the GPIO watchdog.
+
+- `control_loop_watchdog_timeout_ms` [*int*, default: **0**]: The safety watchdog thread stops its heartbeat when the control loop did not call `read()` for this long, and the safety board latches the e-stop. The heartbeat alone only proves that the process lives. The robot description sets 100; it is not a launch argument. 0 or a missing parameter turns the check off, and an invalid value does too, with a warning. The stop is logged on stderr, and the "E-stop" diagnostic task shows the hardware line as the source. On a Lynx a control loop held off its core kept the wheels turning for 1.0 s before this check existed (2026-12-03).
+- Velocity commands that are not written `max_write_pdo_cmds_errors_count` times in a row trigger the e-stop, for example when the CANopen master stops running its tasks. A write that only waited for an e-stop reset or a torque change, which hold the write mutex, does not count for this.
+
 E-stop
 
 - `uvp_enable` [*bool*, default: **false**]: The e-stop guard of the battery undervoltage protection. The robot description sets it to true; it is not a launch argument. In `STOP` mode the system latches the e-stop at a UVP trip reported on `battery/protection`, and after any release of the e-stop while UVP is latched it latches it again when the drive window ends, logging the window at the trigger and at the release. It never releases the e-stop itself. The "E-stop" diagnostic task shows UVP as the cause, the drive window left and an ERROR when the protection data is stale. See [Battery undervoltage protection](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp).

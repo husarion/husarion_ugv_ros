@@ -58,8 +58,12 @@ void Watchdog::PIMutex::unlock() { pthread_mutex_unlock(&mtx_); }
 
 Watchdog::Watchdog(
   std::shared_ptr<GPIODriverInterface> gpio_driver, const unsigned sched_priority, const int cpu,
-  const std::chrono::milliseconds period)
-: gpio_driver_(std::move(gpio_driver)), sched_priority_(sched_priority), cpu_(cpu), period_(period)
+  const std::chrono::milliseconds period, const std::chrono::milliseconds liveness_timeout)
+: gpio_driver_(std::move(gpio_driver)),
+  sched_priority_(sched_priority),
+  cpu_(cpu),
+  period_(period),
+  liveness_timeout_(liveness_timeout)
 {
   if (!gpio_driver_->IsPinAvailable(watchdog_pin_)) {
     throw std::runtime_error("Watchdog pin is not configured.");
@@ -105,6 +109,8 @@ bool Watchdog::TurnOn()
     if (closed_) {
       return false;
     }
+    // A reset starts with a full timeout: the last kick can be as old as the e-stop.
+    Kick();
     enabled_ = true;
   }
   NotifyAll();
@@ -121,6 +127,15 @@ bool Watchdog::TurnOff()
 
   std::unique_lock<PIMutex> lck(mtx_);
   return StopHeartbeat(lck);
+}
+
+void Watchdog::Kick()
+{
+  last_kick_ns_.store(
+    std::chrono::duration_cast<std::chrono::nanoseconds>(
+      std::chrono::steady_clock::now().time_since_epoch())
+      .count(),
+    std::memory_order_relaxed);
 }
 
 void Watchdog::Close()
@@ -189,7 +204,20 @@ void Watchdog::WatchdogThread()
     // instead of sleeping lets TurnOff stop the heartbeat at once rather than up to a period later.
     // After a missed deadline the next edge comes at once and the schedule restarts from it.
     auto deadline = std::chrono::steady_clock::now();
+    std::chrono::nanoseconds starved_for{0};
     while (enabled_ && !shutdown_) {
+      if (liveness_timeout_.count() > 0) {
+        const auto since_kick =
+          std::chrono::steady_clock::now().time_since_epoch() -
+          std::chrono::nanoseconds(last_kick_ns_.load(std::memory_order_relaxed));
+        if (since_kick > liveness_timeout_) {
+          // Turned off like TurnOff() does, so the next reset turns it on again.
+          starved_for = std::chrono::duration_cast<std::chrono::nanoseconds>(since_kick);
+          enabled_ = false;
+          break;
+        }
+      }
+
       lck.unlock();
       const bool value = gpio_driver_->IsPinActive(watchdog_pin_);
       gpio_driver_->SetPinValue(watchdog_pin_, !value);
@@ -203,6 +231,11 @@ void Watchdog::WatchdogThread()
 
     lck.unlock();
     gpio_driver_->SetPinValue(watchdog_pin_, false);
+    if (starved_for.count() > 0) {
+      std::cerr << "Safety watchdog stopped: the control loop did not run for "
+                << std::chrono::duration_cast<std::chrono::milliseconds>(starved_for).count()
+                << " ms. The safety board latches the E-stop." << std::endl;
+    }
     lck.lock();
 
     heartbeat_running_ = false;
@@ -237,11 +270,13 @@ bool GPIOControllerInterface::IsPinAvailable(const GPIOPin pin) const
 
 GPIOController::GPIOController(
   std::shared_ptr<GPIODriverInterface> gpio_driver, const unsigned watchdog_sched_priority,
-  const unsigned monitor_sched_priority, const int watchdog_cpu, const int monitor_cpu)
+  const unsigned monitor_sched_priority, const int watchdog_cpu, const int monitor_cpu,
+  const std::chrono::milliseconds control_loop_timeout)
 : watchdog_sched_priority_(watchdog_sched_priority),
   monitor_sched_priority_(monitor_sched_priority),
   watchdog_cpu_(watchdog_cpu),
-  monitor_cpu_(monitor_cpu)
+  monitor_cpu_(monitor_cpu),
+  control_loop_timeout_(control_loop_timeout)
 {
   gpio_driver_ = gpio_driver;
 
@@ -257,7 +292,9 @@ void GPIOController::Start()
   gpio_driver_->SetPinValue(GPIOPin::VMOT_ON, true);
   MotorPowerEnable(true);
 
-  watchdog_ = std::make_unique<Watchdog>(gpio_driver_, watchdog_sched_priority_, watchdog_cpu_);
+  watchdog_ = std::make_unique<Watchdog>(
+    gpio_driver_, watchdog_sched_priority_, watchdog_cpu_, Watchdog::kPeriod,
+    control_loop_timeout_);
 }
 
 void GPIOController::Stop()
@@ -392,6 +429,13 @@ void GPIOController::InterruptEStopReset()
   std::lock_guard<std::mutex> lck(e_stop_cv_mtx_);
   should_abort_e_stop_reset_ = true;
   e_stop_cv_.notify_one();
+}
+
+void GPIOController::KickWatchdog()
+{
+  if (watchdog_) {
+    watchdog_->Kick();
+  }
 }
 
 bool GPIOController::WaitFor(std::chrono::milliseconds timeout)

@@ -24,6 +24,9 @@ Basic led configuration is loaded from [`{robot_model}_animations.yaml`](config)
 |  15   | BLINKER_RIGHT     |    1     | ![BLINKER_RIGHT](.docs/blinker_right.webp)         |
 |  16   | GOAL_FAILED       |    1     | ![GOAL_FAILED](.docs/goal_failed.webp)             |
 |  17   | FLOOD_LIGHT       |    3     | ![FLOOD_LIGHT](.docs/flood_light.webp)             |
+|  18   | UVP_DRIVE_WINDOW  |    2     | ![UVP_DRIVE_WINDOW](.docs/uvp_drive_window.webp)   |
+
+UVP_DRIVE_WINDOW is shown by the lights manager during the drive window of the battery undervoltage protection: after the e-stop is released while UVP is latched in `STOP` mode, the robot may drive for a limited time before the e-stop latches again. An amber bar on all segments shrinks from full to empty over the window and blinks red at 2 Hz in its last 10 s. The bar is drawn on an opaque black background, so it hides the state animations below it, and while it shows the lights manager holds off the battery animations of its tree, which share the layer. ERROR and the alert layer (blinkers, goal animations) stay above it. The preview runs the first 50 s of a 60 s window ten times faster. The lights manager clears it when the e-stop latches again or UVP clears.
 
 The animations work on multiple layers (priorities) and can blend with each other. On a given layer, there can be only one animation at a time. Animations with a lower priority cover those with higher priority, while respecting transparency.
 
@@ -67,7 +70,7 @@ The `segments_map` section allows creating named groups of segments on which ani
 The `led_animations` section contains a list with definitions for various animations that can be displayed on the LED segments. Supported keys are:
 
 - `animations` [*list*, default: **None**]: definition of animation for each Bumper Lights. Supported keys are:
-  - `type` [*string*, default **None**]: Specifies the type of animation. Default animation types are: `husarion_ugv_lights::ImageAnimation`, `husarion_ugv_lights::MovingImageAnimation`.
+  - `type` [*string*, default **None**]: Specifies the type of animation. Default animation types are: `husarion_ugv_lights::ImageAnimation`, `husarion_ugv_lights::MovingImageAnimation`, `husarion_ugv_lights::CountdownBarAnimation`.
   - `segments` [*string*, default **None**]: Indicates which segment mapping this particular animation applies to (e.g., all, front, rear).
   - `animation` [*yaml*, default: **None**]: An animation to be displayed on segments. The keys for the configuration of different animation types are explained in detail under the [**Animation Types**](#animation-types) section.
 - `id` [*int*, default: **None**]: unique ID of an animation.
@@ -117,6 +120,18 @@ Animation of type `husarion_ugv_lights::MovingImageAnimation`, returns frames to
   <source media="(prefers-color-scheme: light)" srcSet=".docs/MovingImageAnimationLight.png" />
   <img alt="MovingImageAnimation" src=".docs/MovingImageAnimation.png" />
 </picture>
+
+#### CountdownBarAnimation
+
+Animation of type `husarion_ugv_lights::CountdownBarAnimation`, a bar on an opaque black background that shrinks from full to empty as a countdown runs out. The countdown is given in `param` as `"<remaining_s> <total_s>"`, e.g. `"45.0 60.0"`, and starts when the animation is set. The bar starts at the first LED of each segment. In the last `warning_time` seconds the bar turns `warning_color` and blinks. When the countdown is over, the frames are transparent.
+
+A `param` that cannot be parsed is rejected, so the `lights/set_animation` call fails and the layer keeps what it showed. A `remaining_s` above `total_s` shows a full bar that starts shrinking once the remaining time drops below `total_s`, a `total_s` that is not positive is replaced by `remaining_s`, and a `remaining_s` that is not positive shows nothing. Set it with `repeating: true`: one loop of the animation lasts `duration`, and the countdown carries on over the loops, so it can be longer than the 10 s limit of a single animation. Extends `Animation` with keys:
+
+- `duration` [*float*, default: **1.0**]: length of one loop. Unlike the other animation types, it is optional.
+- `color` [*int*, default: **0xFFAA00**]: color of the bar, in HEX format.
+- `warning_color` [*int*, default: **0xFF0000**]: color of the blinking bar in the warning time, in HEX format.
+- `warning_time` [*float*, default: **10.0**]: remaining time [in s] from which the bar blinks. `0` turns the blink off.
+- `blink_frequency` [*float*, default: **2.0**]: blink frequency [in Hz] in the warning time. It has to be positive and at most half the controller frequency.
 
 ## Defining Animations
 

@@ -92,7 +92,7 @@ lights_manager:
   uvp_enable:
     type: bool
     default_value: true
-    description: Show the CRITICAL_BATTERY animation while the battery undervoltage protection on battery/protection asks to charge.
+    description: Show the CRITICAL_BATTERY animation while the battery undervoltage protection on battery/protection asks to charge, and the UVP_DRIVE_WINDOW countdown during its drive window.
 
   timer_frequency:
     type: double

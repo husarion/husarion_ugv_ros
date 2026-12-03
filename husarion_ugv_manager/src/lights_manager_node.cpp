@@ -18,8 +18,10 @@
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <iomanip>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -37,6 +39,8 @@ namespace husarion_ugv_manager
 
 static_assert(ChargeAsapIndicator::kStateChargeAsap == BatteryProtectionMsg::STATE_CHARGE_ASAP);
 static_assert(ChargeAsapIndicator::kStateUvp == BatteryProtectionMsg::STATE_UVP);
+static_assert(DriveWindowIndicator::kStateUvp == BatteryProtectionMsg::STATE_UVP);
+static_assert(DriveWindowIndicator::kModeStop == BatteryProtectionMsg::MODE_STOP);
 
 namespace
 {
@@ -109,6 +113,9 @@ void LightsManagerNode::Initialize()
     protection_sub_ = this->create_subscription<BatteryProtectionMsg>(
       "battery/protection", rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable(),
       std::bind(&LightsManagerNode::ProtectionCB, this, _1));
+    set_animation_client_ = this->create_client<SetLEDAnimationSrv>("lights/set_animation");
+    drive_window_timer_ = this->create_wall_timer(
+      std::chrono::milliseconds(100), std::bind(&LightsManagerNode::DriveWindowTimerCB, this));
   }
 
   RCLCPP_INFO(this->get_logger(), "Initialized successfully.");
@@ -157,6 +164,7 @@ std::map<std::string, std::any> LightsManagerNode::CreateLightsInitialBlackboard
     {"current_battery_anim_id", undefined_anim_id},
     {"current_error_anim_id", undefined_anim_id},
     {"charge_asap", false},
+    {"uvp_drive_window", false},
     {"CRITICAL_BATTERY_THRESHOLD_PERCENT", critical_battery_threshold_percent},
     {"LOW_BATTERY_ANIM_PERIOD", low_battery_anim_period},
     {"LOW_BATTERY_THRESHOLD_PERCENT", low_battery_threshold_percent},
@@ -220,11 +228,61 @@ void LightsManagerNode::BatteryCB(const BatteryStateMsg::SharedPtr battery_state
 void LightsManagerNode::EStopCB(const BoolMsg::SharedPtr e_stop)
 {
   lights_tree_manager_->GetBlackboard()->set<bool>("e_stop_state", e_stop->data);
+  drive_window_indicator_.SetEStop(e_stop->data, SteadyNowNs());
 }
 
 void LightsManagerNode::ProtectionCB(const BatteryProtectionMsg::SharedPtr msg)
 {
   charge_asap_indicator_.SetProtection(msg->state, msg->reactions_enabled, SteadyNowNs());
+  drive_window_indicator_.SetProtection(
+    msg->state, msg->mode, msg->reactions_enabled, msg->drive_window_s, msg->trip_id);
+}
+
+void LightsManagerNode::DriveWindowTimerCB()
+{
+  if (!set_animation_client_->service_is_ready()) {
+    return;
+  }
+  const auto command = drive_window_indicator_.Update(SteadyNowNs());
+  if (!command.has_value()) {
+    return;
+  }
+
+  // The countdown shares the battery layer, so the battery animations of the tree hold off until
+  // it is cleared.
+  if (command->show) {
+    lights_tree_manager_->GetBlackboard()->set<bool>("uvp_drive_window", true);
+  }
+
+  std::ostringstream param;
+  param << std::fixed << std::setprecision(2) << command->remaining_s << " " << command->total_s;
+  auto request = std::make_shared<SetLEDAnimationSrv::Request>();
+  request->animation.id = LEDAnimationMsg::UVP_DRIVE_WINDOW;
+  request->animation.param = param.str();
+  request->repeating = true;
+
+  RCLCPP_INFO_STREAM(
+    this->get_logger(), (command->show ? "Showing" : "Clearing")
+                          << " the UVP drive window countdown (" << param.str() << ").");
+
+  set_animation_client_->async_send_request(
+    request,
+    [this, command = command.value()](rclcpp::Client<SetLEDAnimationSrv>::SharedFuture future) {
+      const auto response = future.get();
+      if (!response->success) {
+        RCLCPP_WARN_STREAM_THROTTLE(
+          this->get_logger(), *this->get_clock(), 60000,
+          "Failed to set the UVP drive window animation: " << response->message);
+        drive_window_indicator_.Resend(command, SteadyNowNs());
+        return;
+      }
+      // Only now, so a battery animation sent by the tree cannot be overwritten by the clear.
+      if (!command.show) {
+        auto blackboard = lights_tree_manager_->GetBlackboard();
+        blackboard->set<bool>("uvp_drive_window", false);
+        blackboard->set<int>("current_battery_anim_id", -1);
+      }
+    });
 }
 
 void LightsManagerNode::LightsTreeTimerCB()

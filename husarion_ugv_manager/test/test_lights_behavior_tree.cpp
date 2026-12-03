@@ -54,6 +54,7 @@ public:
   ~LightsManagerNodeWrapper() {}
 
   BT::NodeStatus GetTreeStatus() { return this->lights_tree_manager_->GetTreeStatus(); }
+  BT::Blackboard::Ptr GetBlackboard() { return this->lights_tree_manager_->GetBlackboard(); }
 };
 
 class TestLightsBehaviorTree : public testing::Test
@@ -270,6 +271,21 @@ TEST_F(TestLightsBehaviorTree, LowBattery)
     std::chrono::milliseconds(static_cast<unsigned>(kLowBatteryAnimPeriod * 1000)));
   ASSERT_TRUE(SpinWhileRunning());
   EXPECT_EQ(current_battery_anim_id, LEDAnimationMsg::LOW_BATTERY);
+}
+
+TEST_F(TestLightsBehaviorTree, NoBatteryAnimationInUvpDriveWindow)
+{
+  lights_manager_node_->GetBlackboard()->set<bool>("uvp_drive_window", true);
+  PublishEStop(false);
+  PublishBatteryState(
+    BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD,
+    kBatteryCriticalPercent);
+
+  std::this_thread::sleep_for(
+    std::chrono::milliseconds(static_cast<unsigned>(kLowBatteryAnimPeriod * 1000)));
+  ASSERT_TRUE(SpinWhileRunning());
+  EXPECT_EQ(current_battery_anim_id, std::size_t(-1));
+  EXPECT_EQ(current_anim_id_, LEDAnimationMsg::READY);
 }
 
 TEST_F(TestLightsBehaviorTree, CriticalBattery)

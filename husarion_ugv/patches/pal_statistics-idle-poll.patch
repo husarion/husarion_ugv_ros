@@ -30,7 +30,7 @@ index 03a4037..3796c52 100644
  #include <utility>
  
  #include "lock_free_queue.hpp"
-@@ -339,13 +347,44 @@ bool StatisticsRegistry::updateMsg(
+@@ -339,13 +347,45 @@ bool StatisticsRegistry::updateMsg(
    }
  }
  
@@ -47,7 +47,8 @@ index 03a4037..3796c52 100644
 +  const double rate = std::strtod(env, &end);
 +  // At least 1 Hz, so a shutdown waits out at most a 1 s idle sleep; inf
 +  // would leave no sleep at all.
-+  const bool valid = end != env && std::isfinite(rate) && rate >= 1.0 && rate <= 2000.0;
++  const bool valid = end != env && *end == '\0' && std::isfinite(rate) &&
++    rate >= 1.0 && rate <= 2000.0;
 +  return valid ? rate : kDefaultRate;
 +}
 +}  // namespace

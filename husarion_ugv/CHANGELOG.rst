@@ -19,9 +19,10 @@ Forthcoming
 * hardware image: the controller_manager statistics threads no longer poll at 2 kHz while nobody
   subscribes to the statistics topics
 * ``update_config_directory --missing-only`` copies only the files missing from ``/config`` and
-  never overwrites one and re-owns only what it creates. A full refresh re-owns ``/config`` itself
-  and each driver package directory recursively, user files inside them included, no longer all of
-  ``/config``. Unknown arguments are refused
+  never overwrites one; it re-owns what it creates and, when it creates anything, ``/config``
+  itself. A full refresh re-owns ``/config`` itself and each driver package directory
+  recursively, user files inside them included, no longer all of ``/config``. Unknown arguments
+  are refused
 
 2.3.2 (2026-06-25)
 ------------------

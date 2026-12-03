@@ -4,7 +4,7 @@ controller_manager starts two pal_statistics publisher threads, and each one
 polls at 2 kHz whether new data is ready, even when nothing subscribes to the
 statistics topics. That costs a few percent of a small CPU per thread for
 nothing. With this patch a thread polls at PAL_STATISTICS_IDLE_POLL_RATE
-(default 10 Hz) while neither of its topics has a subscriber, and at 2 kHz again
+(default 10 Hz, accepted range 1-2000 Hz) while neither of its topics has a subscriber, and at 2 kHz again
 as soon as one has. It also names the thread and stops polling once the ROS
 context is shut down, where the rate sleep used to throw. Only the .cpp file
 changes, so the library stays ABI compatible with the packaged one it replaces.
@@ -13,7 +13,7 @@ diff --git a/pal_statistics/src/pal_statistics.cpp b/pal_statistics/src/pal_stat
 index 03a4037..3796c52 100644
 --- a/pal_statistics/src/pal_statistics.cpp
 +++ b/pal_statistics/src/pal_statistics.cpp
-@@ -29,8 +29,15 @@
+@@ -29,8 +29,16 @@
  
  #include "pal_statistics/pal_statistics.hpp"
  
@@ -22,6 +22,7 @@ index 03a4037..3796c52 100644
 +#endif
 +
 +#include <chrono>
++#include <cmath>
 +#include <cstdlib>
  #include <memory>
  #include <string>
@@ -29,7 +30,7 @@ index 03a4037..3796c52 100644
  #include <utility>
  
  #include "lock_free_queue.hpp"
-@@ -339,13 +346,41 @@ bool StatisticsRegistry::updateMsg(
+@@ -339,13 +347,44 @@ bool StatisticsRegistry::updateMsg(
    }
  }
  
@@ -44,7 +45,10 @@ index 03a4037..3796c52 100644
 +  }
 +  char * end = nullptr;
 +  const double rate = std::strtod(env, &end);
-+  return (end != env && rate > 0.0) ? rate : kDefaultRate;
++  // At least 1 Hz, so a shutdown waits out at most a 1 s idle sleep; inf
++  // would leave no sleep at all.
++  const bool valid = end != env && std::isfinite(rate) && rate >= 1.0 && rate <= 2000.0;
++  return valid ? rate : kDefaultRate;
 +}
 +}  // namespace
 +

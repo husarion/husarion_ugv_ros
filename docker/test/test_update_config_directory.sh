@@ -98,6 +98,8 @@ check "empty: nmea_navsat.yaml not created" '[ ! -e "$config/husarion_ugv_locali
 check "empty: common not re-owned" '! grep -q common "$chown_log"'
 check "empty: config directory re-owned" 'grep -q "^1000:1001 $config " "$chown_log"'
 check "empty: common left alone" '[ "$(cat "$config/common/.env")" = user ]'
+check "empty: copy keeps the image file mode" \
+  '[ "$(stat -c %a "$config/husarion_ugv_teleop/config/joy2twist_panther.yaml")" = "$(stat -Lc %a "$prefix/share/husarion_ugv_teleop/config/joy2twist_panther.yaml")" ]'
 reset
 mkdir -p "$config/common"
 echo user > "$config/common/.env"
@@ -190,7 +192,7 @@ mkdir -p "$config"
 cat > "$work/bin/cp" << 'STUB'
 #!/bin/bash
 case "$3" in
-  */.components.yaml.update_config)
+  */.components.yaml.update_config.*)
     echo partial > "$3"
     exit 1
     ;;
@@ -205,7 +207,7 @@ rm "$work/bin/cp"
 check "failed write: exit 0" '[ $rc -eq 0 ]'
 check "failed write: warning" 'echo "$out" | grep -q "Could not copy .*components.yaml"'
 check "failed write: no partial file" '[ ! -e "$components" ]'
-check "failed write: no temporary file" '[ -z "$(find "$config" -name "*.update_config")" ]'
+check "failed write: no temporary file" '[ -z "$(find "$config" -name "*.update_config.*")" ]'
 check "failed write: other files copied" '[ -f "$config/husarion_ugv_teleop/config/joy2twist_panther.yaml" ]'
 : > "$chown_log"
 update --missing-only > /dev/null

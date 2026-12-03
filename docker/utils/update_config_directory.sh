@@ -77,11 +77,14 @@ copy_missing() {
     }
     # Moved into place without replacing anything, so a failed write leaves no partial file and a
     # file written since the check is kept. Older mv -n returns 0 when it skips, so the temporary
-    # file still existing is the test.
-    temporary="$(dirname "$target")/.$(basename "$target").update_config"
-    rm -f "$temporary"
-    if cp -L "$file" "$temporary" 2>/dev/null && mv -n "$temporary" "$target" 2>/dev/null &&
-      [ ! -e "$temporary" ]; then
+    # file still existing is the test. A temporary file of its own per copy, so a concurrent
+    # updater cannot move this one in half-written; mktemp creates it 0600, hence the chmod.
+    temporary=$(mktemp "$(dirname "$target")/.$(basename "$target").update_config.XXXXXX") || {
+      echo "Could not copy $file to $target" >&2
+      continue
+    }
+    if cp -L "$file" "$temporary" 2>/dev/null && chmod --reference="$file" "$temporary" &&
+      mv -n "$temporary" "$target" 2>/dev/null && [ ! -e "$temporary" ]; then
       created+=("$target")
       echo "Copied missing $target from the image defaults"
     elif [ ! -e "$target" ]; then

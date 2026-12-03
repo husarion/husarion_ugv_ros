@@ -269,20 +269,32 @@ void LightsManagerNode::DriveWindowTimerCB()
     request,
     [this, command = command.value()](rclcpp::Client<SetLEDAnimationSrv>::SharedFuture future) {
       const auto response = future.get();
+      const bool latest = drive_window_indicator_.IsLatest(command);
       if (!response->success) {
         RCLCPP_WARN_STREAM_THROTTLE(
           this->get_logger(), *this->get_clock(), 60000,
           "Failed to set the UVP drive window animation: " << response->message);
         drive_window_indicator_.Resend(command, SteadyNowNs());
+        // No countdown on the lights, so nothing to clear: the battery animations resume.
+        if (latest && !drive_window_indicator_.CountdownAccepted()) {
+          ReleaseBatteryLayer();
+        }
         return;
       }
-      // Only now, so a battery animation sent by the tree cannot be overwritten by the clear.
-      if (!command.show) {
-        auto blackboard = lights_tree_manager_->GetBlackboard();
-        blackboard->set<bool>("uvp_drive_window", false);
-        blackboard->set<int>("current_battery_anim_id", -1);
+      drive_window_indicator_.Acknowledge(command);
+      // Only now, so a battery animation sent by the tree cannot be overwritten by the clear. A
+      // clear answered after a newer show went out leaves the layer to that show.
+      if (!command.show && latest) {
+        ReleaseBatteryLayer();
       }
     });
+}
+
+void LightsManagerNode::ReleaseBatteryLayer()
+{
+  auto blackboard = lights_tree_manager_->GetBlackboard();
+  blackboard->set<bool>("uvp_drive_window", false);
+  blackboard->set<int>("current_battery_anim_id", -1);
 }
 
 void LightsManagerNode::LightsTreeTimerCB()

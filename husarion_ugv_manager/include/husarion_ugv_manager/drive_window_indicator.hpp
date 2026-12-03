@@ -52,6 +52,9 @@ public:
     bool show = false;
     double remaining_s = 0.0;
     double total_s = 0.0;
+    std::uint64_t id = 0;
+    // The window the countdown belongs to, empty for a clear.
+    std::optional<std::int64_t> window_end_ns;
   };
 
   static double ClampDriveWindow(const float drive_window_s)
@@ -89,35 +92,51 @@ public:
   }
 
   /**
-   * @brief Returns a command when what the lights show has to change, and counts it as done.
-   * Pass a command that failed to Resend().
+   * @brief Returns a command when the countdown to show differs from the last one sent: shown or
+   * cleared, or another window. Report each answer with Acknowledge() or Resend().
    */
   std::optional<Command> Update(const std::int64_t now_ns)
   {
     const bool show = active_ && !e_stop_latched_.value_or(true) && window_end_ns_.has_value() &&
                       now_ns < window_end_ns_.value();
-    if (show == shown_ || (retry_after_ns_.has_value() && now_ns < retry_after_ns_.value())) {
+    const std::optional<std::int64_t> wanted = show ? window_end_ns_
+                                                    : std::optional<std::int64_t>();
+    if (wanted == commanded_ || (retry_after_ns_.has_value() && now_ns < retry_after_ns_.value())) {
       return std::nullopt;
     }
     retry_after_ns_.reset();
-    shown_ = show;
+    commanded_ = wanted;
 
     Command command;
     command.show = show;
     command.total_s = total_s_;
+    command.id = ++last_id_;
+    command.window_end_ns = wanted;
     if (show) {
       command.remaining_s = static_cast<double>(window_end_ns_.value() - now_ns) / 1e9;
     }
     return command;
   }
 
+  // Answers arrive in the order the commands were sent, so an older one that is acknowledged
+  // still describes what the lights show until the newer one is.
+  void Acknowledge(const Command & accepted) { accepted_ = accepted.window_end_ns; }
+
+  /**
+   * @brief A failure of the latest command falls back to what the lights accepted last and tries
+   * again after kRetryDelayNs. A failure of an older command changes nothing.
+   */
   void Resend(const Command & failed, const std::int64_t now_ns)
   {
-    if (shown_ == failed.show) {
-      shown_ = !failed.show;
+    if (IsLatest(failed)) {
+      commanded_ = accepted_;
       retry_after_ns_ = now_ns + kRetryDelayNs;
     }
   }
+
+  bool IsLatest(const Command & command) const { return command.id == last_id_; }
+
+  bool CountdownAccepted() const { return accepted_.has_value(); }
 
 private:
   bool active_ = false;
@@ -126,7 +145,9 @@ private:
   std::uint32_t trip_id_ = 0;
   std::optional<bool> e_stop_latched_;
   std::optional<std::int64_t> window_end_ns_;
-  bool shown_ = false;
+  std::optional<std::int64_t> commanded_;
+  std::optional<std::int64_t> accepted_;
+  std::uint64_t last_id_ = 0;
   std::optional<std::int64_t> retry_after_ns_;
 };
 

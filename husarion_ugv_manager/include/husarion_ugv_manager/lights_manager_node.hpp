@@ -80,6 +80,7 @@ private:
   void LightsTreeTimerCB();
   void ProtectionCB(const BatteryProtectionMsg::SharedPtr msg);
   void DriveWindowTimerCB();
+  void ReleaseBatteryLayer();
 
   float update_charging_anim_step_;
 

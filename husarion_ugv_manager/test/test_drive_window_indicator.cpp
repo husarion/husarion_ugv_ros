@@ -235,6 +235,55 @@ TEST_F(TestDriveWindowIndicator, ResendsAFailedCommand)
   EXPECT_FALSE(indicator_.Update(4 * kS));
 }
 
+TEST_F(TestDriveWindowIndicator, ANewWindowIsSentWhileTheOldOneShows)
+{
+  Uvp(60.0f);
+  LatchAndRelease(0);
+  const auto first = indicator_.Update(0);
+  ASSERT_TRUE(first.has_value());
+  indicator_.Acknowledge(first.value());
+
+  // The lights service was away from before the end of the window until after a new release.
+  LatchAndRelease(70 * kS);
+  const auto second = indicator_.Update(70 * kS);
+  ASSERT_TRUE(second.has_value());
+  EXPECT_TRUE(second->show);
+  EXPECT_DOUBLE_EQ(60.0, second->remaining_s);
+}
+
+TEST_F(TestDriveWindowIndicator, AFailedShowThatIsNoLongerWantedSendsNothing)
+{
+  Uvp();
+  LatchAndRelease(0);
+  const auto start = indicator_.Update(0);
+  ASSERT_TRUE(start.has_value());
+  indicator_.Resend(start.value(), 0);
+  EXPECT_FALSE(indicator_.CountdownAccepted());
+
+  indicator_.SetEStop(true, kS / 2);
+  EXPECT_FALSE(indicator_.Update(2 * kS));
+}
+
+TEST_F(TestDriveWindowIndicator, AnOlderClearIsNotTheLatest)
+{
+  Uvp(60.0f);
+  LatchAndRelease(0);
+  const auto start = indicator_.Update(0);
+  ASSERT_TRUE(start.has_value());
+  indicator_.Acknowledge(start.value());
+  indicator_.SetEStop(true, kS);
+  const auto clear = indicator_.Update(kS);
+  ASSERT_TRUE(clear.has_value());
+  ASSERT_FALSE(clear->show);
+  indicator_.SetEStop(false, 2 * kS);
+  const auto show = indicator_.Update(2 * kS);
+  ASSERT_TRUE(show.has_value());
+  EXPECT_TRUE(show->show);
+
+  EXPECT_FALSE(indicator_.IsLatest(clear.value()));
+  EXPECT_TRUE(indicator_.IsLatest(show.value()));
+}
+
 int main(int argc, char ** argv)
 {
   testing::InitGoogleTest(&argc, argv);

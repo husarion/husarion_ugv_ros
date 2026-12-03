@@ -54,7 +54,7 @@ source install/setup.bash
 ```
 
 > [!NOTE]
-> `rosdep install --from-paths src` and a plain `colcon build` also work. They install and build both targets, including Gazebo and the hardware drivers.
+> To have both targets in one workspace, import both `.repos` files, run `rosdep install -y -i --from-paths src` and build with `--packages-up-to husarion_ugv husarion_ugv_gazebo`.
 
 >[!NOTE]
 > To build code on a real robot you need to run above commands on the robot Built-in Computer.
@@ -148,6 +148,8 @@ pre-commit install
 ### Unit testing
 
 #### Running on laptop
+
+The commands below test both targets, so import both `.repos` files and install the dependencies of the whole workspace first.
 
 ```bash
 colcon build --symlink-install --packages-up-to husarion_ugv husarion_ugv_gazebo --cmake-args -DCMAKE_BUILD_TYPE=Release -DTEST_INTEGRATION=OFF

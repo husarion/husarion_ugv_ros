@@ -27,8 +27,8 @@ void ErrorFilter::UpdateError(const bool current_error, const bool excused)
     ++current_error_count_;
     unexcused_in_run_ = unexcused_in_run_ || !excused;
     if (current_error_count_ >= max_error_count_) {
-      error_ = true;
       unexcused_error_ = unexcused_error_ || unexcused_in_run_;
+      error_ = true;
     }
   } else {
     current_error_count_ = 0;
@@ -50,14 +50,12 @@ RoboteqErrorFilter::RoboteqErrorFilter(
   const unsigned max_read_pdo_driver_state_errors_count,
   const unsigned max_roboteq_driver_error_count)
 {
-  error_filters_.insert(
-    {ErrorsFilterIds::WRITE_PDO_CMDS, ErrorFilter(max_write_pdo_cmds_errors_count)});
-  error_filters_.insert(
-    {ErrorsFilterIds::READ_PDO_MOTOR_STATES, ErrorFilter(max_read_pdo_motor_states_errors_count)});
-  error_filters_.insert(
-    {ErrorsFilterIds::READ_PDO_DRIVER_STATE, ErrorFilter(max_read_pdo_driver_state_errors_count)});
-  error_filters_.insert(
-    {ErrorsFilterIds::ROBOTEQ_DRIVER, ErrorFilter(max_roboteq_driver_error_count)});
+  error_filters_.try_emplace(ErrorsFilterIds::WRITE_PDO_CMDS, max_write_pdo_cmds_errors_count);
+  error_filters_.try_emplace(
+    ErrorsFilterIds::READ_PDO_MOTOR_STATES, max_read_pdo_motor_states_errors_count);
+  error_filters_.try_emplace(
+    ErrorsFilterIds::READ_PDO_DRIVER_STATE, max_read_pdo_driver_state_errors_count);
+  error_filters_.try_emplace(ErrorsFilterIds::ROBOTEQ_DRIVER, max_roboteq_driver_error_count);
 }
 
 bool RoboteqErrorFilter::IsError() const

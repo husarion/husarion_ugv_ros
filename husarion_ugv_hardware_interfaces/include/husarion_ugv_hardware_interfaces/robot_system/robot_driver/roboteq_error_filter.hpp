@@ -48,9 +48,10 @@ public:
 private:
   const unsigned max_error_count_;
   unsigned current_error_count_ = 0;
-  bool error_ = false;
+  // Read from the diagnostic and e-stop reset threads while the control loop writes them.
+  std::atomic_bool error_ = false;
   bool unexcused_in_run_ = false;
-  bool unexcused_error_ = false;
+  std::atomic_bool unexcused_error_ = false;
 };
 
 enum class ErrorsFilterIds {

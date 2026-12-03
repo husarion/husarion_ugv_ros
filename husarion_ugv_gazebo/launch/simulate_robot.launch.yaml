@@ -133,7 +133,7 @@ launch:
       file: $(find-pkg-share husarion_ugv_localization)/launch/localization.launch.yaml
 
   - include:
-      file: $(find-pkg-share husarion_components_description)/launch/gz_components.launch.py
+      file: $(find-pkg-share husarion_components_gazebo)/launch/gz_components.launch.py
 
   - node:
       pkg: ros_gz_bridge

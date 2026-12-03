@@ -29,9 +29,8 @@
   <depend>std_srvs</depend>
 
   <exec_depend>controller_manager</exec_depend>
-  <exec_depend>depth_image_proc</exec_depend>
   <exec_depend>gz_ros2_control</exec_depend>
-  <exec_depend>husarion_components_description</exec_depend>
+  <exec_depend>husarion_components_gazebo</exec_depend>
   <exec_depend>husarion_gz_worlds</exec_depend>
   <exec_depend>husarion_ugv_controller</exec_depend>
   <exec_depend>husarion_ugv_description</exec_depend>
@@ -40,12 +39,8 @@
   <exec_depend>husarion_ugv_manager</exec_depend>
   <exec_depend>husarion_ugv_teleop</exec_depend>
   <exec_depend>husarion_ugv_utils</exec_depend>
-  <exec_depend>joint_trajectory_controller</exec_depend>
-  <exec_depend condition="$ROS_DISTRO != lyrical">kortex_description</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
-  <exec_depend>nav2_common</exec_depend>
-  <exec_depend>parallel_gripper_controller</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>ros_gz_bridge</exec_depend>
   <exec_depend>tf2_ros</exec_depend>

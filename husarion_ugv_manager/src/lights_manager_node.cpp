@@ -275,9 +275,11 @@ void LightsManagerNode::DriveWindowTimerCB()
           this->get_logger(), *this->get_clock(), 60000,
           "Failed to set the UVP drive window animation: " << response->message);
         drive_window_indicator_.Resend(command, SteadyNowNs());
-        // No countdown on the lights, so nothing to clear: the battery animations resume.
+        // No countdown on the lights, so nothing to clear: the battery animations resume. The
+        // layer still shows the battery animation the tree set, so its id stays valid and it is
+        // not sent again on every retry.
         if (latest && !drive_window_indicator_.CountdownAccepted()) {
-          ReleaseBatteryLayer();
+          lights_tree_manager_->GetBlackboard()->set<bool>("uvp_drive_window", false);
         }
         return;
       }

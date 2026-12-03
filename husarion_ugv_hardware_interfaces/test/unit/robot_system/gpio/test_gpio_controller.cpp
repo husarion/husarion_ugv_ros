@@ -334,8 +334,7 @@ TEST_F(TestGPIOController, WatchdogKeepsOneThreadAcrossTurnOnTurnOff)
     gpio_controller_wrapper_->WatchdogEnable();
     EXPECT_TRUE(gpio_controller_wrapper_->IsWatchdogEnabled());
 
-    // 10 ms period, so about ten toggles in 100 ms. Poll with a generous deadline instead of
-    // sleeping, so a slow CI host that starts the thread late does not fail the test.
+    // Checks that the heartbeat toggles, not its rate: a slow CI host may start the thread late.
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
     while (recorder.Writes() - writes_before < watchdog_edges_per_100ms_ / 2 &&
            std::chrono::steady_clock::now() < deadline) {
@@ -514,7 +513,8 @@ TEST(TestWatchdog, TurnOffWaitsForTheHeartbeat)
   while (watchdog.IsWatchdogEnabled() && std::chrono::steady_clock::now() < deadline) {
     std::this_thread::yield();
   }
-  ASSERT_FALSE(watchdog.IsWatchdogEnabled());
+  // Not ASSERT: an early return would destroy turn_off before ReleaseOnExit and wait forever.
+  EXPECT_FALSE(watchdog.IsWatchdogEnabled());
   EXPECT_EQ(turn_off.wait_for(std::chrono::milliseconds(50)), std::future_status::timeout);
   {
     std::lock_guard<std::mutex> lck(mtx);

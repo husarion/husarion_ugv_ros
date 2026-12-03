@@ -18,11 +18,15 @@
 
 Usage: flatten_ros_params <parameter file>
 
-The spawner picks a parameter file for a controller by its top-level keys only: the node name,
-its full name, or either below /**. A file that nests node names under a namespace key, such as
-/robot: {imu_broadcaster: {ros__parameters: ...}}, is valid for any ROS node but is skipped
-without a word. Such a file is rewritten with one full-name key per node and the copy's path is
-printed. A file the spawner already reads is printed as it is.
+The spawner picks a parameter file for a controller by its top-level keys only: the node's full
+name, or its name below /**. A file that nests node names under a namespace key, such as
+/robot: {imu_broadcaster: {ros__parameters: ...}}, or names a node without the leading slash, is
+valid for any ROS node but is skipped without a word. Such a file is rewritten with one full-name
+key per node and the copy's path is printed. A file the spawner already reads is printed as it is.
+
+The rewrite works on the YAML nodes, so every value keeps the text and quoting it was written
+with and is typed by rcl as in the original. Blocks of the same node are merged, later values
+winning, as rcl does.
 """
 
 import os
@@ -30,21 +34,31 @@ import sys
 import tempfile
 
 import yaml
+from yaml.nodes import MappingNode, ScalarNode
 
 ROS_PARAMS = "ros__parameters"
 WILDCARD = "/**"
+MAP_TAG = "tag:yaml.org,2002:map"
+STR_TAG = "tag:yaml.org,2002:str"
 
 
-def is_node(value) -> bool:
-    return isinstance(value, dict) and ROS_PARAMS in value
+def keys(node: MappingNode) -> list:
+    return [key.value for key, _ in node.value]
 
 
-def selectable(params: dict) -> bool:
-    for key, value in params.items():
-        if key == WILDCARD and isinstance(value, dict):
-            if not all(k == ROS_PARAMS or is_node(v) for k, v in value.items()):
-                return False
-        elif not is_node(value):
+def is_plain_node(node) -> bool:
+    return isinstance(node, MappingNode) and keys(node) == [ROS_PARAMS]
+
+
+def selectable(root: MappingNode) -> bool:
+    for key, value in root.value:
+        if key.value == WILDCARD and isinstance(value, MappingNode):
+            for child_key, child in value.value:
+                if child_key.value == ROS_PARAMS:
+                    continue
+                if "/" in child_key.value or not is_plain_node(child):
+                    return False
+        elif not key.value.startswith("/") or not is_plain_node(value):
             return False
     return True
 
@@ -55,15 +69,34 @@ def join(prefix: str, key: str) -> str:
     return prefix.rstrip("/") + "/" + key.lstrip("/")
 
 
-def flatten(tree: dict, prefix: str, out: dict, source: str) -> None:
-    for key, value in tree.items():
-        if key == ROS_PARAMS:
-            out.setdefault(prefix, {})[ROS_PARAMS] = value
-        elif isinstance(value, dict):
-            flatten(value, join(prefix, str(key)), out, source)
+def merge(into: MappingNode, update: MappingNode) -> None:
+    for key, value in update.value:
+        for index, (existing_key, existing) in enumerate(into.value):
+            if existing_key.value == key.value:
+                if isinstance(existing, MappingNode) and isinstance(value, MappingNode):
+                    merge(existing, value)
+                else:
+                    into.value[index] = (existing_key, value)
+                break
+        else:
+            into.value.append((key, value))
+
+
+def flatten(node: MappingNode, prefix: str, out: dict, source: str) -> None:
+    for key, value in node.value:
+        if key.value == ROS_PARAMS:
+            params = out.get(prefix)
+            if isinstance(params, MappingNode) and isinstance(value, MappingNode):
+                merge(params, value)
+            elif isinstance(value, MappingNode):
+                out[prefix] = MappingNode(MAP_TAG, list(value.value))
+            else:
+                out[prefix] = value
+        elif isinstance(value, MappingNode):
+            flatten(value, join(prefix, str(key.value)), out, source)
         else:
             raise ValueError(
-                f"{source}: '{join(prefix, str(key))}' is neither a node nor a namespace"
+                f"{source}: '{join(prefix, str(key.value))}' is neither a node nor a namespace"
             )
 
 
@@ -74,22 +107,32 @@ def main() -> int:
 
     source = sys.argv[1]
     with open(source) as file:
-        params = yaml.safe_load(file)
+        root = yaml.compose(file, Loader=yaml.SafeLoader)
 
-    if not isinstance(params, dict) or selectable(params):
+    if not isinstance(root, MappingNode) or selectable(root):
         sys.stdout.write(source)
         return 0
 
     flat = {}
     try:
-        flatten(params, "", flat, source)
+        flatten(root, "", flat, source)
     except ValueError as error:
         sys.stderr.write(f"{error}\n")
         return 1
 
+    document = MappingNode(
+        MAP_TAG,
+        [
+            (
+                ScalarNode(STR_TAG, name),
+                MappingNode(MAP_TAG, [(ScalarNode(STR_TAG, ROS_PARAMS), params)]),
+            )
+            for name, params in flat.items()
+        ],
+    )
     fd, path = tempfile.mkstemp(prefix="husarion_ugv_", suffix=os.path.splitext(source)[1])
     with os.fdopen(fd, "w") as file:
-        yaml.safe_dump(flat, file, sort_keys=False)
+        yaml.serialize(document, file, Dumper=yaml.SafeDumper)
     sys.stdout.write(path)
     return 0
 

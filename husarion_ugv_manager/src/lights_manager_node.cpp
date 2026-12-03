@@ -16,6 +16,7 @@
 
 #include <any>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -33,6 +34,20 @@
 
 namespace husarion_ugv_manager
 {
+
+static_assert(ChargeAsapIndicator::kStateChargeAsap == BatteryProtectionMsg::STATE_CHARGE_ASAP);
+static_assert(ChargeAsapIndicator::kStateUvp == BatteryProtectionMsg::STATE_UVP);
+
+namespace
+{
+// The stale check must not stop when the ROS time does.
+std::int64_t SteadyNowNs()
+{
+  return std::chrono::duration_cast<std::chrono::nanoseconds>(
+           std::chrono::steady_clock::now().time_since_epoch())
+    .count();
+}
+}  // namespace
 
 LightsManagerNode::LightsManagerNode(
   const std::string & node_name, const rclcpp::NodeOptions & options)
@@ -90,6 +105,12 @@ void LightsManagerNode::Initialize()
   lights_tree_timer_ = this->create_wall_timer(
     timer_period, std::bind(&LightsManagerNode::LightsTreeTimerCB, this));
 
+  if (this->params_.uvp_enable) {
+    protection_sub_ = this->create_subscription<BatteryProtectionMsg>(
+      "battery/protection", rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable(),
+      std::bind(&LightsManagerNode::ProtectionCB, this, _1));
+  }
+
   RCLCPP_INFO(this->get_logger(), "Initialized successfully.");
 }
 
@@ -135,6 +156,7 @@ std::map<std::string, std::any> LightsManagerNode::CreateLightsInitialBlackboard
     {"current_anim_id", undefined_anim_id},
     {"current_battery_anim_id", undefined_anim_id},
     {"current_error_anim_id", undefined_anim_id},
+    {"charge_asap", false},
     {"CRITICAL_BATTERY_THRESHOLD_PERCENT", critical_battery_threshold_percent},
     {"LOW_BATTERY_ANIM_PERIOD", low_battery_anim_period},
     {"LOW_BATTERY_THRESHOLD_PERCENT", low_battery_threshold_percent},
@@ -200,10 +222,20 @@ void LightsManagerNode::EStopCB(const BoolMsg::SharedPtr e_stop)
   lights_tree_manager_->GetBlackboard()->set<bool>("e_stop_state", e_stop->data);
 }
 
+void LightsManagerNode::ProtectionCB(const BatteryProtectionMsg::SharedPtr msg)
+{
+  charge_asap_indicator_.SetProtection(msg->state, msg->reactions_enabled, SteadyNowNs());
+}
+
 void LightsManagerNode::LightsTreeTimerCB()
 {
   if (!SystemReady()) {
     return;
+  }
+
+  if (protection_sub_) {
+    lights_tree_manager_->GetBlackboard()->set<bool>(
+      "charge_asap", charge_asap_indicator_.Active(SteadyNowNs()));
   }
 
   lights_tree_manager_->TickOnce();

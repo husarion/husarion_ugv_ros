@@ -29,6 +29,7 @@
 #include "sensor_msgs/msg/battery_state.hpp"
 #include "std_msgs/msg/bool.hpp"
 
+#include "husarion_ugv_msgs/msg/battery_protection.hpp"
 #include "husarion_ugv_msgs/msg/led_animation.hpp"
 #include "husarion_ugv_msgs/srv/set_led_animation.hpp"
 
@@ -37,6 +38,7 @@
 
 using BoolMsg = std_msgs::msg::Bool;
 using BatteryStateMsg = sensor_msgs::msg::BatteryState;
+using BatteryProtectionMsg = husarion_ugv_msgs::msg::BatteryProtection;
 using SetLEDAnimationSrv = husarion_ugv_msgs::srv::SetLEDAnimation;
 using LEDAnimationMsg = husarion_ugv_msgs::msg::LEDAnimation;
 
@@ -67,6 +69,10 @@ protected:
   void PublishEStop(const bool data);
   void PublishBatteryState(
     const std::uint8_t status, const std::uint8_t health, const float percentage);
+  void PublishProtection(const std::uint8_t state);
+  bool SpinUntilBatteryAnim(
+    const std::size_t anim_id,
+    const std::chrono::milliseconds & timeout = std::chrono::milliseconds(3000));
 
   static constexpr float kLowBatteryAnimPeriod = 1.0;
   static constexpr float kCriticalBatteryAnimPeriod = 0.5;
@@ -98,6 +104,7 @@ private:
 
   rclcpp::Publisher<BoolMsg>::SharedPtr e_stop_pub_;
   rclcpp::Publisher<BatteryStateMsg>::SharedPtr battery_state_pub_;
+  rclcpp::Publisher<BatteryProtectionMsg>::SharedPtr protection_pub_;
   rclcpp::Service<SetLEDAnimationSrv>::SharedPtr set_led_animation_server_;
 };
 
@@ -114,6 +121,8 @@ TestLightsBehaviorTree::TestLightsBehaviorTree()
     "hardware/e_stop", rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
   battery_state_pub_ = lights_manager_node_->create_publisher<BatteryStateMsg>(
     "battery/battery_status", 3);
+  protection_pub_ = lights_manager_node_->create_publisher<BatteryProtectionMsg>(
+    "battery/protection", rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
   set_led_animation_server_ = lights_manager_node_->create_service<SetLEDAnimationSrv>(
     "lights/set_animation", std::bind(&TestLightsBehaviorTree::SetLEDAnimationCB, this, _1, _2));
 
@@ -164,6 +173,25 @@ void TestLightsBehaviorTree::PublishBatteryState(
   msg.power_supply_health = health;
   msg.percentage = percentage;
   battery_state_pub_->publish(msg);
+}
+
+void TestLightsBehaviorTree::PublishProtection(const std::uint8_t state)
+{
+  BatteryProtectionMsg msg;
+  msg.state = state;
+  msg.reactions_enabled = true;
+  protection_pub_->publish(msg);
+}
+
+bool TestLightsBehaviorTree::SpinUntilBatteryAnim(
+  const std::size_t anim_id, const std::chrono::milliseconds & timeout)
+{
+  const auto end = std::chrono::steady_clock::now() + timeout;
+  while (current_battery_anim_id != anim_id && std::chrono::steady_clock::now() < end) {
+    rclcpp::spin_some(lights_manager_node_);
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  return current_battery_anim_id == anim_id;
 }
 
 void TestLightsBehaviorTree::SetLEDAnimationCB(
@@ -256,6 +284,46 @@ TEST_F(TestLightsBehaviorTree, CriticalBattery)
     std::chrono::milliseconds(static_cast<unsigned>(kCriticalBatteryAnimPeriod * 1000)));
   ASSERT_TRUE(SpinWhileRunning());
   EXPECT_EQ(current_battery_anim_id, LEDAnimationMsg::CRITICAL_BATTERY);
+}
+
+TEST_F(TestLightsBehaviorTree, ChargeAsapShowsCriticalBatteryAtAnyPercent)
+{
+  PublishEStop(false);
+  PublishProtection(BatteryProtectionMsg::STATE_CHARGE_ASAP);
+  PublishBatteryState(
+    BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD,
+    kBatteryOptimalPercent);
+
+  EXPECT_TRUE(SpinUntilBatteryAnim(LEDAnimationMsg::CRITICAL_BATTERY));
+}
+
+TEST_F(TestLightsBehaviorTree, CriticalBatteryReturnsAfterChargeAsapClearsAndComesBack)
+{
+  PublishEStop(false);
+  PublishProtection(BatteryProtectionMsg::STATE_CHARGE_ASAP);
+  PublishBatteryState(
+    BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD,
+    kBatteryLowPercent);
+  ASSERT_TRUE(SpinUntilBatteryAnim(LEDAnimationMsg::CRITICAL_BATTERY));
+
+  PublishProtection(BatteryProtectionMsg::STATE_OK);
+  ASSERT_TRUE(SpinUntilBatteryAnim(LEDAnimationMsg::LOW_BATTERY));
+
+  PublishProtection(BatteryProtectionMsg::STATE_CHARGE_ASAP);
+  EXPECT_TRUE(SpinUntilBatteryAnim(LEDAnimationMsg::CRITICAL_BATTERY));
+}
+
+TEST_F(TestLightsBehaviorTree, NominalBatteryAfterChargeAsapClears)
+{
+  PublishEStop(false);
+  PublishProtection(BatteryProtectionMsg::STATE_CHARGE_ASAP);
+  PublishBatteryState(
+    BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD,
+    kBatteryOptimalPercent);
+  ASSERT_TRUE(SpinUntilBatteryAnim(LEDAnimationMsg::CRITICAL_BATTERY));
+
+  PublishProtection(BatteryProtectionMsg::STATE_OK);
+  EXPECT_TRUE(SpinUntilBatteryAnim(LEDAnimationMsg::BATTERY_NOMINAL));
 }
 
 TEST_F(TestLightsBehaviorTree, ChargingOverheat)

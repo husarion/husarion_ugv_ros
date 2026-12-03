@@ -28,6 +28,9 @@ foreach(PACKAGE IN ITEMS ${PACKAGE_DEPENDENCIES})
 endforeach()
 # get_package_share_path() reached Jazzy in ament_index_cpp 1.8.4.
 find_package(ament_index_cpp 1.8.4 REQUIRED)
+# Only the safety manager uses it, not in PACKAGE_DEPENDENCIES, which every BT
+# plugin links.
+find_package(diagnostic_updater REQUIRED)
 
 add_library(${PROJECT_NAME}_common INTERFACE)
 target_include_directories(
@@ -96,9 +99,11 @@ foreach(bt_plugin ${plugin_libs})
   target_compile_definitions(${bt_plugin} PRIVATE BT_PLUGIN_EXPORT)
 endforeach()
 
-add_executable(safety_manager_node src/safety_manager_node_main.cpp
-                                   src/safety_manager_node.cpp)
-target_link_libraries(safety_manager_node ${PROJECT_NAME}_common)
+add_executable(
+  safety_manager_node src/safety_manager_node_main.cpp
+                      src/safety_manager_node.cpp src/uvp_reaction.cpp)
+target_link_libraries(safety_manager_node ${PROJECT_NAME}_common
+                      diagnostic_updater::diagnostic_updater)
 
 generate_parameter_library(safety_manager_parameters
                            src/safety_manager_parameters.yaml)
@@ -248,24 +253,65 @@ if(BUILD_TESTING)
   target_link_libraries(${PROJECT_NAME}_test_lights_behavior_tree
                         lights_manager_parameters)
 
-  ament_add_gtest(${PROJECT_NAME}_test_safety_manager_node
-                  test/test_safety_manager_node.cpp src/safety_manager_node.cpp)
-  target_link_libraries(${PROJECT_NAME}_test_safety_manager_node
-                        ${PROJECT_NAME}_common)
+  ament_add_gtest(
+    ${PROJECT_NAME}_test_safety_manager_node test/test_safety_manager_node.cpp
+    src/safety_manager_node.cpp src/uvp_reaction.cpp)
+  target_link_libraries(
+    ${PROJECT_NAME}_test_safety_manager_node ${PROJECT_NAME}_common
+    diagnostic_updater::diagnostic_updater)
   target_link_libraries(${PROJECT_NAME}_test_safety_manager_node
                         safety_manager_parameters OpenSSL::SSL)
 
   ament_add_gtest(
     ${PROJECT_NAME}_test_safety_behavior_tree
-    test/test_safety_behavior_tree.cpp src/safety_manager_node.cpp)
+    test/test_safety_behavior_tree.cpp src/safety_manager_node.cpp
+    src/uvp_reaction.cpp)
   target_include_directories(
     ${PROJECT_NAME}_test_safety_behavior_tree
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
            $<INSTALL_INTERFACE:include>)
-  target_link_libraries(${PROJECT_NAME}_test_safety_behavior_tree
-                        ${PROJECT_NAME}_common)
+  target_link_libraries(
+    ${PROJECT_NAME}_test_safety_behavior_tree ${PROJECT_NAME}_common
+    diagnostic_updater::diagnostic_updater)
   target_link_libraries(${PROJECT_NAME}_test_safety_behavior_tree
                         safety_manager_parameters OpenSSL::SSL)
+
+  ament_add_gtest(${PROJECT_NAME}_test_uvp_reaction test/test_uvp_reaction.cpp
+                  src/uvp_reaction.cpp)
+  target_include_directories(
+    ${PROJECT_NAME}_test_uvp_reaction
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+           $<INSTALL_INTERFACE:include>)
+
+  ament_add_gtest(${PROJECT_NAME}_test_lights_manager_uvp
+                  test/test_lights_manager_uvp.cpp src/lights_manager_node.cpp)
+  target_include_directories(
+    ${PROJECT_NAME}_test_lights_manager_uvp
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+           $<INSTALL_INTERFACE:include>)
+  target_link_libraries(${PROJECT_NAME}_test_lights_manager_uvp
+                        ${PROJECT_NAME}_common lights_manager_parameters)
+
+  ament_add_gtest(${PROJECT_NAME}_test_charge_asap_indicator
+                  test/test_charge_asap_indicator.cpp)
+  target_include_directories(
+    ${PROJECT_NAME}_test_charge_asap_indicator
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+           $<INSTALL_INTERFACE:include>)
+
+  ament_add_gtest(
+    ${PROJECT_NAME}_test_safety_manager_uvp test/test_safety_manager_uvp.cpp
+    src/safety_manager_node.cpp src/uvp_reaction.cpp)
+  set_tests_properties(${PROJECT_NAME}_test_safety_manager_uvp
+                       PROPERTIES TIMEOUT 120)
+  target_include_directories(
+    ${PROJECT_NAME}_test_safety_manager_uvp
+    PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/test>
+           $<INSTALL_INTERFACE:include>)
+  target_link_libraries(
+    ${PROJECT_NAME}_test_safety_manager_uvp ${PROJECT_NAME}_common
+    diagnostic_updater::diagnostic_updater safety_manager_parameters
+    OpenSSL::SSL)
 
   # colcon tests packages in parallel. A DDS domain per package keeps one
   # package's test topics and services from reaching another's (IDs 61-69 across

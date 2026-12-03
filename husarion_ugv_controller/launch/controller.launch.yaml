@@ -108,6 +108,20 @@ launch:
         $(command "$(var render_template) '$(var controller_overlay_config_path)'
         '<namespace>/=$(var ns_slash)'")
 
+  # The spawner selects a parameter file for a controller only by its top-level keys, so a file
+  # that nests node names under a namespace key would be skipped without an error.
+  - let:
+      name: flatten_ros_params
+      value: $(find-pkg-prefix husarion_ugv_utils)/lib/husarion_ugv_utils/flatten_ros_params
+
+  - let:
+      name: controller_params_file
+      value: $(command "$(var flatten_ros_params) '$(var rendered_controller_config)'")
+
+  - let:
+      name: controller_overlay_params_file
+      value: $(command "$(var flatten_ros_params) '$(var rendered_controller_overlay_config)'")
+
   # Scoped: load_urdf declares arguments that must not leak into later includes.
   - group:
       children:
@@ -129,8 +143,8 @@ launch:
       namespace: $(var namespace)
       on_exit: shutdown
       param:
-        - from: $(var rendered_controller_config)
-        - from: $(var rendered_controller_overlay_config)
+        - from: $(var controller_params_file)
+        - from: $(var controller_overlay_params_file)
       remap:
         - from: /diagnostics
           to: diagnostics
@@ -162,7 +176,7 @@ launch:
   - let:
       name: overlay_has_params
       value: >-
-        $(eval "bool(yaml.safe_load(open('$(var rendered_controller_overlay_config)')))" "yaml")
+        $(eval "bool(yaml.safe_load(open('$(var controller_overlay_params_file)')))" "yaml")
 
   # CM services appear after hardware activation; max_roboteq_*_attempts can take ~60 s.
   - node:
@@ -176,8 +190,8 @@ launch:
         imu_broadcaster
         twist_mux_controller
         --activate-as-group
-        --param-file $(var rendered_controller_config)
-        --param-file $(var rendered_controller_overlay_config)
+        --param-file $(var controller_params_file)
+        --param-file $(var controller_overlay_params_file)
         --controller-ros-args '-r /diagnostics:=diagnostics'
         --controller-ros-args '-r drive_controller/cmd_vel:=cmd_vel'
         --controller-ros-args '-r drive_controller/odom:=odometry/wheels'
@@ -203,7 +217,7 @@ launch:
         imu_broadcaster
         twist_mux_controller
         --activate-as-group
-        --param-file $(var rendered_controller_config)
+        --param-file $(var controller_params_file)
         --controller-ros-args '-r /diagnostics:=diagnostics'
         --controller-ros-args '-r drive_controller/cmd_vel:=cmd_vel'
         --controller-ros-args '-r drive_controller/odom:=odometry/wheels'

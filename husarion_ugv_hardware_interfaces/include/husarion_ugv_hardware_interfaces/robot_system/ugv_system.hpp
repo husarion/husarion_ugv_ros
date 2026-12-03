@@ -104,6 +104,7 @@ protected:
     const std::string & name, const unsigned default_priority,
     const bool above_control_loop = false);
   int ReadRTCPU(const std::string & name, const int default_cpu);
+  void ReadControlLoopWatchdogTimeout();
   virtual void ReadCANopenSettingsDriverCANIDs() = 0;
 
   void ReadUVPSettings();
@@ -146,7 +147,8 @@ protected:
   virtual void UpdateFlagErrors() = 0;               // possible but needs changes in robot driver
   virtual void UpdateDriverStateDataTimedOut() = 0;  // possible but needs changes in robot driver
 
-  void HandleRobotDriverWriteOperation(std::function<void()> write_operation);
+  // Returns false when the operation did not run or threw; the write error filter counts it.
+  bool HandleRobotDriverWriteOperation(std::function<void()> write_operation);
   virtual std::vector<float> GetSpeedCommands() const = 0;
 
   void MotorTorqueEnable(const bool enable);
@@ -241,6 +243,8 @@ protected:
   static constexpr unsigned kDefaultControlLoopPriority = 50;
   int gpio_watchdog_cpu_ = -1;
   int gpio_monitor_cpu_ = -1;
+  // 0 turns the control loop check of the safety watchdog off.
+  std::chrono::milliseconds control_loop_watchdog_timeout_{0};
 
   std::unique_ptr<SystemROSInterface> system_ros_interface_;
   // Written by the control loop after each driver state update and read by the e_stop_reset

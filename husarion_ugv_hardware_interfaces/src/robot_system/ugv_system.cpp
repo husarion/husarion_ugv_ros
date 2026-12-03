@@ -69,6 +69,7 @@ CallbackReturn UGVSystem::on_init(
     ReadDrivetrainSettings();
     ReadCANopenSettings();
     ReadRTThreadPriorities();
+    ReadControlLoopWatchdogTimeout();
     ReadInitializationActivationAttempts();
     ReadUVPSettings();
     ReadEStopResetWhileCharging();
@@ -335,6 +336,7 @@ void UGVSystem::ResetHandles()
 return_type UGVSystem::read(const rclcpp::Time & time, const rclcpp::Duration & /* period */)
 {
   UpdateReadCycleMax();
+  gpio_controller_->KickWatchdog();
 
   UpdateMotorsState();
   WriteStatesToHandles();
@@ -364,10 +366,19 @@ return_type UGVSystem::write(const rclcpp::Time & /* time */, const rclcpp::Dura
   const bool e_stop = e_stop_->ReadEStopState();
 
   if (lifecycle_state == lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE && !e_stop) {
-    HandleRobotDriverWriteOperation([this] {
+    const bool written = HandleRobotDriverWriteOperation([this] {
       const auto speed_cmds = GetSpeedCommands();
       robot_driver_->SendSpeedCommands(speed_cmds);
     });
+
+    // A motor controller keeps its last velocity command until its own command watchdog ends it,
+    // about a second later. Commands that stay unwritten stop the robot through the safety board
+    // instead, which does not need the CAN bus.
+    if (!written && roboteq_error_filter_->IsUnexcusedError(ErrorsFilterIds::WRITE_PDO_CMDS)) {
+      RCLCPP_ERROR(
+        logger_, "Triggering E-Stop: velocity commands do not reach the motor controllers.");
+      e_stop_->TriggerEStop();
+    }
   }
 
   return return_type::OK;
@@ -562,6 +573,31 @@ int UGVSystem::ReadRTCPU(const std::string & name, const int default_cpu)
   return *cpu;
 }
 
+void UGVSystem::ReadControlLoopWatchdogTimeout()
+{
+  // Optional, so a robot description written before it existed keeps the watchdog as it was.
+  control_loop_watchdog_timeout_ = std::chrono::milliseconds(0);
+  const auto it = info_.hardware_parameters.find("control_loop_watchdog_timeout_ms");
+  if (it == info_.hardware_parameters.end()) {
+    return;
+  }
+
+  try {
+    std::size_t parsed = 0;
+    const int timeout = std::stoi(it->second, &parsed);
+    if (parsed != it->second.size() || timeout < 0) {
+      throw std::invalid_argument("not a non-negative whole number");
+    }
+    control_loop_watchdog_timeout_ = std::chrono::milliseconds(timeout);
+  } catch (const std::exception &) {
+    RCLCPP_WARN_STREAM(
+      logger_, "Invalid control_loop_watchdog_timeout_ms '"
+                 << it->second
+                 << "', expected a non-negative whole number of milliseconds. The safety watchdog "
+                    "does not check the control loop.");
+  }
+}
+
 void UGVSystem::ReadCANopenResyncWatchdogTimeout()
 {
   canopen_resync_watchdog_timeout_ = kDefaultCANopenResyncWatchdogTimeout;
@@ -620,7 +656,7 @@ void UGVSystem::ConfigureGPIOController()
 {
   gpio_controller_ = GPIOControllerFactory::CreateGPIOController(
     gpio_watchdog_sched_priority_, gpio_monitor_sched_priority_, gpio_watchdog_cpu_,
-    gpio_monitor_cpu_);
+    gpio_monitor_cpu_, control_loop_watchdog_timeout_);
   gpio_controller_->Start();
 
   RCLCPP_INFO(logger_, "Successfully configured GPIO controller.");
@@ -1057,23 +1093,27 @@ bool UGVSystem::UpdateUVPGuard(const bool e_stop)
   return triggered;
 }
 
-void UGVSystem::HandleRobotDriverWriteOperation(std::function<void()> write_operation)
+bool UGVSystem::HandleRobotDriverWriteOperation(std::function<void()> write_operation)
 {
-  try {
-    {
-      std::unique_lock<std::mutex> robot_driver_write_lck(
-        *robot_driver_write_mtx_, std::defer_lock);
-      if (!robot_driver_write_lck.try_lock()) {
-        throw std::runtime_error(
-          "Can't acquire mutex for writing commands - E-stop is being triggered.");
-      }
-      write_operation();
-    }
+  std::unique_lock<std::mutex> robot_driver_write_lck(*robot_driver_write_mtx_, std::try_to_lock);
+  if (!robot_driver_write_lck.owns_lock()) {
+    RCLCPP_WARN(
+      logger_,
+      "An exception occurred while writing commands: Can't acquire mutex for writing commands - "
+      "an E-stop reset or a torque change is writing.");
+    // Excused: the holder is writing to the motor controllers itself, so they are reachable.
+    roboteq_error_filter_->UpdateError(ErrorsFilterIds::WRITE_PDO_CMDS, true, true);
+    return false;
+  }
 
+  try {
+    write_operation();
     roboteq_error_filter_->UpdateError(ErrorsFilterIds::WRITE_PDO_CMDS, false);
+    return true;
   } catch (const std::runtime_error & e) {
     RCLCPP_WARN_STREAM(logger_, "An exception occurred while writing commands: " << e.what());
     roboteq_error_filter_->UpdateError(ErrorsFilterIds::WRITE_PDO_CMDS, true);
+    return false;
   }
 }
 

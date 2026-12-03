@@ -128,6 +128,12 @@ public:
     return mock_e_stop_;
   }
 
+  std::mutex & GetRobotDriverWriteMutex() { return *robot_driver_write_mtx_; }
+  std::chrono::milliseconds GetControlLoopWatchdogTimeout() const
+  {
+    return control_loop_watchdog_timeout_;
+  }
+
   bool HasSystemROSInterface() const { return system_ros_interface_ != nullptr; }
   bool CallbacksReachROSInterface()
   {
@@ -804,6 +810,105 @@ TEST_F(TestUGVSystem, Write)
   EXPECT_EQ(callback_return, hardware_interface::return_type::OK);
 
   rclcpp::shutdown();
+}
+
+class TestUGVSystemActive : public TestUGVSystem
+{
+public:
+  TestUGVSystemActive()
+  {
+    rclcpp::init(0, nullptr);
+    hardware_info_.hardware_parameters["max_write_pdo_cmds_errors_count"] = "2";
+    ugv_system_->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_));
+    ugv_system_->on_configure(rclcpp_lifecycle::State());
+    ugv_system_->set_lifecycle_state(
+      rclcpp_lifecycle::State(lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, "test_active"));
+    ugv_system_->on_activate(rclcpp_lifecycle::State());
+    ON_CALL(*ugv_system_, GetSpeedCommands())
+      .WillByDefault(::testing::Return(std::vector<float>{1.0, 2.0, 3.0, 4.0}));
+  }
+
+  ~TestUGVSystemActive() { rclcpp::shutdown(); }
+
+protected:
+  void Write() { ugv_system_->write(rclcpp::Time(0, 0, RCL_ROS_TIME), rclcpp::Duration(0, 0)); }
+};
+
+TEST_F(TestUGVSystemActive, UnwrittenCommandsTriggerEStop)
+{
+  EXPECT_CALL(*ugv_system_->GetMockRobotDriver(), SendSpeedCommands(::testing::_))
+    .WillRepeatedly(::testing::Throw(std::runtime_error("the CANopen master does not run it")));
+
+  // A single failed write is filtered.
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop()).Times(0);
+  Write();
+  ::testing::Mock::VerifyAndClearExpectations(ugv_system_->GetMockEStop().get());
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop()).Times(1);
+  Write();
+}
+
+TEST_F(TestUGVSystemActive, WrittenCommandEndsARunOfFailedWrites)
+{
+  EXPECT_CALL(*ugv_system_->GetMockRobotDriver(), SendSpeedCommands(::testing::_))
+    .WillOnce(::testing::Throw(std::runtime_error("write failed")))
+    .WillOnce(::testing::Return())
+    .WillOnce(::testing::Throw(std::runtime_error("write failed")))
+    .WillOnce(::testing::Return());
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop()).Times(0);
+
+  for (int i = 0; i < 4; i++) {
+    Write();
+  }
+}
+
+TEST_F(TestUGVSystemActive, WriteMutexHeldByAResetDoesNotTriggerEStop)
+{
+  // An e-stop reset or a torque change holds the mutex while it writes to the motor controllers.
+  std::promise<void> locked;
+  std::promise<void> release;
+  std::thread holder([&]() {
+    std::lock_guard<std::mutex> lck(ugv_system_->GetRobotDriverWriteMutex());
+    locked.set_value();
+    release.get_future().wait();
+  });
+  locked.get_future().wait();
+
+  EXPECT_CALL(*ugv_system_->GetMockRobotDriver(), SendSpeedCommands(::testing::_)).Times(0);
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop()).Times(0);
+  for (int i = 0; i < 5; i++) {
+    Write();
+  }
+
+  release.set_value();
+  holder.join();
+}
+
+TEST_F(TestUGVSystemActive, ReadKicksTheSafetyWatchdog)
+{
+  EXPECT_CALL(*ugv_system_->GetMockGPIOController(), KickWatchdog()).Times(2);
+
+  ugv_system_->read(rclcpp::Time(0, 0, RCL_STEADY_TIME), rclcpp::Duration(0, 0));
+  ugv_system_->read(rclcpp::Time(0, 0, RCL_STEADY_TIME), rclcpp::Duration(0, 0));
+}
+
+TEST_F(TestUGVSystem, ControlLoopWatchdogTimeoutParameter)
+{
+  const std::vector<std::pair<std::string, int>> cases = {{"", 0},   {"100", 100}, {"0", 0},
+                                                          {"-5", 0}, {"abc", 0},   {"50ms", 0}};
+  for (const auto & [value, expected] : cases) {
+    auto ugv_system =
+      std::make_shared<MockUGVSystem::NiceMock>(std::vector<std::string>{"fl", "fr", "rl", "rr"});
+    auto hardware_info = hardware_info_;
+    if (!value.empty()) {
+      hardware_info.hardware_parameters["control_loop_watchdog_timeout_ms"] = value;
+    }
+    ASSERT_NO_THROW(ugv_system->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)));
+    EXPECT_EQ(ugv_system->GetControlLoopWatchdogTimeout(), std::chrono::milliseconds(expected))
+      << "value '" << value << "'";
+  }
 }
 
 TEST_F(TestUGVSystem, CANopenOptInsOffByDefault)

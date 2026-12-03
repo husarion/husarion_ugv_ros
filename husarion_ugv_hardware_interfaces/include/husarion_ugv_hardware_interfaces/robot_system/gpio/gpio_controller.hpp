@@ -63,13 +63,16 @@ public:
    * @param sched_priority SCHED_FIFO priority of the watchdog thread.
    * @param cpu CPU the watchdog thread pins itself to, -1 to not pin.
    * @param period Time between two edges of the heartbeat.
+   * @param liveness_timeout The heartbeat stops when Kick() was not called for this long, 0 to
+   * never stop it for that.
    * @exception std::runtime_error if the Watchdog pin is not configured by GPIODriver or not
    * described in GPIOController gpio_info storage
    */
   Watchdog(
     std::shared_ptr<GPIODriverInterface> gpio_driver,
     const unsigned sched_priority = kWatchdogSchedPriority, const int cpu = -1,
-    const std::chrono::milliseconds period = kPeriod);
+    const std::chrono::milliseconds period = kPeriod,
+    const std::chrono::milliseconds liveness_timeout = std::chrono::milliseconds(0));
 
   /**
    * @brief Destructor for Watchdog class. Stops the heartbeat and joins the watchdog thread.
@@ -99,6 +102,16 @@ public:
   void Close();
 
   bool IsWatchdogEnabled() const;
+
+  /**
+   * @brief Tells the Watchdog that the control loop runs. Lock-free, for the control loop.
+   *
+   * The heartbeat only proves that this process lives. The loop that sends the velocity commands
+   * can stop while the process goes on, and the motor controllers then keep their last command, so
+   * with a liveness timeout the heartbeat stops with the loop and the safety board latches the
+   * e-stop.
+   */
+  void Kick();
 
   // Feeding the safety board is the most timing-critical thing this process does, so it runs above
   // the control loop.
@@ -140,6 +153,8 @@ private:
   const unsigned sched_priority_;
   const int cpu_;
   const std::chrono::milliseconds period_;
+  const std::chrono::milliseconds liveness_timeout_;
+  std::atomic<std::int64_t> last_kick_ns_{0};
 
   // One thread for the life of the Watchdog, parked while it is off, so its priority and CPU
   // survive e-stop resets. The flags are written under mtx_ and read lock-free on the fast path.
@@ -179,6 +194,11 @@ public:
   virtual std::unordered_map<GPIOPin, bool> QueryControlInterfaceIOStates() const = 0;
 
   virtual void InterruptEStopReset() {};
+
+  /**
+   * @brief Called by the control loop on every cycle, see Watchdog::Kick().
+   */
+  virtual void KickWatchdog() {};
 
   /**
    * @brief Drops an interrupt left over from before a reset. The caller clears first and checks
@@ -229,13 +249,16 @@ public:
    * @param monitor_sched_priority SCHED_FIFO priority of the GPIO monitor thread.
    * @param watchdog_cpu CPU the safety watchdog thread pins itself to, -1 to not pin.
    * @param monitor_cpu CPU the GPIO monitor thread pins itself to, -1 to not pin.
+   * @param control_loop_timeout The safety watchdog stops when KickWatchdog() was not called for
+   * this long, 0 to not check.
    * @throw `std::runtime_error` When the GPIO driver is not initialized.
    */
   GPIOController(
     std::shared_ptr<GPIODriverInterface> gpio_driver,
     const unsigned watchdog_sched_priority = Watchdog::kWatchdogSchedPriority,
     const unsigned monitor_sched_priority = kMonitorSchedPriority, const int watchdog_cpu = -1,
-    const int monitor_cpu = -1);
+    const int monitor_cpu = -1,
+    const std::chrono::milliseconds control_loop_timeout = std::chrono::milliseconds(0));
 
   static constexpr unsigned kMonitorSchedPriority = 60;
 
@@ -335,6 +358,7 @@ public:
   static const std::vector<GPIOInfo> & GetGPIOConfigInfoStorage();
 
   void InterruptEStopReset() override;
+  void KickWatchdog() override;
   void ClearEStopResetInterrupt() override;
 
 protected:
@@ -345,6 +369,7 @@ private:
   const unsigned monitor_sched_priority_;
   const int watchdog_cpu_;
   const int monitor_cpu_;
+  const std::chrono::milliseconds control_loop_timeout_;
 
   /**
    * @brief Waits for a specific duration or until an interruption is signaled.
@@ -381,19 +406,23 @@ public:
    * @param monitor_sched_priority SCHED_FIFO priority of the GPIO monitor thread.
    * @param watchdog_cpu CPU the safety watchdog thread pins itself to, -1 to not pin.
    * @param monitor_cpu CPU the GPIO monitor thread pins itself to, -1 to not pin.
+   * @param control_loop_timeout The safety watchdog stops when the control loop did not run for
+   * this long, 0 to not check.
    * @return A unique pointer to the created GPIO controller.
    */
   static std::unique_ptr<GPIOControllerInterface> CreateGPIOController(
     const unsigned watchdog_sched_priority = Watchdog::kWatchdogSchedPriority,
     const unsigned monitor_sched_priority = GPIOController::kMonitorSchedPriority,
-    const int watchdog_cpu = -1, const int monitor_cpu = -1)
+    const int watchdog_cpu = -1, const int monitor_cpu = -1,
+    const std::chrono::milliseconds control_loop_timeout = std::chrono::milliseconds(0))
   {
     std::unique_ptr<GPIOControllerInterface> gpio_controller;
     auto config_info_storage = GPIOController::GetGPIOConfigInfoStorage();
     auto gpio_driver = std::make_shared<GPIODriver>(config_info_storage);
 
     gpio_controller = std::make_unique<GPIOController>(
-      gpio_driver, watchdog_sched_priority, monitor_sched_priority, watchdog_cpu, monitor_cpu);
+      gpio_driver, watchdog_sched_priority, monitor_sched_priority, watchdog_cpu, monitor_cpu,
+      control_loop_timeout);
 
     return gpio_controller;
   };

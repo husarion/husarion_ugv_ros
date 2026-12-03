@@ -33,7 +33,7 @@ jobs:
         run: bash docker/test/test_update_config_directory.sh
 
   build-and-test:
-    name: Run unit tests ${{ matrix.ros_distro }} ${{ matrix.build_type }} build type
+    name: Run unit tests ${{ matrix.ros_distro }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     container:
@@ -44,16 +44,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build_type: [simulation, hardware]
         ros_distro: [jazzy, lyrical]
         include:
           - ros_distro: jazzy
             ubuntu: noble
           - ros_distro: lyrical
             ubuntu: resolute
-
-    env:
-      HUSARION_ROS_BUILD_TYPE: ${{ matrix.build_type }}
 
     steps:
       - name: Checkout repository
@@ -74,8 +70,22 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .ccache
-          key: ccache-${{ matrix.ros_distro }}-${{ matrix.build_type }}-${{ github.sha }}
-          restore-keys: ccache-${{ matrix.ros_distro }}-${{ matrix.build_type }}-
+          key: ccache-${{ matrix.ros_distro }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.ros_distro }}-
+
+      # action-ros-ci takes one .repos file, and the whole workspace needs both.
+      - name: Merge the .repos files
+        run: |
+          python3 - << 'EOF'
+          import yaml
+
+          repositories = {}
+          for name in ("hardware", "simulation"):
+              with open(f"husarion_ugv/{name}_deps.repos") as file:
+                  repositories.update(yaml.safe_load(file)["repositories"])
+          with open("all_deps.repos", "w") as file:
+              yaml.safe_dump({"repositories": repositories}, file)
+          EOF
 
       # action-ros-ci clones this repo again under a random src/<prefix>/ directory on every
       # run, which changes every compile path and defeats ccache. "paths" builds our packages
@@ -86,13 +96,13 @@ jobs:
         uses: ros-tooling/action-ros-ci@v0.4
         id: build_test
         with:
-          vcs-repo-file-url: ${{ github.workspace }}/husarion_ugv/${{ env.HUSARION_ROS_BUILD_TYPE }}_deps.repos
+          vcs-repo-file-url: ${{ github.workspace }}/all_deps.repos
           target-ros2-distro: ${{ matrix.ros_distro }}
           colcon-defaults: |
             {
               "build": {
                 "paths": ["src/*", "src/*/*", "../husarion_ugv*"],
-                "packages-up-to": ["husarion_ugv"],
+                "packages-up-to": ["husarion_ugv", "husarion_ugv_gazebo"],
                 "cmake-args": [
                   "-DCMAKE_BUILD_TYPE=Release",
                   "-DCMAKE_C_COMPILER_LAUNCHER=ccache",
@@ -101,7 +111,7 @@ jobs:
               },
               "test": {
                 "paths": ["src/*", "src/*/*", "../husarion_ugv*"],
-                "packages-up-to": ["husarion_ugv"],
+                "packages-up-to": ["husarion_ugv", "husarion_ugv_gazebo"],
                 "packages-select-regex": ["husarion_ugv*"]
               }
             }
@@ -116,13 +126,13 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: .ccache
-          key: ccache-${{ matrix.ros_distro }}-${{ matrix.build_type }}-${{ github.sha }}
+          key: ccache-${{ matrix.ros_distro }}-${{ github.sha }}
 
       - name: Upload test results
         if: failure() && steps.build_test.outputs.ros-workspace-directory-name != ''
         uses: actions/upload-artifact@v7
         with:
-          name: test-results-${{ matrix.ros_distro }}-${{ matrix.build_type }}
+          name: test-results-${{ matrix.ros_distro }}
           path: |
             ${{ steps.build_test.outputs.ros-workspace-directory-name }}/build/*/test_results
             ${{ steps.build_test.outputs.ros-workspace-directory-name }}/log/latest_test

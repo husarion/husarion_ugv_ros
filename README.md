@@ -19,36 +19,42 @@ cd ~/husarion_ws
 git clone -b ros2 https://github.com/husarion/husarion_ugv_ros.git src/husarion_ugv_ros
 ```
 
-### Configure environment
+### Build
 
-The repository is used to run the code both on the real robot and in the simulation. Specify `HUSARION_ROS_BUILD_TYPE` the variable according to your needs.
+The repository holds the code for both the real robot and the simulation. Pick the target with the `.repos` file and the package passed to `--packages-up-to`.
 
 Real robot:
 
-``` bash
-export HUSARION_ROS_BUILD_TYPE=hardware
-```
-
-Simulation:
-
 ```bash
-export HUSARION_ROS_BUILD_TYPE=simulation
-```
-
-### Build
-
-``` bash
-vcs import src < src/husarion_ugv_ros/husarion_ugv/${HUSARION_ROS_BUILD_TYPE}_deps.repos
+vcs import src < src/husarion_ugv_ros/husarion_ugv/hardware_deps.repos
 
 sudo rosdep init
 rosdep update --rosdistro $ROS_DISTRO
-rosdep install --from-paths src -y -i
+rosdep install -y -i --from-paths $(colcon list --packages-up-to husarion_ugv --paths-only)
 
 source /opt/ros/$ROS_DISTRO/setup.bash
 colcon build --symlink-install --packages-up-to husarion_ugv --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 
 source install/setup.bash
 ```
+
+Simulation:
+
+```bash
+vcs import src < src/husarion_ugv_ros/husarion_ugv/simulation_deps.repos
+
+sudo rosdep init
+rosdep update --rosdistro $ROS_DISTRO
+rosdep install -y -i --from-paths $(colcon list --packages-up-to husarion_ugv_gazebo --paths-only)
+
+source /opt/ros/$ROS_DISTRO/setup.bash
+colcon build --symlink-install --packages-up-to husarion_ugv_gazebo --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+
+source install/setup.bash
+```
+
+> [!NOTE]
+> To have both targets in one workspace, import both `.repos` files, run `rosdep install -y -i --from-paths src` and build with `--packages-up-to husarion_ugv husarion_ugv_gazebo`.
 
 >[!NOTE]
 > To build code on a real robot you need to run above commands on the robot Built-in Computer.
@@ -143,9 +149,11 @@ pre-commit install
 
 #### Running on laptop
 
+The commands below test both targets, so import both `.repos` files and install the dependencies of the whole workspace first.
+
 ```bash
-colcon build --symlink-install --packages-up-to husarion_ugv --cmake-args -DCMAKE_BUILD_TYPE=Release -DTEST_INTEGRATION=OFF
-colcon test --packages-up-to husarion_ugv
+colcon build --symlink-install --packages-up-to husarion_ugv husarion_ugv_gazebo --cmake-args -DCMAKE_BUILD_TYPE=Release -DTEST_INTEGRATION=OFF
+colcon test --packages-up-to husarion_ugv husarion_ugv_gazebo --packages-select-regex "husarion_ugv*"
 ```
 
 #### Running on the Built-In Computer

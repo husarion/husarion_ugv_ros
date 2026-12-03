@@ -17,33 +17,38 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">gz_gui_vendor</depend>
-  <depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">gz_msgs_vendor</depend>
-  <depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">gz_plugin_vendor</depend>
-  <depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">gz_sim_vendor</depend>
-  <depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">gz_transport_vendor</depend>
-  <depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">rclcpp</depend>
-  <depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">realtime_tools</depend>
-  <depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">ros_gz_sim</depend>
-  <depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">std_msgs</depend>
-  <depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">std_srvs</depend>
+  <depend>gz_gui_vendor</depend>
+  <depend>gz_msgs_vendor</depend>
+  <depend>gz_plugin_vendor</depend>
+  <depend>gz_sim_vendor</depend>
+  <depend>gz_transport_vendor</depend>
+  <depend>rclcpp</depend>
+  <depend>realtime_tools</depend>
+  <depend>ros_gz_sim</depend>
+  <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
 
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">controller_manager</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">gz_ros2_control</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">husarion_components_description</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">husarion_gz_worlds</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">husarion_ugv_controller</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">husarion_ugv_description</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">husarion_ugv_lights</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">husarion_ugv_localization</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">husarion_ugv_manager</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">husarion_ugv_teleop</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">husarion_ugv_utils</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">launch</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">launch_ros</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">robot_state_publisher</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">ros_gz_bridge</exec_depend>
-  <exec_depend condition="$HUSARION_ROS_BUILD_TYPE == simulation">tf2_ros</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>depth_image_proc</exec_depend>
+  <exec_depend>gz_ros2_control</exec_depend>
+  <exec_depend>husarion_components_description</exec_depend>
+  <exec_depend>husarion_gz_worlds</exec_depend>
+  <exec_depend>husarion_ugv_controller</exec_depend>
+  <exec_depend>husarion_ugv_description</exec_depend>
+  <exec_depend>husarion_ugv_lights</exec_depend>
+  <exec_depend>husarion_ugv_localization</exec_depend>
+  <exec_depend>husarion_ugv_manager</exec_depend>
+  <exec_depend>husarion_ugv_teleop</exec_depend>
+  <exec_depend>husarion_ugv_utils</exec_depend>
+  <exec_depend>joint_trajectory_controller</exec_depend>
+  <exec_depend condition="$ROS_DISTRO != lyrical">kortex_description</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>nav2_common</exec_depend>
+  <exec_depend>parallel_gripper_controller</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
 
   <export>
     <build_type>ament_cmake</build_type>

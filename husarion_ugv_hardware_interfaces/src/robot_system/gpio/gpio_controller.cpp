@@ -438,11 +438,18 @@ void GPIOController::KickWatchdog()
   }
 }
 
+void GPIOController::ClearEStopResetInterrupt()
+{
+  std::lock_guard<std::mutex> lck(e_stop_cv_mtx_);
+  should_abort_e_stop_reset_ = false;
+}
+
 bool GPIOController::WaitFor(std::chrono::milliseconds timeout)
 {
   std::unique_lock<std::mutex> lck(e_stop_cv_mtx_);
 
-  should_abort_e_stop_reset_ = false;
+  // The flag is not cleared here: an interrupt that came before this wait started, or between the
+  // two waits of a reset, must end the reset too.
   bool interrupted = e_stop_cv_.wait_for(
     lck, timeout, [&]() { return should_abort_e_stop_reset_; });
 

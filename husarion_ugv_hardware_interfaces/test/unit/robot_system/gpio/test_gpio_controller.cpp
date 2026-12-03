@@ -155,6 +155,52 @@ TEST_F(TestGPIOController, TestEStopResetAlreadyDeactivated)
   gpio_controller_wrapper_->EStopReset();
 }
 
+TEST_F(TestGPIOController, EStopResetInterruptedBeforeItWaits)
+{
+  ON_CALL(*gpio_driver_, IsPinActive(GPIOPin::E_STOP_RESET)).WillByDefault(testing::Return(false));
+
+  gpio_controller_wrapper_->ClearEStopResetInterrupt();
+  gpio_controller_wrapper_->InterruptEStopReset();
+
+  const auto start = std::chrono::steady_clock::now();
+  EXPECT_THROW(
+    gpio_controller_wrapper_->EStopReset(),
+    husarion_ugv_hardware_interfaces::EStopResetInterrupted);
+  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(50));
+}
+
+TEST_F(TestGPIOController, EStopResetInterruptedBetweenItsWaits)
+{
+  ON_CALL(*gpio_driver_, IsPinActive(GPIOPin::E_STOP_RESET)).WillByDefault(testing::Return(false));
+  // The pin goes back to an input between the two waits of the reset.
+  ON_CALL(*gpio_driver_, ChangePinDirection(GPIOPin::E_STOP_RESET, gpiod::line::direction::INPUT))
+    .WillByDefault(testing::Invoke([this](GPIOPin, gpiod::line::direction) {
+      gpio_controller_wrapper_->InterruptEStopReset();
+    }));
+
+  gpio_controller_wrapper_->ClearEStopResetInterrupt();
+
+  const auto start = std::chrono::steady_clock::now();
+  EXPECT_THROW(
+    gpio_controller_wrapper_->EStopReset(),
+    husarion_ugv_hardware_interfaces::EStopResetInterrupted);
+  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(150));
+}
+
+TEST_F(TestGPIOController, ClearEStopResetInterruptDropsAnEarlierInterrupt)
+{
+  // Latched when the reset starts, released when it checks the line at the end.
+  EXPECT_CALL(*gpio_driver_, IsPinActive(GPIOPin::E_STOP_RESET))
+    .WillOnce(testing::Return(false))
+    .WillOnce(testing::Return(true));
+
+  gpio_controller_wrapper_->InterruptEStopReset();
+  gpio_controller_wrapper_->ClearEStopResetInterrupt();
+
+  EXPECT_NO_THROW(gpio_controller_wrapper_->EStopReset());
+  EXPECT_TRUE(gpio_controller_wrapper_->IsWatchdogEnabled());
+}
+
 TEST_P(ParametrizedTestGPIOController, TestGPIOEnableDisable)
 {
   const auto & param = GetParam();

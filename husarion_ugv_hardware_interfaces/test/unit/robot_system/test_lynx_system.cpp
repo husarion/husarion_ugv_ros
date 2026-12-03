@@ -136,7 +136,7 @@ class TestLynxSystem : public ::testing::Test
 public:
   TestLynxSystem()
   {
-    rclcpp::init(0, nullptr);
+    husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
     lynx_system_ = std::make_shared<LynxSystemWrapper>();
 
@@ -154,6 +154,14 @@ protected:
   std::shared_ptr<LynxSystemWrapper> lynx_system_;
   hardware_interface::HardwareInfo hardware_info_;
 };
+
+TEST_F(TestLynxSystem, PeriodicDiagnosticsAreOff)
+{
+  auto probe = std::make_shared<rclcpp::Node>("probe_lynx_diagnostics_period");
+  auto client = std::make_shared<rclcpp::SyncParametersClient>(probe, "hardware_controller");
+  ASSERT_TRUE(client->wait_for_service(std::chrono::seconds(5)));
+  EXPECT_DOUBLE_EQ(3600.0, client->get_parameter<double>("diagnostic_updater.period"));
+}
 
 TEST_F(TestLynxSystem, ReadCANopenSettingsDriverCANIDs)
 {

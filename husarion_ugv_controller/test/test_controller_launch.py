@@ -128,6 +128,26 @@ def test_overlay_is_loaded_after_the_controller_config(tmp_path):
     assert "frame_id: robot/imu_link" in read(spawner_params_files[1])
 
 
+def test_overlay_nested_under_the_namespace_reaches_the_spawner(tmp_path):
+    overlay = tmp_path / "overlay.yaml"
+    overlay.write_text(
+        "/robot:\n"
+        "  imu_broadcaster:\n"
+        "    ros__parameters:\n"
+        "      frame_id: <namespace>/imu_link\n"
+    )
+    return_code, commands = run_controller_launch(
+        {"controller_overlay_config_path": str(overlay), "namespace": "robot"}
+    )
+    assert return_code == 0
+    spawner_params_files = spawner_args(commands, "--param-file")
+    assert len(spawner_params_files) == 2, spawner_params_files
+    loaded_overlay = read(spawner_params_files[1])
+    assert "/robot/imu_broadcaster:" in loaded_overlay
+    assert "frame_id: robot/imu_link" in loaded_overlay
+    assert control_node_params_files(commands)[1] == spawner_params_files[1]
+
+
 def test_missing_overlay_fails_the_launch(tmp_path):
     missing = tmp_path / "missing.yaml"
     return_code, commands = run_controller_launch({"controller_overlay_config_path": str(missing)})

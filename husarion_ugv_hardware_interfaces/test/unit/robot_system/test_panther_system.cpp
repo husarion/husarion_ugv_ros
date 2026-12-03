@@ -128,7 +128,7 @@ class TestPantherSystem : public ::testing::Test
 public:
   TestPantherSystem()
   {
-    rclcpp::init(0, nullptr);
+    husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
     panther_system_ = std::make_shared<PantherSystemWrapper>();
 

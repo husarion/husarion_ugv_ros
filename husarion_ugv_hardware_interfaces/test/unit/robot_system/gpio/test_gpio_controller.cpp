@@ -334,8 +334,12 @@ TEST_F(TestGPIOController, WatchdogKeepsOneThreadAcrossTurnOnTurnOff)
     gpio_controller_wrapper_->WatchdogEnable();
     EXPECT_TRUE(gpio_controller_wrapper_->IsWatchdogEnabled());
 
-    // 10 ms period, so about ten toggles in 100 ms - allow a slow test machine.
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    // Checks that the heartbeat toggles, not its rate: a slow CI host may start the thread late.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (recorder.Writes() - writes_before < watchdog_edges_per_100ms_ / 2 &&
+           std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
     EXPECT_GE(recorder.Writes() - writes_before, watchdog_edges_per_100ms_ / 2);
 
     gpio_controller_wrapper_->WatchdogDisable();
@@ -503,6 +507,14 @@ TEST(TestWatchdog, TurnOffWaitsForTheHeartbeat)
   }
 
   auto turn_off = std::async(std::launch::async, [&]() { return watchdog.TurnOff(); });
+  // Release the write only once TurnOff has cleared the enable flag, or the heartbeat would
+  // finish it and keep toggling.
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+  while (watchdog.IsWatchdogEnabled() && std::chrono::steady_clock::now() < deadline) {
+    std::this_thread::yield();
+  }
+  // Not ASSERT: an early return would destroy turn_off before ReleaseOnExit and wait forever.
+  EXPECT_FALSE(watchdog.IsWatchdogEnabled());
   EXPECT_EQ(turn_off.wait_for(std::chrono::milliseconds(50)), std::future_status::timeout);
   {
     std::lock_guard<std::mutex> lck(mtx);
@@ -628,7 +640,10 @@ TEST(TestWatchdog, DestructionJoinsWhileOn)
   {
     husarion_ugv_hardware_interfaces::Watchdog watchdog(gpio_driver);
     watchdog.TurnOn();
-    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (recorder.Writes() == 0 && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
   }
 
   // The thread is gone and left the pin low.

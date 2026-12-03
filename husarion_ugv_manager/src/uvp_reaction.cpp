@@ -29,8 +29,7 @@ UvpReactionActions UvpReaction::Update(const UvpReactionInput & input, const std
 {
   UvpReactionActions actions;
 
-  latched_ = input.received && input.state == UvpReactionInput::kStateUvp &&
-             input.reactions_enabled;
+  latched_ = Latches(input);
   if (!latched_) {
     trip_.reset();
     deadline_ns_.reset();

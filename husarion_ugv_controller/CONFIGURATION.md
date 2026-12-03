@@ -25,4 +25,4 @@ To change a few controller parameters on a physical robot without copying the wh
       update_rate: 50
 ```
 
-`<namespace>/` in the file is replaced the same way as in the controller configuration file. In simulation the controller manager is configured by the Gazebo plugin, so the `controller_manager` section of the overlay is not used there; the controller sections still apply.
+`<namespace>/` in the file is replaced the same way as in the controller configuration file. Node names may also be nested under a namespace key (`/robot:` with `imu_broadcaster:` below it); the launch rewrites such a file with one full-name key per node, because the spawner only looks at top-level keys. In simulation the controller manager is configured by the Gazebo plugin, so the `controller_manager` section of the overlay is not used there; the controller sections still apply.

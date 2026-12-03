@@ -213,7 +213,7 @@ TEST_F(TestUGVSystem, OnInit)
 
 TEST_F(TestUGVSystem, OnConfigure)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -233,7 +233,7 @@ TEST_F(TestUGVSystem, OnConfigure)
 
 TEST_F(TestUGVSystem, OnCleanup)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -249,7 +249,7 @@ TEST_F(TestUGVSystem, OnCleanup)
 
 TEST_F(TestUGVSystem, OnActivate)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -263,7 +263,7 @@ TEST_F(TestUGVSystem, OnActivate)
 
 TEST_F(TestUGVSystem, OnDeactivate)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -280,7 +280,7 @@ TEST_F(TestUGVSystem, OnDeactivate)
 
 TEST_F(TestUGVSystem, OnShutdown)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -316,7 +316,7 @@ void ExpectTeardownOrder(MockUGVSystem & ugv_system)
 
 TEST_F(TestUGVSystem, OnShutdownTearsDownCallersBeforeCallees)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -334,7 +334,7 @@ TEST_F(TestUGVSystem, OnShutdownTearsDownCallersBeforeCallees)
 
 TEST_F(TestUGVSystem, OnCleanupTearsDownCallersBeforeCallees)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -351,7 +351,7 @@ TEST_F(TestUGVSystem, OnCleanupTearsDownCallersBeforeCallees)
 
 TEST_F(TestUGVSystem, OnErrorTearsDownCallersBeforeCallees)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -388,7 +388,7 @@ TEST_F(TestUGVSystem, OnErrorAndShutdownAfterConfigureFailedEarly)
 
 TEST_F(TestUGVSystem, OnErrorTearsDownWhenTheTriggerFails)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -406,7 +406,7 @@ TEST_F(TestUGVSystem, OnErrorTearsDownWhenTheTriggerFails)
 
 TEST_F(TestUGVSystem, GPIOEdgeCallbackDuringTeardown)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   // The edge callback runs on the GPIO monitor thread and on any SetPinValue() caller. One that
   // keeps firing while the component tears down must neither crash nor publish afterwards.
@@ -486,7 +486,7 @@ TEST(TestSystemROSInterfaceDiagnostics, TaskThatSucceedsIsUnchanged)
 
 TEST_F(TestUGVSystem, OnError)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -582,7 +582,7 @@ TEST_F(TestUGVSystem, ExportCommandInterfaces)
 
 TEST_F(TestUGVSystem, ReadPublishesStatesToInterfaces)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -629,7 +629,7 @@ TEST_F(TestUGVSystem, ZeroVelocityCheckReadsCommandInterfaces)
 
 TEST_F(TestUGVSystem, WriteTakesCommandsFromInterfaces)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -662,7 +662,7 @@ TEST_F(TestUGVSystem, WriteTakesCommandsFromInterfaces)
 
 TEST_F(TestUGVSystem, Read)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -688,7 +688,7 @@ TEST_F(TestUGVSystem, Read)
 
 TEST_F(TestUGVSystem, ReadKeepsDriverStateRate)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   ASSERT_NO_THROW(ugv_system_->on_init(
     husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
@@ -715,7 +715,7 @@ TEST_F(TestUGVSystem, ReadKeepsDriverStateRate)
 TEST_F(TestUGVSystem, DiagnoseEStop)
 {
   using husarion_ugv_hardware_interfaces::EStopLatchSource;
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   const auto e_stop_diagnostics =
     std::make_shared<husarion_ugv_hardware_interfaces::EStopDiagnostics>();
@@ -768,7 +768,7 @@ TEST_F(TestUGVSystem, DiagnoseEStopWithoutState)
 
 TEST_F(TestUGVSystem, Write)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   const auto velocity = std::vector<float>{1.0, 2.0, 3.0, 4.0};
 
@@ -817,7 +817,7 @@ class TestUGVSystemActive : public TestUGVSystem
 public:
   TestUGVSystemActive()
   {
-    rclcpp::init(0, nullptr);
+    husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
     hardware_info_.hardware_parameters["max_write_pdo_cmds_errors_count"] = "2";
     ugv_system_->on_init(
       husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_));
@@ -949,7 +949,7 @@ TEST_F(TestUGVSystem, CANopenOptInsOn)
 
 TEST_F(TestUGVSystem, CANopenResyncWatchdogRestartsOnActivate)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   auto hardware_info = hardware_info_;
   hardware_info.hardware_parameters["canopen_resync_watchdog"] = "true";
@@ -1063,7 +1063,7 @@ protected:
 
 TEST_F(TestUGVSystemUVP, DisabledAddsNothing)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
   Configure(false);
   EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop()).Times(0);
   EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStopFromUVP()).Times(0);
@@ -1090,7 +1090,7 @@ void ReconfigureAndTick(MockUGVSystem & ugv_system)
 
 TEST_F(TestUGVSystem, CANopenResyncWatchdogRestartsOnReconfigure)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   auto hardware_info = hardware_info_;
   hardware_info.hardware_parameters["canopen_resync_watchdog"] = "true";
@@ -1104,7 +1104,7 @@ TEST_F(TestUGVSystem, CANopenResyncWatchdogRestartsOnReconfigure)
 
 TEST_F(TestUGVSystemUVP, TripsOnceAndReTriggersAfterTheDriveWindow)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
   Configure(true);
   // The protection never releases the e-stop.
   EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(0);
@@ -1194,7 +1194,7 @@ void ReadWithHeartbeatTimeoutAndExit(MockUGVSystem & ugv_system)
 
 TEST_F(TestUGVSystem, CANopenResyncWatchdogIgnoresHeartbeatTimeouts)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   auto hardware_info = hardware_info_;
   hardware_info.hardware_parameters["canopen_resync_watchdog"] = "true";
@@ -1216,7 +1216,7 @@ TEST_F(TestUGVSystem, CANopenResyncWatchdogIgnoresHeartbeatTimeouts)
 
 TEST_F(TestUGVSystemUVP, ReconfigureWithALatchedTripTriggersAgain)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
   Configure(true);
   protection_pub_->publish(UVPMsg(60.0f));
   ASSERT_TRUE(ReadUntil([this]() { return triggers_ == 1; }, std::chrono::milliseconds(3000)));
@@ -1242,7 +1242,7 @@ TEST_F(TestUGVSystemUVP, ReconfigureWithALatchedTripTriggersAgain)
 
 TEST_F(TestUGVSystemUVP, NegativeTripStampDoesNotThrow)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
   Configure(true);
   // rclcpp::Time refuses a negative stamp; the callback must still take the message.
   auto msg = UVPMsg(60.0f);
@@ -1255,7 +1255,7 @@ TEST_F(TestUGVSystemUVP, NegativeTripStampDoesNotThrow)
 
 TEST_F(TestUGVSystemUVP, RefusedTriggerIsRetriedNextCycle)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
   refuse_triggers_ = 2;
   Configure(true);
   protection_pub_->publish(UVPMsg(60.0f));
@@ -1273,7 +1273,7 @@ TEST_F(TestUGVSystemUVP, RefusedTriggerIsRetriedNextCycle)
 
 TEST_F(TestUGVSystemUVP, ReactionsOffNeverTrigger)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
   Configure(true);
   auto msg = UVPMsg(0.1f);
   msg.reactions_enabled = false;
@@ -1286,7 +1286,7 @@ TEST_F(TestUGVSystemUVP, ReactionsOffNeverTrigger)
 
 TEST_F(TestUGVSystemUVP, StaleProtectionDataIsAnError)
 {
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
   Configure(true);
   auto msg = UVPMsg(60.0f);
   msg.state = husarion_ugv_msgs::msg::BatteryProtection::STATE_OK;
@@ -1307,7 +1307,7 @@ TEST_F(TestUGVSystemUVP, StaleProtectionDataIsAnError)
 TEST_F(TestUGVSystem, DiagnoseEStopLatchedByUVP)
 {
   using husarion_ugv_hardware_interfaces::EStopLatchSource;
-  rclcpp::init(0, nullptr);
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
 
   const auto e_stop_diagnostics =
     std::make_shared<husarion_ugv_hardware_interfaces::EStopDiagnostics>();

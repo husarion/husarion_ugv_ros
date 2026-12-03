@@ -24,6 +24,7 @@
 
 #include <diagnostic_updater/diagnostic_status_wrapper.hpp>
 #include <hardware_interface/types/hardware_component_interface_params.hpp>
+#include <rclcpp/rclcpp.hpp>
 
 #include "husarion_ugv_hardware_interfaces/robot_system/gpio/gpio_controller.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/driver.hpp"
@@ -34,6 +35,17 @@
 
 namespace husarion_ugv_hardware_interfaces_test
 {
+
+/**
+ * @brief rclcpp::init for tests that call the Diagnose* tasks themselves. The diagnostic updater
+ * would run them on the ROS interface's executor thread too, where they read driver samples the
+ * test body owns and changes, or has already destroyed. An hour-long period keeps it from firing.
+ */
+inline void InitWithoutPeriodicDiagnostics()
+{
+  const char * argv[] = {"test", "--ros-args", "-p", "diagnostic_updater.period:=3600.0"};
+  rclcpp::init(4, argv);
+}
 
 inline hardware_interface::HardwareComponentInterfaceParams MakeHardwareComponentParams(
   const hardware_interface::HardwareInfo & hardware_info)

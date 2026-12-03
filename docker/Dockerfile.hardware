@@ -8,7 +8,6 @@ FROM ${ROS_BASE} AS base
 SHELL ["/bin/bash", "-c"]
 
 ENV USER=root
-ENV HUSARION_ROS_BUILD_TYPE=hardware
 
 WORKDIR /ros2_ws
 
@@ -22,7 +21,9 @@ COPY . src/husarion_ugv_ros
 RUN apt-get update && \
     apt-get install -y \
         ros-dev-tools && \
-    vcs import src < src/husarion_ugv_ros/husarion_ugv/${HUSARION_ROS_BUILD_TYPE}_deps.repos && \
+    vcs import src < src/husarion_ugv_ros/husarion_ugv/hardware_deps.repos && \
+    # rosdep reads every manifest under src, and this one would pull Gazebo into the image.
+    rm -rf src/husarion_ugv_ros/husarion_ugv_gazebo && \
     # The workspace build shadows the apt library; the messages stay from apt.
     git -C src/pal_statistics apply \
         /ros2_ws/src/husarion_ugv_ros/husarion_ugv/patches/pal_statistics-idle-poll.patch && \
@@ -46,8 +47,6 @@ RUN --mount=type=bind,from=sources,source=/manifests,target=/tmp/src \
     rosdep init && \
     rosdep update --rosdistro $ROS_DISTRO && \
     rosdep install --from-paths /tmp/src -y -i --dependency-types=exec && \
-    # docker/demo/compose.rviz.yaml runs rviz from this image, and no hardware package needs it.
-    apt-get install -y ros-${ROS_DISTRO}-rviz2 && \
     # The RMWs are dlopen'ed and have no rosdep key, so neither rosdep nor ldd covers them.
     for rmw in cyclonedds fastrtps zenoh; do \
         test -f /opt/ros/${ROS_DISTRO}/lib/librmw_${rmw}_cpp.so || exit 1; \

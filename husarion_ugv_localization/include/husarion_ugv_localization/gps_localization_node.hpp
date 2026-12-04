@@ -83,6 +83,7 @@ private:
   rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr stationary_sub_;
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr gps_odom_pub_;
   rclcpp::Publisher<sensor_msgs::msg::NavSatFix>::SharedPtr filtered_gps_pub_;
+  rclcpp::Publisher<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr initial_pose_pub_;
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr aligned_pub_;
   rclcpp::Client<robot_localization::srv::SetPose>::SharedPtr set_pose_client_;
   rclcpp::Client<std_srvs::srv::Empty>::SharedPtr enable_client_;

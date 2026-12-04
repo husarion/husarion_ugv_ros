@@ -8,6 +8,11 @@ gps_localization:
     default_value: 0.2
     description: Minimum period between gps/filtered messages [s].
     validation: {gt<>: [0.0]}
+  global_filter:
+    type: string
+    default_value: ekf
+    description: Global estimator to initialize. 'ekf' calls set_pose and enable on ekf_filter_global; 'fuse' publishes the aligned pose on the fuse ignition topic.
+    validation: {one_of<>: [[ekf, fuse]]}
   hold_gps_while_stationary:
     type: bool
     default_value: true

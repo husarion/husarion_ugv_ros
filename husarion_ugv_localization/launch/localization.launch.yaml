@@ -64,6 +64,16 @@ launch:
         - value: 'false'
 
   - arg:
+      name: use_zero_velocity_update
+      default: 'True'
+      description: Feed the filter zero velocity while the wheels and the gyro stand still, so the heading does not drift with the gyro bias.
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - arg:
       name: use_sim
       default: 'False'
       description: Whether simulation is used.
@@ -118,6 +128,20 @@ launch:
           to: localization/toggle
         - from: reset
           to: localization/reset
+      args: >
+        --ros-args
+        --log-level $(var log_level)
+        --log-level rcl:=$(var rcl_log_level)
+
+  - node:
+      pkg: husarion_ugv_localization
+      exec: zero_velocity_detector
+      name: zero_velocity_detector
+      namespace: $(var namespace)
+      if: $(eval "'$(var use_ekf)' in ('True', 'true') and '$(var use_zero_velocity_update)' in ('True', 'true')")
+      param:
+        - name: tf_prefix
+          value: $(var namespace)
       args: >
         --ros-args
         --log-level $(var log_level)

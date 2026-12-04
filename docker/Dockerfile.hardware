@@ -1,6 +1,6 @@
 # husarion/ros ships the held patched Fast DDS and the RMWs. Pinned by digest so the driver shares
 # its layers with the other images on the robot.
-ARG ROS_BASE=husarion/ros:jazzy-ros-core-20261120@sha256:bff619b2e6b6a7fa2f861446fa4f2ed300c18549fc12afc5006358d0ba4963d7
+ARG ROS_BASE=husarion/ros:jazzy-ros-core-20261128@sha256:1770b75142a8e996e1bb54e02bfae12e0a22cda7f734248f441adbb2b61272bd
 
 # BuildKit is needed for the RUN --mount below (buildx, or Docker 23 and newer).
 FROM ${ROS_BASE} AS base

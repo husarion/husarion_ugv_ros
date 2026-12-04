@@ -2,11 +2,15 @@
 # Inputs match ekf_filter_global (wheel twist, gyro, zero-velocity update, GPS position), but the
 # GPS goes through a Cauchy loss and stays in a 15 s window, so the heading keeps being refined
 # after gps_localization's initial alignment. Frames get the namespace prefix from the launch file.
-# Tuned on a synthetic drive (husarion reports lynx-tests-2026-12-03); retune on field bags.
+# Tuned on a synthetic drive and on the 2026-12-04 Lynx field bag (gyro rate, ZUPT throttle).
 /**:
   fuse_global:
     ros__parameters:
       optimization_frequency: 5.0
+      # fuse 1.1.6 Imu2D reads throttle_period from the node root, not from its own namespace, so
+      # this throttles the gyro. 20 Hz: at 100 Hz the graph did not optimize in real time, at 2 Hz
+      # the heading drifted between updates.
+      throttle_period: 0.05
       # GPS arrives at 1 Hz with up to ~1 s latency.
       transaction_timeout: 1.5
       lag_duration: 15.0
@@ -52,22 +56,22 @@
         twist_target_frame: base_link
         linear_velocity_dimensions: ['x', 'y']
         angular_velocity_dimensions: ['yaw']
-        # Every accepted message adds a graph state; 2 Hz per sensor keeps the window small enough
-        # to optimize in real time (about half a laptop core).
+        # Every accepted message adds a graph state; 2 Hz keeps the window small.
         throttle_period: 0.5
 
       gyro:
         topic: imu/data
         twist_target_frame: base_link
         angular_velocity_dimensions: ['yaw']
-        throttle_period: 0.5
 
       zero_velocity:
         topic: localization/zero_velocity
         target_frame: base_link
         linear_dimensions: ['x', 'y']
         angular_dimensions: ['yaw']
-        throttle_period: 1.0
+        # Unthrottled: at 1 Hz the 20 Hz gyro integrated its bias between updates (+7 deg in a 4 min
+        # stop on the field bag, +0.5 deg without the throttle).
+        throttle_period: 0.0
 
       gps:
         topic: odometry/gps

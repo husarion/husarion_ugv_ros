@@ -64,6 +64,8 @@ Why (Lynx, 2026-12-03, indoor floor, bags replayed through the filters):
 
 Synthetic 400 s drive (sensor errors from the Lynx measurements, a 12 s multipath episode of 8 m reported as good, a drive into a building), compared with the EKF: max heading error 4.9° vs 7.5°, max position error 2.5 m vs 4.5 m (both at the multipath episode), median heading error 2.0° vs 1.8°, and a worse result indoors (0.4 m / 3.2° vs 0.05 m / 0.8°). It costs about half a laptop core in real time against 5 % for an EKF, so measure it on the robot before relying on it. Keep `predict_to_current_time` off: with a slow optimization it extrapolates a stale yaw rate and overshoots by up to 25° for about a second after a turn.
 
+Lynx field bag (2026-12-04, 26 min, paving stones), replayed at 2× against `ekf_filter_global`: heading minus GPS course on four straights RMS 3.9° vs 1.7° (max 6.5° vs 3.1°), heading change during a 4 min stop +0.5° vs −0.05°, in a garage where the GPS drifted +4.2° vs +2.8°. It used about 44 % of a laptop core against 12 % for the EKF and publishes at 10 Hz instead of 30 Hz. Stiffening the yaw process noise to the EKF's value made the garage worse (+28°).
+
 ## GNSS from the RUTX11 router
 
 Static test on Lynx (2026-12-02, 20 min, antenna outdoors next to a building wall, so part of the sky was blocked and multipath likely):

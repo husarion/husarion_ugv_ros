@@ -29,7 +29,6 @@ The heading is aligned once per start. Restarting the global filter (`localizati
 
 - [`local_localization.yaml`](./config/local_localization.yaml): `ekf_filter`, wheel encoders and IMU yaw rate.
 - [`global_localization.yaml`](./config/global_localization.yaml): `ekf_filter_global` and `gps_localization`.
-- [`fuse_global_localization.yaml`](./config/fuse_global_localization.yaml): `fuse_global` (`global_estimator:=fuse`).
 - [`nmea_navsat.yaml`](./config/nmea_navsat.yaml): NMEA driver parameters.
 
 `gps_localization` and `zero_velocity_detector` parameters are defined in [`gps_localization_parameters.yaml`](./src/gps_localization_parameters.yaml) and [`zero_velocity_detector_parameters.yaml`](./src/zero_velocity_detector_parameters.yaml).
@@ -57,12 +56,6 @@ Why (Lynx, 2026-12-03, indoor floor, bags replayed through the filters):
 - The filters also fuse the 100 Hz gyro, so a weak update only partly cancels the bias: over 128 s at rest (−1.27° of raw gyro drift) the heading moved 0.28° at 10 Hz / 1e-6 and 0.03° at 50 Hz / 1e-8. In-place turn accuracy in test F did not change.
 - The 0.02 rad/s gyro gate keeps the update off when the robot is rotated with the wheels locked (pushed, slipping); stale wheel or IMU data also turn it off.
 - There is no launch switch. To turn the update off (for example on a platform that turns slower than the gyro gate while the wheels stand), remove `twist0` from the configuration files.
-
-## Experimental: fuse as the global estimator
-
-`global_estimator:=fuse` replaces `ekf_filter_global` with a fuse fixed-lag smoother ([`fuse_global_localization.yaml`](./config/fuse_global_localization.yaml)). It needs the fuse packages, which are not a dependency of this package. `gps_localization` still aligns the heading and then publishes the pose on `localization_global/initial_pose` instead of calling `set_pose`/`enable`; afterwards the graph keeps refining the heading from GPS.
-
-Synthetic 400 s drive (sensor errors from the Lynx measurements, a 12 s multipath episode of 8 m reported as good, a drive into a building), compared with the EKF: max heading error 4.9° vs 7.5°, max position error 2.5 m vs 4.5 m (both at the multipath episode), median heading error 2.0° vs 1.8°, and a worse result indoors (0.4 m / 3.2° vs 0.05 m / 0.8°). It costs about half a laptop core in real time against 5 % for an EKF, so measure it on the robot before relying on it. Keep `predict_to_current_time` off: with a slow optimization it extrapolates a stale yaw rate and overshoots by up to 25° for about a second after a turn.
 
 ## GNSS from the RUTX11 router
 

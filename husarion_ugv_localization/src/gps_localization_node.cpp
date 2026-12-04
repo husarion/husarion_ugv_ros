@@ -78,8 +78,6 @@ GpsLocalizationNode::GpsLocalizationNode(const rclcpp::NodeOptions & options)
   gps_odom_pub_ = create_publisher<nav_msgs::msg::Odometry>("odometry/gps", 10);
   filtered_gps_pub_ = create_publisher<sensor_msgs::msg::NavSatFix>("gps/filtered", 10);
 
-  initial_pose_pub_ = create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(
-    "localization_global/initial_pose", rclcpp::QoS(1).transient_local().reliable());
   set_pose_client_ =
     create_client<robot_localization::srv::SetPose>("localization_global/set_pose");
   enable_client_ = create_client<std_srvs::srv::Empty>("localization_global/enable");
@@ -99,10 +97,8 @@ GpsLocalizationNode::GpsLocalizationNode(const rclcpp::NodeOptions & options)
   fix_sub_ = create_subscription<sensor_msgs::msg::NavSatFix>(
     "gps/fix", rclcpp::SensorDataQoS(), std::bind(&GpsLocalizationNode::FixCallback, this, _1));
 
-  if (params_.global_filter == "ekf") {
-    flush_timer_ = create_wall_timer(
-      kFlushPeriod, std::bind(&GpsLocalizationNode::FlushDisabledGlobalFilter, this));
-  }
+  flush_timer_ = create_wall_timer(
+    kFlushPeriod, std::bind(&GpsLocalizationNode::FlushDisabledGlobalFilter, this));
 
   diagnostic_updater_.setHardwareID("none");
   diagnostic_updater_.add("GPS heading", this, &GpsLocalizationNode::DiagnoseHeading);
@@ -200,8 +196,7 @@ void GpsLocalizationNode::AlignFromFix(const sensor_msgs::msg::NavSatFix & fix, 
 void GpsLocalizationNode::SetGlobalPose(
   const AlignmentResult & result, double gps_variance, const sensor_msgs::msg::NavSatFix & fix)
 {
-  const bool use_fuse = params_.global_filter == "fuse";
-  if (!use_fuse && (!set_pose_client_->service_is_ready() || !enable_client_->service_is_ready())) {
+  if (!set_pose_client_->service_is_ready() || !enable_client_->service_is_ready()) {
     RCLCPP_WARN_THROTTLE(
       get_logger(), *get_clock(), 5000, "Global filter services are not available yet.");
     return;
@@ -226,12 +221,6 @@ void GpsLocalizationNode::SetGlobalPose(
     "Heading aligned from %.1f m of travel: ENU yaw %.1f deg (stddev %.2f deg, residual %.2f m).",
     result.baseline, enu_yaw * kRadToDeg, result.rotation_stddev * kRadToDeg, result.residual_rms);
 
-  if (use_fuse) {
-    // fuse's Unicycle2DIgnition resets the graph to this pose; GPS keeps refining the heading.
-    initial_pose_pub_->publish(CurrentGlobalPose());
-    FinishAlignment();
-    return;
-  }
   set_pose_client_->async_send_request(
     std::make_shared<robot_localization::srv::SetPose::Request>(
       robot_localization::srv::SetPose::Request().set__pose(CurrentGlobalPose())),

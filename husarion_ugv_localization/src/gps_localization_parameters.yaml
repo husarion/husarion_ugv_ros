@@ -1,0 +1,47 @@
+gps_localization:
+  base_link_frame:
+    type: string
+    default_value: base_link
+    description: Robot frame, without the namespace prefix. The antenna lever arm is read from TF base_link -> fix frame_id.
+  filtered_gps_period_s:
+    type: double
+    default_value: 0.2
+    description: Minimum period between gps/filtered messages [s].
+    validation: {gt<>: [0.0]}
+  hold_gps_while_stationary:
+    type: bool
+    default_value: true
+    description: Do not pass fixes to the global filter while localization/stationary is true, so GPS noise does not move a standing robot's global pose and heading.
+  map_frame:
+    type: string
+    default_value: map
+    description: Frame of the global filter, without the namespace prefix.
+  max_fix_stddev_m:
+    type: double
+    default_value: 10.0
+    description: Fixes with a larger horizontal standard deviation are ignored [m].
+    validation: {gt<>: [0.0]}
+  max_residual_m:
+    type: double
+    default_value: 2.0
+    description: Largest RMS residual between the GPS and the rotated odometry track [m].
+    validation: {gt<>: [0.0]}
+  max_window_s:
+    type: double
+    default_value: 60.0
+    description: Only fixes from this many seconds back are used; GPS error drifts over longer windows [s].
+    validation: {gt<>: [0.0]}
+  max_yaw_stddev_deg:
+    type: double
+    default_value: 3.0
+    description: Largest accepted standard deviation of the estimated heading [deg].
+    validation: {gt<>: [0.0]}
+  min_baseline_m:
+    type: double
+    default_value: 20.0
+    description: Distance the robot must travel inside the window before the heading is set [m].
+    validation: {gt<>: [0.0]}
+  tf_prefix:
+    type: string
+    default_value: ''
+    description: Namespace prepended to base_link_frame and map_frame, matching the filters' tf_prefix.

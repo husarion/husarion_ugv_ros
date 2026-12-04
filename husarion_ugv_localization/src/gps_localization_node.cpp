@@ -15,6 +15,7 @@
 #include "husarion_ugv_localization/gps_localization_node.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -31,6 +32,7 @@ namespace
 constexpr double kDegToRad = M_PI / 180.0;
 constexpr double kRadToDeg = 180.0 / M_PI;
 constexpr double kUnusedVariance = 1e6;
+constexpr std::chrono::seconds kFlushPeriod{30};
 
 const char * StateName(HeadingState state)
 {
@@ -95,6 +97,11 @@ GpsLocalizationNode::GpsLocalizationNode(const rclcpp::NodeOptions & options)
     [this](const std_msgs::msg::Bool::SharedPtr msg) { stationary_ = msg->data; });
   fix_sub_ = create_subscription<sensor_msgs::msg::NavSatFix>(
     "gps/fix", rclcpp::SensorDataQoS(), std::bind(&GpsLocalizationNode::FixCallback, this, _1));
+
+  if (params_.global_filter == "ekf") {
+    flush_timer_ = create_wall_timer(
+      kFlushPeriod, std::bind(&GpsLocalizationNode::FlushDisabledGlobalFilter, this));
+  }
 
   diagnostic_updater_.setHardwareID("none");
   diagnostic_updater_.add("GPS heading", this, &GpsLocalizationNode::DiagnoseHeading);
@@ -232,6 +239,26 @@ void GpsLocalizationNode::SetGlobalPose(
     });
 }
 
+void GpsLocalizationNode::FlushDisabledGlobalFilter()
+{
+  // A disabled ekf_node still queues every measurement and never drains the queue, ~33 MB/min on
+  // Lynx, which exhausted the RAM within an hour indoors. set_pose clears the queue (and logs the
+  // pose at INFO, hence the long period). The disabled filter publishes nothing, and alignment
+  // overwrites the placeholder pose.
+  if (
+    (state_ != HeadingState::kWaitingForFix && state_ != HeadingState::kAligning) ||
+    !set_pose_client_->service_is_ready()) {
+    return;
+  }
+  robot_localization::srv::SetPose::Request request;
+  request.pose.header.stamp = now();
+  request.pose.header.frame_id = Prefixed(params_.map_frame);
+  request.pose.pose.pose.orientation.w = 1.0;
+  set_pose_client_->async_send_request(
+    std::make_shared<robot_localization::srv::SetPose::Request>(request),
+    [](rclcpp::Client<robot_localization::srv::SetPose>::SharedFuture) {});
+}
+
 geometry_msgs::msg::PoseWithCovarianceStamped GpsLocalizationNode::CurrentGlobalPose()
 {
   const auto & odom_pose = last_local_odom_->pose.pose;
@@ -261,7 +288,7 @@ void GpsLocalizationNode::EnableGlobalFilter()
   enable_client_->async_send_request(
     std::make_shared<std_srvs::srv::Empty::Request>(),
     [this](rclcpp::Client<std_srvs::srv::Empty>::SharedFuture) {
-      // robot_localization ignores all input while disabled, so a turn between the first set_pose
+      // robot_localization integrates no input while disabled, so a turn between the first set_pose
       // and enable was lost (44 deg on Lynx, 3 s under load). Set the pose again from the current
       // local odometry now that the filter integrates.
       set_pose_client_->async_send_request(

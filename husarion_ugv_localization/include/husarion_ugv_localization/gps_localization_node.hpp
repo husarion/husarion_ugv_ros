@@ -59,6 +59,7 @@ private:
     const AlignmentResult & result, double gps_variance, const sensor_msgs::msg::NavSatFix & fix);
   geometry_msgs::msg::PoseWithCovarianceStamped CurrentGlobalPose();
   void EnableGlobalFilter();
+  void FlushDisabledGlobalFilter();
   void FinishAlignment();
   void FromLL(
     const robot_localization::srv::FromLL::Request::SharedPtr request,
@@ -88,6 +89,7 @@ private:
   rclcpp::Client<std_srvs::srv::Empty>::SharedPtr enable_client_;
   rclcpp::Service<robot_localization::srv::FromLL>::SharedPtr from_ll_srv_;
   rclcpp::Service<robot_localization::srv::ToLL>::SharedPtr to_ll_srv_;
+  rclcpp::TimerBase::SharedPtr flush_timer_;
   diagnostic_updater::Updater diagnostic_updater_;
 
   std::unique_ptr<HeadingAligner> aligner_;

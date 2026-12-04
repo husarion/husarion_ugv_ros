@@ -32,7 +32,7 @@ namespace
 constexpr double kDegToRad = M_PI / 180.0;
 constexpr double kRadToDeg = 180.0 / M_PI;
 constexpr double kUnusedVariance = 1e6;
-constexpr std::chrono::seconds kFlushPeriod{30};
+constexpr std::chrono::seconds kFlushPeriod{10};
 
 const char * StateName(HeadingState state)
 {
@@ -83,6 +83,7 @@ GpsLocalizationNode::GpsLocalizationNode(const rclcpp::NodeOptions & options)
   set_pose_client_ =
     create_client<robot_localization::srv::SetPose>("localization_global/set_pose");
   enable_client_ = create_client<std_srvs::srv::Empty>("localization_global/enable");
+  reset_client_ = create_client<std_srvs::srv::Empty>("localization_global/reset");
   from_ll_srv_ = create_service<robot_localization::srv::FromLL>(
     "fromLL", std::bind(&GpsLocalizationNode::FromLL, this, _1, _2));
   to_ll_srv_ = create_service<robot_localization::srv::ToLL>(
@@ -242,21 +243,17 @@ void GpsLocalizationNode::SetGlobalPose(
 void GpsLocalizationNode::FlushDisabledGlobalFilter()
 {
   // A disabled ekf_node still queues every measurement and never drains the queue, ~33 MB/min on
-  // Lynx, which exhausted the RAM within an hour indoors. set_pose clears the queue (and logs the
-  // pose at INFO, hence the long period). The disabled filter publishes nothing, and alignment
-  // overwrites the placeholder pose.
+  // Lynx, which exhausted the RAM within an hour indoors. reset clears the queue with a one-line
+  // log (set_pose dumped the whole pose, ~10 MB/h of journal) and keeps static TF; the filter has
+  // no state to lose before alignment.
   if (
     (state_ != HeadingState::kWaitingForFix && state_ != HeadingState::kAligning) ||
-    !set_pose_client_->service_is_ready()) {
+    !reset_client_->service_is_ready()) {
     return;
   }
-  robot_localization::srv::SetPose::Request request;
-  request.pose.header.stamp = now();
-  request.pose.header.frame_id = Prefixed(params_.map_frame);
-  request.pose.pose.pose.orientation.w = 1.0;
-  set_pose_client_->async_send_request(
-    std::make_shared<robot_localization::srv::SetPose::Request>(request),
-    [](rclcpp::Client<robot_localization::srv::SetPose>::SharedFuture) {});
+  reset_client_->async_send_request(
+    std::make_shared<std_srvs::srv::Empty::Request>(),
+    [](rclcpp::Client<std_srvs::srv::Empty>::SharedFuture) {});
 }
 
 geometry_msgs::msg::PoseWithCovarianceStamped GpsLocalizationNode::CurrentGlobalPose()

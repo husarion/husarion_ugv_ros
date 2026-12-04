@@ -87,6 +87,7 @@ private:
   rclcpp::Publisher<std_msgs::msg::Bool>::SharedPtr aligned_pub_;
   rclcpp::Client<robot_localization::srv::SetPose>::SharedPtr set_pose_client_;
   rclcpp::Client<std_srvs::srv::Empty>::SharedPtr enable_client_;
+  rclcpp::Client<std_srvs::srv::Empty>::SharedPtr reset_client_;
   rclcpp::Service<robot_localization::srv::FromLL>::SharedPtr from_ll_srv_;
   rclcpp::Service<robot_localization::srv::ToLL>::SharedPtr to_ll_srv_;
   rclcpp::TimerBase::SharedPtr flush_timer_;

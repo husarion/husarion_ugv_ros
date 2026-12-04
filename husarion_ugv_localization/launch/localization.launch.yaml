@@ -7,9 +7,22 @@ launch:
       description: Path to the common configuration directory.
 
   - arg:
+      name: gps
+      default: none
+      description: |
+        GNSS source fused into odometry/filtered:
+        - 'auto' launch the NMEA driver for the robot's router (not in simulation) and fuse gps/fix.
+        - 'external' fuse gps/fix published by another driver.
+        - 'none' wheel odometry and IMU only.
+      choice:
+        - value: auto
+        - value: external
+        - value: none
+
+  - arg:
       name: fuse_gps
       default: 'False'
-      description: Include GPS for data fusion
+      description: Deprecated, use 'gps'. True maps to gps:=external.
       choice:
         - value: 'True'
         - value: 'true'
@@ -19,7 +32,7 @@ launch:
   - arg:
       name: launch_nmea_gps
       default: 'False'
-      description: Launch NMEA navsat gps driver
+      description: Deprecated, use 'gps'. True maps to gps:=auto.
       choice:
         - value: 'True'
         - value: 'true'
@@ -29,10 +42,7 @@ launch:
   - arg:
       name: localization_mode
       default: relative
-      description: |
-        Specifies the localization mode:
-        - 'relative' odometry/filtered data is relative to the initial position and orientation.
-        - 'enu' odometry/filtered data is relative to initial position and ENU (East North Up).
+      description: Deprecated and ignored. odometry/filtered is always relative to the start pose.
       choice:
         - value: relative
         - value: enu
@@ -84,12 +94,22 @@ launch:
         - value: 'false'
 
   - let:
-      name: gps_postfix
-      value: $(eval "'_with_gps' if '$(var fuse_gps)' in ('True', 'true') else ''")
+      name: gps_source
+      value: >-
+        $(eval "'auto' if '$(var launch_nmea_gps)' in ('True', 'true')
+        else 'external' if '$(var fuse_gps)' in ('True', 'true') else '$(var gps)'")
+
+  - let:
+      name: use_gps
+      value: $(eval "'$(var gps_source)' != 'none'")
+
+  - let:
+      name: use_nmea
+      value: $(eval "'$(var gps_source)' == 'auto' and '$(var use_sim)' not in ('True', 'true')")
 
   - let:
       name: localization_config_filename
-      value: $(var localization_mode)_localization$(var gps_postfix).yaml
+      value: $(eval "'relative_localization_with_gps.yaml' if $(var use_gps) else 'relative_localization.yaml'")
 
   - arg:
       name: localization_config_path
@@ -102,6 +122,16 @@ launch:
   - let:
       name: rcl_log_level
       value: $(eval "'INFO' if '$(var log_level)' == 'DEBUG' else '$(var log_level)'")
+
+  - log:
+      message: fuse_gps / launch_nmea_gps are deprecated, using gps:=$(var gps_source).
+      if: $(eval "'$(var fuse_gps)' in ('True', 'true') or '$(var launch_nmea_gps)' in ('True', 'true')")
+
+  - log:
+      message: >-
+        localization_mode:=enu is deprecated and ignored: the IMU magnetometer is not a usable heading
+        source, odometry/filtered is relative to the start pose.
+      if: $(eval "'$(var localization_mode)' == 'enu'")
 
   - set_parameter:
       name: use_sim_time
@@ -149,14 +179,14 @@ launch:
 
   - include:
       file: $(find-pkg-share husarion_ugv_localization)/launch/nmea_navsat.launch.yaml
-      if: $(var launch_nmea_gps)
+      if: $(var use_nmea)
 
   - node:
       pkg: robot_localization
       exec: navsat_transform_node
       name: navsat_transform
       namespace: $(var namespace)
-      if: $(var fuse_gps)
+      if: $(var use_gps)
       param:
         - from: $(var localization_config_path)
         - name: tf_prefix

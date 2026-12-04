@@ -6,7 +6,7 @@ The package is responsible for activating mods responsible for fusion of data re
 
 This package contains:
 
-- `localization.launch.yaml`: Responsible for activating EKF filtration along with the necessary dependencies needed to operate GPS.
+- `localization.launch.yaml`: Responsible for activating EKF filtration along with the necessary dependencies needed to operate GPS. The `gps` argument (`auto`, `external`, `none`) selects the GNSS source.
 - `nmea_navsat.launch.yaml`: Responsible for launching the NMEA NavSat driver node.
 
 ## Nodes
@@ -15,15 +15,13 @@ This package contains:
 
 ## Configuration Files
 
-- [`enu_localization.yaml`](./config/enu_localization.yaml): configures data fusion for `ekf_filter` and `navsat_transform` nodes, using **wheel encoders** and **IMU**. Orientation follows East-North-Up (ENU) coordinates.
-- [`enu_localization_with_gps.yaml`](./config/enu_localization_with_gps.yaml): configures data fusion for `ekf_filter` and `navsat_transform` nodes, using **wheel encoders**, **IMU**, and **GPS**. Orientation follows East-North-Up (ENU) coordinates.
 - [`nmea_navsat.yaml`](./config/nmea_navsat.yaml): contains parameters for NMEA NavSat driver node.
-- [`relative_localization.yaml`](./config/relative_localization.yaml): configures data fusion for `ekf_filter` and `navsat_transform` nodes, using **wheel encoders**, **IMU**. The initial orientation is always 0 in relative mode.
-- [`relative_localization_with_gps.yaml`](./config/relative_localization_with_gps.yaml): configures data fusion for `ekf_filter` and `navsat_transform` nodes, using **wheel encoders**, **IMU**, and **GPS**. The initial orientation is always 0 in relative mode.
+- [`relative_localization.yaml`](./config/relative_localization.yaml): `ekf_filter` with **wheel encoders** and **IMU** (`gps:=none`). The initial orientation is always 0.
+- [`relative_localization_with_gps.yaml`](./config/relative_localization_with_gps.yaml): `ekf_filter` and `navsat_transform` with **wheel encoders**, **IMU** and **GPS** (`gps:=auto` or `external`). The initial orientation is always 0.
 
 ## Gyro bias at rest and the zero-velocity update
 
-`zero_velocity_detector` publishes `localization/zero_velocity` (zero twist, variance 1e-8, 50 Hz) while the wheels are still and the gyro yaw rate averaged over 0.5 s stays below 0.02 rad/s. `ekf_filter` fuses it as `twist0` (all four configurations), so it stops integrating the gyro bias into the heading while the robot stands.
+`zero_velocity_detector` publishes `localization/zero_velocity` (zero twist, variance 1e-8, 50 Hz) while the wheels are still and the gyro yaw rate averaged over 0.5 s stays below 0.02 rad/s. `ekf_filter` fuses it as `twist0` (both configurations), so it stops integrating the gyro bias into the heading while the robot stands.
 
 Why (Lynx, 2026-12-03, indoor floor, bags replayed through the filters):
 

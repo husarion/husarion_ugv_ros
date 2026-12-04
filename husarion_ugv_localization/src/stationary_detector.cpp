@@ -22,9 +22,24 @@ namespace husarion_ugv_localization
 
 StationaryDetector::StationaryDetector(const StationaryParams & params) : params_(params) {}
 
+void StationaryDetector::Reset()
+{
+  first_wheel_stamp_ = kNever;
+  last_wheel_stamp_ = kNever;
+  first_gyro_stamp_ = kNever;
+  last_gyro_stamp_ = kNever;
+  last_motion_stamp_ = kNever;
+  gyro_window_.clear();
+  gyro_window_sum_ = 0.0;
+}
+
 void StationaryDetector::AddWheelTwist(
   double stamp, double linear_velocity, double angular_velocity)
 {
+  // Time jumped back (simulation or bag restart): history from the old timeline is meaningless.
+  if (stamp < last_wheel_stamp_ - params_.data_timeout) {
+    Reset();
+  }
   if (!std::isfinite(first_wheel_stamp_)) {
     first_wheel_stamp_ = stamp;
   }
@@ -38,6 +53,9 @@ void StationaryDetector::AddWheelTwist(
 
 void StationaryDetector::AddGyro(double stamp, double angular_velocity_z)
 {
+  if (stamp < last_gyro_stamp_ - params_.data_timeout) {
+    Reset();
+  }
   if (!std::isfinite(first_gyro_stamp_)) {
     first_gyro_stamp_ = stamp;
   }
@@ -63,8 +81,8 @@ void StationaryDetector::AddGyro(double stamp, double angular_velocity_z)
 bool StationaryDetector::IsStationary(double now) const
 {
   if (
-    now - last_wheel_stamp_ > params_.data_timeout ||
-    now - last_gyro_stamp_ > params_.data_timeout) {
+    std::abs(now - last_wheel_stamp_) > params_.data_timeout ||
+    std::abs(now - last_gyro_stamp_) > params_.data_timeout) {
     return false;
   }
   const double still_since = std::max({last_motion_stamp_, first_wheel_stamp_, first_gyro_stamp_});

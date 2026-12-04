@@ -124,3 +124,15 @@ int main(int argc, char ** argv)
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
+
+TEST(StationaryDetector, BackwardTimeJumpNeedsFreshHold)
+{
+  StationaryDetector detector(kParams);
+  Feed(detector, 0.0, 100.0, 0.0, 0.0, 0.0);
+  EXPECT_TRUE(detector.IsStationary(100.0));
+  EXPECT_FALSE(detector.IsStationary(50.0));
+  Feed(detector, 50.0, 50.3, 0.0, 0.0, 0.0);
+  EXPECT_FALSE(detector.IsStationary(50.3));
+  Feed(detector, 50.3, 50.6, 0.0, 0.0, 0.0);
+  EXPECT_TRUE(detector.IsStationary(50.6));
+}

@@ -61,6 +61,10 @@ void ZeroVelocityDetectorNode::WheelOdomCallback(const nav_msgs::msg::Odometry::
 
 void ZeroVelocityDetectorNode::ImuCallback(const sensor_msgs::msg::Imu::SharedPtr imu)
 {
+  // sensor_msgs/Imu: covariance[0] == -1 marks the angular velocity as unavailable.
+  if (imu->angular_velocity_covariance[0] == -1.0) {
+    return;
+  }
   detector_->AddGyro(rclcpp::Time(imu->header.stamp).seconds(), imu->angular_velocity.z);
 }
 
@@ -75,6 +79,12 @@ void ZeroVelocityDetectorNode::TimerCallback()
   }
   if (!stationary) {
     return;
+  }
+  if (zero_velocity_pub_->get_subscription_count() == 0) {
+    RCLCPP_WARN_THROTTLE(
+      get_logger(), *get_clock(), 60000,
+      "Nothing subscribes to localization/zero_velocity. Add twist0 to the EKF configuration, "
+      "otherwise the heading drifts with the gyro bias while the robot stands.");
   }
 
   geometry_msgs::msg::TwistWithCovarianceStamped zero;

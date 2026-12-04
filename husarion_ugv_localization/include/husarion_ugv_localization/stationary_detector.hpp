@@ -44,6 +44,8 @@ public:
   bool IsStationary(double now) const;
 
 private:
+  void Reset();
+
   static constexpr double kNever = -std::numeric_limits<double>::infinity();
 
   StationaryParams params_;

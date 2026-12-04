@@ -18,7 +18,7 @@ foreach(PACKAGE IN ITEMS ${PACKAGE_DEPENDENCIES})
   find_package(${PACKAGE} REQUIRED)
 endforeach()
 
-add_library(localization_core src/stationary_detector.cpp)
+add_library(localization_core STATIC src/stationary_detector.cpp)
 target_include_directories(
   localization_core
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

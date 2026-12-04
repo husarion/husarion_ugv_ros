@@ -1,44 +1,53 @@
 zero_velocity_detector:
   base_link_frame:
     type: string
+    read_only: true
     default_value: base_link
     description: Frame of the published zero twist, without the namespace prefix.
   data_timeout_s:
     type: double
+    read_only: true
     default_value: 0.2
     description: Wheel odometry or IMU older than this counts as missing, and missing data never counts as stationary [s].
     validation: {gt<>: [0.0]}
   hold_time_s:
     type: double
+    read_only: true
     default_value: 0.5
     description: How long the wheels and the averaged gyro must stay still before zero velocity is published [s].
     validation: {gt<>: [0.0]}
   max_angular_velocity:
     type: double
+    read_only: true
     default_value: 0.01
     description: Largest wheel odometry yaw rate that still counts as standing still [rad/s].
     validation: {gt<>: [0.0]}
   max_gyro_rate:
     type: double
+    read_only: true
     default_value: 0.02
     description: Largest gyro yaw rate, averaged over hold_time_s, that still counts as standing still [rad/s].
     validation: {gt<>: [0.0]}
   max_linear_velocity:
     type: double
+    read_only: true
     default_value: 0.005
     description: Largest wheel odometry linear velocity that still counts as standing still [m/s].
     validation: {gt<>: [0.0]}
   publish_rate:
     type: double
+    read_only: true
     default_value: 50.0
     description: Rate of localization/zero_velocity while stationary [Hz].
     validation: {gt<>: [0.0]}
   tf_prefix:
     type: string
+    read_only: true
     default_value: ''
     description: Namespace prepended to base_link_frame, matching the filters' tf_prefix.
   zero_velocity_variance:
     type: double
+    read_only: true
     default_value: 1.0e-8
     description: Variance of the published zero linear and angular velocity.
     validation: {gt<>: [0.0]}

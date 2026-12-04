@@ -57,7 +57,9 @@ private:
   void PublishGpsOdometry(const sensor_msgs::msg::NavSatFix & fix, double gps_variance);
   void SetGlobalPose(
     const AlignmentResult & result, double gps_variance, const sensor_msgs::msg::NavSatFix & fix);
+  geometry_msgs::msg::PoseWithCovarianceStamped CurrentGlobalPose();
   void EnableGlobalFilter();
+  void FinishAlignment();
   void FromLL(
     const robot_localization::srv::FromLL::Request::SharedPtr request,
     robot_localization::srv::FromLL::Response::SharedPtr response);
@@ -77,6 +79,7 @@ private:
   rclcpp::Subscription<sensor_msgs::msg::NavSatFix>::SharedPtr fix_sub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr local_odom_sub_;
   rclcpp::Subscription<nav_msgs::msg::Odometry>::SharedPtr global_odom_sub_;
+  rclcpp::Subscription<std_msgs::msg::Bool>::SharedPtr stationary_sub_;
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr gps_odom_pub_;
   rclcpp::Publisher<sensor_msgs::msg::NavSatFix>::SharedPtr filtered_gps_pub_;
   rclcpp::Publisher<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr initial_pose_pub_;
@@ -94,6 +97,15 @@ private:
   std::optional<Point2> lever_arm_;
   rclcpp::Time last_filtered_gps_stamp_{0, 0, RCL_ROS_TIME};
   AlignmentResult last_result_{};
+  struct GlobalAlignment
+  {
+    double rotation;
+    Point2 anchor;
+    double position_variance;
+    double yaw_variance;
+  };
+  std::optional<GlobalAlignment> alignment_;
+  bool stationary_ = false;
   HeadingState state_{HeadingState::kWaitingForFix};
 };
 

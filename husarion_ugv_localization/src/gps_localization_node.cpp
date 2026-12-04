@@ -90,6 +90,9 @@ GpsLocalizationNode::GpsLocalizationNode(const rclcpp::NodeOptions & options)
     "odometry/filtered", 10, std::bind(&GpsLocalizationNode::LocalOdomCallback, this, _1));
   global_odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
     "odometry/global", 10, std::bind(&GpsLocalizationNode::GlobalOdomCallback, this, _1));
+  stationary_sub_ = create_subscription<std_msgs::msg::Bool>(
+    "localization/stationary", rclcpp::QoS(1).transient_local().reliable(),
+    [this](const std_msgs::msg::Bool::SharedPtr msg) { stationary_ = msg->data; });
   fix_sub_ = create_subscription<sensor_msgs::msg::NavSatFix>(
     "gps/fix", rclcpp::SensorDataQoS(), std::bind(&GpsLocalizationNode::FixCallback, this, _1));
 
@@ -150,6 +153,11 @@ void GpsLocalizationNode::FixCallback(const sensor_msgs::msg::NavSatFix::SharedP
 
   switch (state_) {
     case HeadingState::kAligned:
+      // At rest GPS noise only drags the pose (and, through the filter's correlations, the heading)
+      // around; on Lynx a garage fix drifted 35 m while reporting a 2-4 m stddev.
+      if (params_.hold_gps_while_stationary && stationary_) {
+        break;
+      }
       PublishGpsOdometry(*fix, gps_variance);
       break;
     case HeadingState::kWaitingForFix:
@@ -192,31 +200,17 @@ void GpsLocalizationNode::SetGlobalPose(
   }
 
   const auto & odom_pose = last_local_odom_->pose.pose;
+  const Point2 anchor{odom_pose.position.x, odom_pose.position.y};
   const double enu_yaw = NormalizeAngle(YawOf(odom_pose.orientation) + result.rotation);
-  const Point2 robot_map{odom_pose.position.x, odom_pose.position.y};
   const auto lever_arm = LeverArm(fix.header.frame_id).value_or(Point2{0.0, 0.0});
   const Point2 lever_map = RotateLeverArm(lever_arm, enu_yaw);
   geo_frame_->Anchor(
-    Point2{robot_map.x + lever_map.x, robot_map.y + lever_map.y}, fix.latitude, fix.longitude);
-  global_yaw_ = enu_yaw;
+    Point2{anchor.x + lever_map.x, anchor.y + lever_map.y}, fix.latitude, fix.longitude);
 
-  auto request = std::make_shared<robot_localization::srv::SetPose::Request>();
-  auto & pose = request->pose;
-  pose.header.stamp = now();
-  pose.header.frame_id = Prefixed(params_.map_frame);
-  pose.pose.pose.position.x = robot_map.x;
-  pose.pose.pose.position.y = robot_map.y;
-  pose.pose.pose.orientation.z = std::sin(enu_yaw / 2.0);
-  pose.pose.pose.orientation.w = std::cos(enu_yaw / 2.0);
-  pose.pose.covariance[0] = gps_variance;
-  pose.pose.covariance[7] = gps_variance;
-  pose.pose.covariance[14] = 1e-6;
-  pose.pose.covariance[21] = 1e-6;
-  pose.pose.covariance[28] = 1e-6;
   // The fit's stddev assumes independent fixes; GPS error is time-correlated, so it is optimistic.
   const double yaw_stddev = std::max(
     result.rotation_stddev, params_.max_yaw_stddev_deg * kDegToRad);
-  pose.pose.covariance[35] = yaw_stddev * yaw_stddev;
+  alignment_ = GlobalAlignment{result.rotation, anchor, gps_variance, yaw_stddev * yaw_stddev};
 
   state_ = HeadingState::kSettingPose;
   RCLCPP_INFO(
@@ -226,15 +220,40 @@ void GpsLocalizationNode::SetGlobalPose(
 
   if (use_fuse) {
     // fuse's Unicycle2DIgnition resets the graph to this pose; GPS keeps refining the heading.
-    initial_pose_pub_->publish(pose);
-    state_ = HeadingState::kAligned;
-    aligned_pub_->publish(std_msgs::msg::Bool().set__data(true));
+    initial_pose_pub_->publish(CurrentGlobalPose());
+    FinishAlignment();
     return;
   }
   set_pose_client_->async_send_request(
-    request, [this](rclcpp::Client<robot_localization::srv::SetPose>::SharedFuture) {
+    std::make_shared<robot_localization::srv::SetPose::Request>(
+      robot_localization::srv::SetPose::Request().set__pose(CurrentGlobalPose())),
+    [this](rclcpp::Client<robot_localization::srv::SetPose>::SharedFuture) {
       EnableGlobalFilter();
     });
+}
+
+geometry_msgs::msg::PoseWithCovarianceStamped GpsLocalizationNode::CurrentGlobalPose()
+{
+  const auto & odom_pose = last_local_odom_->pose.pose;
+  const Pose2 map_pose = LocalToMap(
+    Pose2{odom_pose.position.x, odom_pose.position.y, YawOf(odom_pose.orientation)},
+    alignment_->anchor, alignment_->rotation);
+  global_yaw_ = map_pose.yaw;
+
+  geometry_msgs::msg::PoseWithCovarianceStamped pose;
+  pose.header.stamp = now();
+  pose.header.frame_id = Prefixed(params_.map_frame);
+  pose.pose.pose.position.x = map_pose.x;
+  pose.pose.pose.position.y = map_pose.y;
+  pose.pose.pose.orientation.z = std::sin(map_pose.yaw / 2.0);
+  pose.pose.pose.orientation.w = std::cos(map_pose.yaw / 2.0);
+  pose.pose.covariance[0] = alignment_->position_variance;
+  pose.pose.covariance[7] = alignment_->position_variance;
+  pose.pose.covariance[14] = 1e-6;
+  pose.pose.covariance[21] = 1e-6;
+  pose.pose.covariance[28] = 1e-6;
+  pose.pose.covariance[35] = alignment_->yaw_variance;
+  return pose;
 }
 
 void GpsLocalizationNode::EnableGlobalFilter()
@@ -242,10 +261,23 @@ void GpsLocalizationNode::EnableGlobalFilter()
   enable_client_->async_send_request(
     std::make_shared<std_srvs::srv::Empty::Request>(),
     [this](rclcpp::Client<std_srvs::srv::Empty>::SharedFuture) {
-      state_ = HeadingState::kAligned;
-      aligned_pub_->publish(std_msgs::msg::Bool().set__data(true));
-      RCLCPP_INFO(get_logger(), "Global filter enabled.");
+      // robot_localization ignores all input while disabled, so a turn between the first set_pose
+      // and enable was lost (44 deg on Lynx, 3 s under load). Set the pose again from the current
+      // local odometry now that the filter integrates.
+      set_pose_client_->async_send_request(
+        std::make_shared<robot_localization::srv::SetPose::Request>(
+          robot_localization::srv::SetPose::Request().set__pose(CurrentGlobalPose())),
+        [this](rclcpp::Client<robot_localization::srv::SetPose>::SharedFuture) {
+          FinishAlignment();
+          RCLCPP_INFO(get_logger(), "Global filter enabled.");
+        });
     });
+}
+
+void GpsLocalizationNode::FinishAlignment()
+{
+  state_ = HeadingState::kAligned;
+  aligned_pub_->publish(std_msgs::msg::Bool().set__data(true));
 }
 
 void GpsLocalizationNode::PublishGpsOdometry(

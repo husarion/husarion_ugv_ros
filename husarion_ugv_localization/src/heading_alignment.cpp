@@ -28,6 +28,16 @@ double YawFromQuaternion(double x, double y, double z, double w)
 
 double NormalizeAngle(double angle) { return std::atan2(std::sin(angle), std::cos(angle)); }
 
+Pose2 LocalToMap(const Pose2 & local, const Point2 & anchor, double rotation)
+{
+  const double c = std::cos(rotation);
+  const double s = std::sin(rotation);
+  const double dx = local.x - anchor.x;
+  const double dy = local.y - anchor.y;
+  return Pose2{
+    anchor.x + c * dx - s * dy, anchor.y + s * dx + c * dy, NormalizeAngle(local.yaw + rotation)};
+}
+
 HeadingAligner::HeadingAligner(const AlignmentParams & params) : params_(params) {}
 
 void HeadingAligner::AddSample(const AlignmentSample & sample)

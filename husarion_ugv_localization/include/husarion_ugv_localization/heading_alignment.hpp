@@ -27,6 +27,13 @@ struct Point2
   double y;
 };
 
+struct Pose2
+{
+  double x;
+  double y;
+  double yaw;
+};
+
 struct AlignmentSample
 {
   double stamp;
@@ -55,6 +62,10 @@ struct AlignmentParams
 double YawFromQuaternion(double x, double y, double z, double w);
 
 double NormalizeAngle(double angle);
+
+// Pose in the ENU-aligned map frame for a pose in the local odom frame. The map frame is anchored
+// so that the odom point `anchor` has the same coordinates in both frames.
+Pose2 LocalToMap(const Pose2 & local, const Point2 & anchor, double rotation);
 
 class HeadingAligner
 {

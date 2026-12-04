@@ -13,6 +13,10 @@ gps_localization:
     default_value: ekf
     description: Global estimator to initialize. 'ekf' calls set_pose and enable on ekf_filter_global; 'fuse' publishes the aligned pose on the fuse ignition topic.
     validation: {one_of<>: [[ekf, fuse]]}
+  hold_gps_while_stationary:
+    type: bool
+    default_value: true
+    description: Do not pass fixes to the global filter while localization/stationary is true, so GPS noise does not move a standing robot's global pose and heading.
   map_frame:
     type: string
     default_value: map

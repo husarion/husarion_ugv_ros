@@ -124,3 +124,33 @@ int main(int argc, char ** argv)
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
+
+TEST(LocalToMap, AnchorKeepsItsCoordinates)
+{
+  const auto pose = husarion_ugv_localization::LocalToMap({3.0, -2.0, 0.5}, {3.0, -2.0}, 1.2);
+  EXPECT_NEAR(pose.x, 3.0, 1e-12);
+  EXPECT_NEAR(pose.y, -2.0, 1e-12);
+  EXPECT_NEAR(pose.yaw, 1.7, 1e-12);
+}
+
+TEST(LocalToMap, MotionAfterAnchoringIsRotated)
+{
+  // Odom frame rotated by +90 deg against ENU: driving along odom x is driving north.
+  const auto pose = husarion_ugv_localization::LocalToMap(
+    {11.0, 0.0, -0.3}, {1.0, 0.0}, M_PI / 2.0);
+  EXPECT_NEAR(pose.x, 1.0, 1e-9);
+  EXPECT_NEAR(pose.y, 10.0, 1e-9);
+  EXPECT_NEAR(pose.yaw, M_PI / 2.0 - 0.3, 1e-12);
+}
+
+TEST(LocalToMap, TurnAfterAlignmentReachesTheMapYaw)
+{
+  // The robot turned in place by -48 deg after the alignment: the map yaw follows the turn.
+  const double rotation = 0.32;
+  const double yaw_at_alignment = -2.0;
+  const double turn = -48.0 * M_PI / 180.0;
+  const auto pose = husarion_ugv_localization::LocalToMap(
+    {5.0, 5.0, yaw_at_alignment + turn}, {5.0, 5.0}, rotation);
+  EXPECT_NEAR(
+    pose.yaw, husarion_ugv_localization::NormalizeAngle(yaw_at_alignment + rotation + turn), 1e-12);
+}

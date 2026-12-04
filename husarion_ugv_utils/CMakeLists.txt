@@ -78,6 +78,17 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}_test_networking_utils
     PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
            $<INSTALL_INTERFACE:include>)
+
+  # colcon tests packages in parallel. A DDS domain per package keeps one
+  # package's test topics and services from reaching another's (IDs 61-69 across
+  # this repository).
+  get_property(
+    package_tests
+    DIRECTORY
+    PROPERTY TESTS)
+  set_tests_properties(
+    ${package_tests} PROPERTIES ENVIRONMENT
+                                "ROS_DOMAIN_ID=69;ROS_LOCALHOST_ONLY=1")
 endif()
 
 ament_export_dependencies(${PACKAGE_DEPENDENCIES})

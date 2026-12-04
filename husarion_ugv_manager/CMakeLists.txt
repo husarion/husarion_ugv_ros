@@ -303,6 +303,17 @@ if(BUILD_TESTING)
     tf2_geometry_msgs)
   target_link_libraries(${PROJECT_NAME}_test_safety_behavior_tree
                         safety_manager_parameters OpenSSL::SSL)
+
+  # colcon tests packages in parallel. A DDS domain per package keeps one
+  # package's test topics and services from reaching another's (IDs 61-69 across
+  # this repository).
+  get_property(
+    package_tests
+    DIRECTORY
+    PROPERTY TESTS)
+  set_tests_properties(
+    ${package_tests} PROPERTIES ENVIRONMENT
+                                "ROS_DOMAIN_ID=68;ROS_LOCALHOST_ONLY=1")
 endif()
 
 ament_export_dependencies(${PACKAGE_DEPENDENCIES})

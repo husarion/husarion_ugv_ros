@@ -1,0 +1,98 @@
+# Experimental global estimator: fuse fixed-lag smoother, selected with global_estimator:=fuse.
+# Inputs match ekf_filter_global (wheel twist, gyro, zero-velocity update, GPS position), but the
+# GPS goes through a Cauchy loss and stays in a 15 s window, so the heading keeps being refined
+# after gps_localization's initial alignment. Frames get the namespace prefix from the launch file.
+# Tuned on a synthetic drive and on the 2026-12-04 Lynx field bag (gyro rate, ZUPT throttle).
+/**:
+  fuse_global:
+    ros__parameters:
+      optimization_frequency: 5.0
+      # fuse 1.1.6 Imu2D reads throttle_period from the node root, not from its own namespace, so
+      # this throttles the gyro. 20 Hz: at 100 Hz the graph did not optimize in real time, at 2 Hz
+      # the heading drifted between updates.
+      throttle_period: 0.05
+      # GPS arrives at 1 Hz with up to ~1 s latency.
+      transaction_timeout: 1.5
+      lag_duration: 15.0
+
+      motion_models:
+        unicycle_motion_model:
+          type: fuse_models::Unicycle2D
+
+      unicycle_motion_model:
+        buffer_length: 20.0
+        # Small x, y and yaw noise: position and heading follow the integrated velocities, so a
+        # run of biased fixes (multipath) cannot rotate or shift the trajectory on its own.
+        #                         x       y       yaw       vx   vy   vyaw  ax   ay
+        process_noise_diagonal: [0.0001, 0.0001, 0.000001, 0.1, 0.1, 0.1, 1.0, 1.0]
+
+      sensor_models:
+        ignition:
+          type: fuse_models::Unicycle2DIgnition
+          motion_models: [unicycle_motion_model]
+          ignition: true
+        wheel_odometry:
+          type: fuse_models::Odometry2D
+          motion_models: [unicycle_motion_model]
+        gyro:
+          type: fuse_models::Imu2D
+          motion_models: [unicycle_motion_model]
+        zero_velocity:
+          type: fuse_models::Twist2D
+          motion_models: [unicycle_motion_model]
+        gps:
+          type: fuse_models::Odometry2D
+          motion_models: [unicycle_motion_model]
+
+      ignition:
+        # No output until gps_localization has aligned the heading, as with ekf_filter_global.
+        publish_on_startup: false
+        topic: localization_global/initial_pose
+        #               x    y    yaw  vx   vy   vyaw  ax   ay
+        initial_sigma: [1.0, 1.0, 0.1, 0.1, 0.1, 0.1, 0.5, 0.5]
+
+      wheel_odometry:
+        topic: odometry/wheels
+        twist_target_frame: base_link
+        linear_velocity_dimensions: ['x', 'y']
+        angular_velocity_dimensions: ['yaw']
+        # Every accepted message adds a graph state; 2 Hz keeps the window small.
+        throttle_period: 0.5
+
+      gyro:
+        topic: imu/data
+        twist_target_frame: base_link
+        angular_velocity_dimensions: ['yaw']
+
+      zero_velocity:
+        topic: localization/zero_velocity
+        target_frame: base_link
+        linear_dimensions: ['x', 'y']
+        angular_dimensions: ['yaw']
+        # Unthrottled: at 1 Hz the 20 Hz gyro integrated its bias between updates (+7 deg in a 4 min
+        # stop on the field bag, +0.5 deg without the throttle).
+        throttle_period: 0.0
+
+      gps:
+        topic: odometry/gps
+        position_dimensions: ['x', 'y']
+        pose_loss:
+          type: fuse_loss::CauchyLoss
+          a: 1.0
+
+      publishers:
+        global_publisher:
+          type: fuse_models::Odometry2DPublisher
+
+      global_publisher:
+        topic: odometry/global
+        base_link_frame_id: base_link
+        odom_frame_id: odom
+        map_frame_id: map
+        world_frame_id: map
+        publish_tf: false
+        publish_frequency: 10.0
+        # Marginal covariance is the most expensive part of publishing.
+        covariance_throttle_period: 1.0
+        # With a slow optimization, prediction extrapolates a stale yaw rate (25 deg overshoot after turns).
+        predict_to_current_time: false

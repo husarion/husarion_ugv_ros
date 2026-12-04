@@ -20,6 +20,17 @@ launch:
         - value: none
 
   - arg:
+      name: global_estimator
+      default: ekf
+      description: |
+        Estimator behind odometry/global:
+        - 'ekf' robot_localization EKF.
+        - 'fuse' experimental fuse fixed-lag smoother (needs the fuse packages installed).
+      choice:
+        - value: ekf
+        - value: fuse
+
+  - arg:
       name: publish_map_tf
       default: 'False'
       description: Publish map -> odom from the global filter. Leave off when AMCL or SLAM owns that transform.
@@ -74,6 +85,14 @@ launch:
       description: Path to the local filter (odom -> base_link) configuration file.
 
   - arg:
+      name: fuse_global_localization_config_path
+      default: >-
+        $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
+        'husarion_ugv_localization', 'config/fuse_global_localization.yaml')"
+        "husarion_ugv_utils,husarion_ugv_utils.config_file")
+      description: Path to the fuse global estimator configuration file (global_estimator:=fuse).
+
+  - arg:
       name: global_localization_config_path
       default: >-
         $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
@@ -92,6 +111,10 @@ launch:
   - let:
       name: publish_map_tf_bool
       value: $(eval "'$(var publish_map_tf)' in ('True', 'true')")
+
+  - let:
+      name: frame_prefix
+      value: $(eval "'$(var namespace)' + '/' if '$(var namespace)' else ''")
 
   - let:
       name: rcl_log_level
@@ -153,6 +176,7 @@ launch:
             exec: ekf_node
             name: ekf_filter_global
             namespace: $(var namespace)
+            if: $(eval "'$(var global_estimator)' == 'ekf'")
             param:
               - from: $(var global_localization_config_path)
               - name: tf_prefix
@@ -178,6 +202,35 @@ launch:
               --log-level rcl:=$(var rcl_log_level)
 
         - node:
+            pkg: fuse_optimizers
+            exec: fixed_lag_smoother_node
+            name: fuse_global
+            namespace: $(var namespace)
+            if: $(eval "'$(var global_estimator)' == 'fuse'")
+            param:
+              - from: $(var fuse_global_localization_config_path)
+              - name: wheel_odometry.twist_target_frame
+                value: $(var frame_prefix)base_link
+              - name: gyro.twist_target_frame
+                value: $(var frame_prefix)base_link
+              - name: zero_velocity.target_frame
+                value: $(var frame_prefix)base_link
+              - name: global_publisher.base_link_frame_id
+                value: $(var frame_prefix)base_link
+              - name: global_publisher.odom_frame_id
+                value: $(var frame_prefix)odom
+              - name: global_publisher.map_frame_id
+                value: $(var frame_prefix)map
+              - name: global_publisher.world_frame_id
+                value: $(var frame_prefix)map
+              - name: global_publisher.publish_tf
+                value: $(var publish_map_tf_bool)
+            args: >
+              --ros-args
+              --log-level $(var log_level)
+              --log-level rcl:=$(var rcl_log_level)
+
+        - node:
             pkg: husarion_ugv_localization
             exec: gps_localization
             name: gps_localization
@@ -186,6 +239,8 @@ launch:
               - from: $(var global_localization_config_path)
               - name: tf_prefix
                 value: $(var namespace)
+              - name: global_filter
+                value: $(var global_estimator)
             remap:
               - from: /diagnostics
                 to: diagnostics

@@ -72,7 +72,7 @@ reset() {
   image_file husarion_ugv_lights/config/user_animations.yaml
   image_file husarion_ugv_lights/config/panther_animations.yaml
   image_file husarion_ugv_lights/config/lynx_animations.yaml
-  image_file husarion_ugv_localization/config/relative_localization.yaml
+  image_file husarion_ugv_localization/config/local_localization.yaml
   image_file husarion_ugv_localization/config/nmea_navsat.yaml
   image_file husarion_ugv_manager/behavior_trees/lights.xml
   image_file husarion_ugv_manager/behavior_trees/LightsBT.btproj

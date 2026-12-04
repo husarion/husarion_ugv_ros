@@ -22,7 +22,7 @@
 #include <memory>
 #include <string>
 
-#include <tf2/exceptions.h>
+#include <tf2/exceptions.hpp>
 
 namespace husarion_ugv_localization
 {

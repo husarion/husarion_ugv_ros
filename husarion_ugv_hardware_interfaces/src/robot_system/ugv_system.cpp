@@ -1126,7 +1126,7 @@ bool UGVSystem::AreVelocityCommandsNearZero()
     if (i < velocity_command_handles_.size()) {
       std::ignore = get_command(velocity_command_handles_[i], cmd, true);
     }
-    if (std::abs(cmd) > std::numeric_limits<double>::epsilon()) {
+    if (!std::isfinite(cmd) || std::abs(cmd) > std::numeric_limits<double>::epsilon()) {
       return false;
     }
   }

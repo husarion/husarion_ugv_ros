@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <functional>
 #include <future>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -624,6 +625,23 @@ TEST_F(TestUGVSystem, ZeroVelocityCheckReadsCommandInterfaces)
   EXPECT_FALSE(ugv_system_->AreVelocityCommandsNearZero());
 
   ASSERT_TRUE(command_interfaces.at(2)->set_value(0.0));
+  EXPECT_TRUE(ugv_system_->AreVelocityCommandsNearZero());
+}
+
+TEST_F(TestUGVSystem, ZeroVelocityCheckRejectsNonFiniteCommands)
+{
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  const auto command_interfaces = ugv_system_->on_export_command_interfaces();
+
+  for (const double cmd :
+       {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(),
+        -std::numeric_limits<double>::infinity()}) {
+    ASSERT_TRUE(command_interfaces.at(1)->set_value(cmd));
+    EXPECT_FALSE(ugv_system_->AreVelocityCommandsNearZero()) << "cmd: " << cmd;
+  }
+
+  ASSERT_TRUE(command_interfaces.at(1)->set_value(0.0));
   EXPECT_TRUE(ugv_system_->AreVelocityCommandsNearZero());
 }
 

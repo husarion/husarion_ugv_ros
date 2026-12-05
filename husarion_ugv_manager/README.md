@@ -111,8 +111,8 @@ Otherwise the line is dropped.
 - `ros_communication_timeout.startup` [*float*, default: **10.0**]: Timeout **[s]** to wait once at startup for the services in `startup_services` before the tree is built. `0.0` skips the wait, for example when the node runs without the lights or the hardware driver.
 - `ros_plugin_libs` [*list*, default: **Empty list**]: List with names of ROS plugins that are used in a BT project.
 - `shutdown_hosts_path` [*string*, default: **None**]: Path to a YAML file containing a list of hosts to request shutdown. To correctly format the YAML file, include a **hosts** field consisting of a list with the following fields:
-  - `ip` [*string*, default: **None**]: IP of a host to shutdown using HTTP request.
-  - `port` [*string*, default: **3003**]: HTTP communication port.
+  - `ip` [*string*, default: **None**]: IPv4 or IPv6 address or host name of a host to shutdown using HTTP request. A host with any other value is skipped and an error is logged.
+  - `port` [*string*, default: **3003**]: HTTP communication port, a number in 1-65535. A host with any other value is skipped and an error is logged.
   - `secret` [*string*, default: **husarion**]: Secret to sign HTTP request with.
   - `timeout` [*string*, default: **5.0**]: Time in **[s]** to wait for the host to shutdown. The Built-in Computer will turn off after all computers are shutdown or reached timeout. Keep in mind that hardware will cut power off after a given time after pressing the power button. Refer to the hardware manual for more information.
 - `startup_services` [*list*, default: **[hardware/e_stop_trigger]**]: Services to wait for once at startup, before the safety tree is built. The default is the one the default tree calls. An empty list skips the wait. The shutdown tree does not wait: a power button press during the wait shuts down at once.

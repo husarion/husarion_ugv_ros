@@ -243,7 +243,7 @@ To use your customized project, you can modify the `bt_project_file` ROS paramet
 
 ### Real-time Visualization
 
-Groot2 also provides a real-time visualization tool that allows you to see and debug actively running trees. To use this tool with trees launched with the `husarion_ugv_manager` package, you need to specify the port associated with the tree you want to visualize. The ports for each tree are listed below:
+Groot2 also provides a real-time visualization tool that allows you to see and debug actively running trees. To use this tool with trees launched with the `husarion_ugv_manager` package, you need to launch the driver with `use_groot:=true` (the publishers are off by default because they accept connections from any network interface) and specify the port associated with the tree you want to visualize. The ports for each tree are listed below:
 
 - Lights tree: `10.15.20.2:5555`
 - Safety tree: `10.15.20.2:6666`

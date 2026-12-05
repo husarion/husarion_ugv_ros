@@ -46,7 +46,7 @@ lights_manager:
 
   use_groot:
     type: bool
-    default_value: true
+    default_value: false
     description: Start the Groot2 publisher for the behavior trees. Turn it off when nothing attaches Groot2.
 
   bt_server_port:

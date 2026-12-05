@@ -10,13 +10,32 @@ This package contains:
 
 ## Configuration Files
 
-- [`battery_parameters.yaml`](./config/battery_parameters.yaml): Defines parameters for `battery_driver_node`.
+- [`battery_parameters.yaml`](./src/battery_parameters.yaml): Defines parameters for `battery_driver_node`.
+- [`battery.yaml`](./config/battery.yaml): Contains parameters for `battery_driver_node`.
 
 ## ROS Nodes
 
 ### battery_driver_node
 
-Publishes battery state read from ADC unit.
+Publishes the battery state, read from the ADC on the power board or, when that is not available, from the motor controllers. See [Battery data source](#battery-data-source).
+
+#### Battery data source
+
+The node picks the source once, at its first timer tick, and keeps it until it restarts.
+
+```mermaid
+flowchart TD
+  start(["Node starts"]) --> adc{"ADC devices adc.device0 and<br/>adc.device1 found and readable?"}
+  adc -- yes --> second{"Second battery detected<br/>(its thermistor reads a temperature)?"}
+  second -- yes --> dual["Two batteries from the ADC<br/>battery_1 and battery_2 raw topics"]
+  second -- no --> single["One battery from the ADC<br/>battery_1 raw topic"]
+  adc -- no --> roboteq["One battery from the motor controllers<br/>(voltage and current in hardware/robot_driver_state)"]
+  dual --> uvp["Undervoltage protection<br/>detects and reacts"]
+  single --> uvp
+  roboteq --> uvpd["Undervoltage protection detects and<br/>reports only (charging cannot be detected)"]
+```
+
+Every mode publishes `battery/battery_status`, `battery/charging_status` and `_battery/battery_1_status_raw`; only the dual mode publishes `_battery/battery_2_status_raw`. In the motor controller mode a `hardware/robot_driver_state` message older than `roboteq.driver_state_timeout` counts as no data, and after `battery_timeout` without data the node publishes an unknown battery state.
 
 #### Publishes
 
@@ -41,13 +60,13 @@ Publishes battery state read from ADC unit.
 - `battery_timeout` [*float*, default: **2.0**]: Specifies the timeout in seconds. If the node fails to read battery data exceeding this duration, the node will publish an unknown battery state.
 - `ma_window_len.voltage` [*int*, default: **10**]: Window length of a moving average, used to smooth out battery voltage readings.
 - `ma_window_len.current` [*int*, default: **10**]: Window length of a moving average, used to smooth out battery current readings.
-- `roboteq.driver_state_timeout` [*float*, default: **0.2**]: Specifies timeout in seconds after which driver state messages will be considered old (deprecated).
+- `roboteq.driver_state_timeout` [*float*, default: **0.2**]: Specifies timeout in seconds after which driver state messages will be considered old. Used only when the battery data comes from the motor controllers.
 - `low_battery_percentage` [*float*, default: **0.3**]: Battery percentage, from 0 to 1, below which the battery status diagnostic warns. The default matches `battery.percent.threshold.low` of the lights manager, a separate parameter that has to be changed with it.
 - `uvp.*`: Battery undervoltage protection, see below.
 
 ## Battery undervoltage protection (UVP)
 
-The protection makes the robot react before the battery's own BMS cuts the power. It is on by default (`uvp.enable`); the hardware system's e-stop guard is turned on by the robot description.
+The protection makes the robot react before the battery's own BMS cuts the power. The reactions of the other nodes are drawn in [Architecture](../docs/ARCHITECTURE.md#battery-undervoltage-protection-uvp). It is on by default (`uvp.enable`); the hardware system's e-stop guard is turned on by the robot description.
 
 The battery driver owns the detection and every setting. Each battery is watched on its raw voltage (no moving average). Two thresholds trip after `uvp.consecutive_samples` consecutive valid reads below them:
 

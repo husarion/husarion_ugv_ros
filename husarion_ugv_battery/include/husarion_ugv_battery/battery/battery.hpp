@@ -38,7 +38,7 @@ class Battery
 {
 public:
   Battery() {}
-  ~Battery() {}
+  virtual ~Battery() {}
 
   virtual bool Present() = 0;
   virtual void Update(const rclcpp::Time & header_stamp, const bool charger_connected) = 0;

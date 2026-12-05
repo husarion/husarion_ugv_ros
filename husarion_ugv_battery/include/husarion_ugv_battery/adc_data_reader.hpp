@@ -116,6 +116,7 @@ private:
 
   const std::filesystem::path device_path_;
   const ReadFunction read_function_;
+  // Not synchronised: the battery driver calls the readers from a single-threaded executor only.
   mutable std::map<int, float> scale_cache_;
 };
 

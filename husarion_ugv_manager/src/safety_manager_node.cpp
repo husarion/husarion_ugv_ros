@@ -59,9 +59,10 @@ SafetyManagerNode::SafetyManagerNode(
     std::make_unique<husarion_ugv_utils::MovingAverage<double>>(battery_temp_window_len);
   cpu_temp_ma_ = std::make_unique<husarion_ugv_utils::MovingAverage<double>>(cpu_temp_window_len);
 
+  const auto bt_server_port = static_cast<unsigned>(this->params_.bt_server_port);
   const auto safety_initial_blackboard = CreateSafetyInitialBlackboard();
   safety_tree_manager_ = std::make_unique<BehaviorTreeManager>(
-    "Safety", safety_initial_blackboard, 6666, this->params_.use_groot);
+    "Safety", safety_initial_blackboard, bt_server_port, this->params_.use_groot);
 
   const auto shutdown_hosts_path = this->params_.shutdown_hosts_path;
   const std::map<std::string, std::any> shutdown_initial_blackboard = {
@@ -69,7 +70,8 @@ SafetyManagerNode::SafetyManagerNode(
     {"SHUTDOWN_LOCALHOST_COMMAND", kShutdownLocalhostCommand},
   };
   shutdown_tree_manager_ = std::make_unique<BehaviorTreeManager>(
-    "Shutdown", shutdown_initial_blackboard, 7777, this->params_.use_groot);
+    "Shutdown", shutdown_initial_blackboard, bt_server_port + kShutdownTreePortOffset,
+    this->params_.use_groot);
 
   RCLCPP_INFO(this->get_logger(), "Node constructed successfully.");
 }
@@ -145,7 +147,9 @@ void SafetyManagerNode::InitializeUVP()
        UvpReaction::ShutdownHostsTimeoutS(uvp_input_.shutdown_hosts_timeout_s)},
     };
     uvp_shutdown_tree_manager_ = std::make_unique<BehaviorTreeManager>(
-      "UVPShutdown", uvp_shutdown_initial_blackboard, 8888, this->params_.use_groot);
+      "UVPShutdown", uvp_shutdown_initial_blackboard,
+      static_cast<unsigned>(this->params_.bt_server_port) + kUVPShutdownTreePortOffset,
+      this->params_.use_groot);
     uvp_shutdown_tree_manager_->Initialize(factory_);
   } catch (const std::exception & e) {
     // The plugins it needs come from the plugin_libs parameter, which a user can change.
@@ -178,27 +182,10 @@ void SafetyManagerNode::InitializeUVP()
 
 void SafetyManagerNode::RegisterBehaviorTree()
 {
-  const auto bt_project_path = this->params_.bt_project_path;
-
-  const auto plugin_libs = this->params_.plugin_libs;
-  const auto ros_plugin_libs = this->params_.ros_plugin_libs;
-
-  const auto service_availability_timeout = this->params_.ros_communication_timeout.availability;
-  const auto service_response_timeout = this->params_.ros_communication_timeout.response;
-
-  BT::RosNodeParams params;
-  params.nh = this->shared_from_this();
-  auto wait_for_server_timeout_s = std::chrono::duration<double>(service_availability_timeout);
-  params.wait_for_server_timeout =
-    std::chrono::duration_cast<std::chrono::milliseconds>(wait_for_server_timeout_s);
-  auto server_timeout_s = std::chrono::duration<double>(service_response_timeout);
-  params.server_timeout = std::chrono::duration_cast<std::chrono::milliseconds>(server_timeout_s);
-
   behavior_tree_utils::RegisterBehaviorTree(
-    factory_, bt_project_path, plugin_libs, params, ros_plugin_libs);
-
-  RCLCPP_INFO_STREAM(
-    this->get_logger(), "BehaviorTree registered from path '" << bt_project_path << "'");
+    factory_, this->shared_from_this(), this->params_.bt_project_path, this->params_.plugin_libs,
+    this->params_.ros_plugin_libs, this->params_.ros_communication_timeout.availability,
+    this->params_.ros_communication_timeout.response);
 }
 
 std::map<std::string, std::any> SafetyManagerNode::CreateSafetyInitialBlackboard()
@@ -317,7 +304,7 @@ void SafetyManagerNode::ProtectionCB(const BatteryProtectionMsg::SharedPtr msg)
   uvp_input_.aux_off_at_trip = msg->aux_off_at_trip;
   uvp_input_.shutdown_hosts_timeout_s = msg->shutdown_hosts_timeout_s;
   uvp_input_.trip_id = msg->trip_id;
-  uvp_input_.trip_stamp_ns = rclcpp::Time(msg->trip_stamp).nanoseconds();
+  uvp_input_.trip_stamp_ns = TripStampNs(msg->trip_stamp);
   uvp_input_.seconds_without_charging = msg->seconds_without_charging;
   uvp_input_.charging = msg->charging;
   uvp_input_.charger_connected = msg->charger_connected;
@@ -391,6 +378,18 @@ void SafetyManagerNode::SendUVPAuxOff()
         "Failed to turn the AUX power off, trying again: " << response->message);
     });
   uvp_aux_off_request_id_ = future_and_id.request_id;
+}
+
+std::int64_t SafetyManagerNode::TripStampNs(const builtin_interfaces::msg::Time & stamp)
+{
+  // rclcpp::Time throws on a negative time, and the exception would end the node through spin.
+  if (stamp.sec < 0) {
+    RCLCPP_WARN_THROTTLE(
+      this->get_logger(), *this->get_clock(), 5000,
+      "Negative trip_stamp on battery/protection, the trip is told apart by its trip_id only.");
+    return 0;
+  }
+  return rclcpp::Time(stamp).nanoseconds();
 }
 
 std::int64_t SafetyManagerNode::UVPAuxOffResponseTimeoutNs() const

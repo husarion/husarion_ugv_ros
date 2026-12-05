@@ -102,6 +102,7 @@ public:
   void HaltTree() { tree_.haltTree(); }
 
   BT::NodeStatus GetTreeStatus() const { return tree_status_; }
+  unsigned GetGrootPort() const { return groot_port_; }
   BT::Tree & GetTree() { return tree_; }
   BT::Blackboard::Ptr GetBlackboard() const { return config_.blackboard; }
 

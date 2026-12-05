@@ -97,13 +97,13 @@ protected:
    *
    * @param msg ROS Image message received.
    * @param panel APA102 panel for which LEDs should be set.
-   * @param last_time ROS time of the last message received.
+   * @param last_time ROS time of the last accepted frame, updated when this frame is accepted.
    * @param panel_name name of the panel for which the message was received, used for improved
    * logging. Valid names are: 'channel_1', 'channel_2'.
    */
   void FrameCB(
     const ImageMsg::UniquePtr & msg, const APA102Interface::SharedPtr & panel,
-    const rclcpp::Time & last_time, const std::string & panel_name);
+    rclcpp::Time & last_time, const std::string & panel_name);
 
   /**
    * @brief Logs a warning message to the panel throttle log. Since this is throttle warning, we
@@ -130,6 +130,7 @@ protected:
   enum class FrameDropReason : std::uint8_t {
     NONE = 0,
     TIMEOUT,
+    FUTURE,
     PAST,
     ENCODING,
     HEIGHT,

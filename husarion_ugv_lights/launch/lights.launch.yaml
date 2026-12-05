@@ -98,6 +98,10 @@ launch:
               value: $(var animations_config_path)
             - name: user_led_animations_path
               value: $(var user_led_animations_path)
+            # In simulation every frame is published: a late subscriber such as the Gazebo
+            # bridge would otherwise see nothing until the next change or keep-alive.
+            - name: frame_keepalive_period
+              value: $(eval "0.0 if '$(var use_sim)'.lower() == 'true' else 1.0")
           extra_arg:
             - name: use_intra_process_comms
               value: 'True'

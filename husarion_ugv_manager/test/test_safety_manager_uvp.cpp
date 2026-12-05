@@ -324,6 +324,21 @@ TEST_F(TestSafetyManagerUVP, ShutdownModeShutsDownWithoutCharging)
   EXPECT_TRUE(RanUVPSequence());
 }
 
+TEST_F(TestSafetyManagerUVP, NegativeTripStampStillShutsDown)
+{
+  Create(true);
+  node_->SetUvpReactionTimes(std::chrono::milliseconds(300));
+
+  auto msg = Uvp(BatteryProtectionMsg::MODE_SHUTDOWN, 5.0f);
+  msg.trip_stamp.sec = -1;
+  protection_pub_->publish(msg);
+  bool stopped = false;
+  ASSERT_NO_THROW(
+    stopped = SpinUntil([this]() { return node_->stops > 0; }, std::chrono::seconds(2)));
+  EXPECT_TRUE(stopped);
+  EXPECT_TRUE(RanUVPSequence());
+}
+
 TEST_F(TestSafetyManagerUVP, TreePortsFollowBtServerPort)
 {
   // Without Groot2 a tree keeps the port it was given, even if another test holds it.

@@ -304,7 +304,7 @@ void SafetyManagerNode::ProtectionCB(const BatteryProtectionMsg::SharedPtr msg)
   uvp_input_.aux_off_at_trip = msg->aux_off_at_trip;
   uvp_input_.shutdown_hosts_timeout_s = msg->shutdown_hosts_timeout_s;
   uvp_input_.trip_id = msg->trip_id;
-  uvp_input_.trip_stamp_ns = rclcpp::Time(msg->trip_stamp).nanoseconds();
+  uvp_input_.trip_stamp_ns = TripStampNs(msg->trip_stamp);
   uvp_input_.seconds_without_charging = msg->seconds_without_charging;
   uvp_input_.charging = msg->charging;
   uvp_input_.charger_connected = msg->charger_connected;
@@ -378,6 +378,18 @@ void SafetyManagerNode::SendUVPAuxOff()
         "Failed to turn the AUX power off, trying again: " << response->message);
     });
   uvp_aux_off_request_id_ = future_and_id.request_id;
+}
+
+std::int64_t SafetyManagerNode::TripStampNs(const builtin_interfaces::msg::Time & stamp)
+{
+  // rclcpp::Time throws on a negative time, and the exception would end the node through spin.
+  if (stamp.sec < 0) {
+    RCLCPP_WARN_THROTTLE(
+      this->get_logger(), *this->get_clock(), 5000,
+      "Negative trip_stamp on battery/protection, the trip is told apart by its trip_id only.");
+    return 0;
+  }
+  return rclcpp::Time(stamp).nanoseconds();
 }
 
 std::int64_t SafetyManagerNode::UVPAuxOffResponseTimeoutNs() const

@@ -357,12 +357,12 @@ TEST_F(TestLightsDriverNode, FrameCBFuture)
   auto future_msg = CreateValidImageMsg("channel_1");
   future_msg->header.stamp.sec += 10;
   future_msg->data.assign(future_msg->data.size(), 1);
-  EXPECT_CALL(*channel_1_, SetPanel(future_msg->data)).Times(0);
+  EXPECT_CALL(*channel_1_, SetPanel(std::vector<std::uint8_t>(future_msg->data))).Times(0);
   lights_driver_node_->Channel1FrameCB(future_msg, channel_1_);
 
   // The rejected frame must not move the reference stamp, or this one would be "from past".
   auto msg = CreateValidImageMsg("channel_1");
-  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(1);
+  EXPECT_CALL(*channel_1_, SetPanel(std::vector<std::uint8_t>(msg->data))).Times(1);
   lights_driver_node_->Channel1FrameCB(msg, channel_1_);
 
   const auto status = lights_driver_node_->DiagnoseLights();
@@ -382,7 +382,7 @@ TEST_F(TestLightsDriverNode, DroppedFrameDoesNotMoveReferenceStamp)
   lights_driver_node_->Channel1FrameCB(dropped_msg, channel_1_);
 
   auto msg = CreateValidImageMsg("channel_1");
-  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(1);
+  EXPECT_CALL(*channel_1_, SetPanel(std::vector<std::uint8_t>(msg->data))).Times(1);
   lights_driver_node_->Channel1FrameCB(msg, channel_1_);
 }
 
@@ -393,7 +393,7 @@ TEST_F(TestLightsDriverNode, FrameCBAcceptsFrameAfterClockStepBack)
   lights_driver_node_->SetChannel1Ts(lights_driver_node_->now() + rclcpp::Duration(10, 0));
 
   auto msg = CreateValidImageMsg("channel_1");
-  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(1);
+  EXPECT_CALL(*channel_1_, SetPanel(std::vector<std::uint8_t>(msg->data))).Times(1);
   lights_driver_node_->Channel1FrameCB(msg, channel_1_);
 }
 

@@ -23,6 +23,7 @@
 #include <cstring>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -46,11 +47,21 @@ public:
     }
   }
 
+  // The scale is constant, so it is read once per channel and again only after a failed read.
   float GetADCMeasurement(const int channel, const int offset) const
   {
-    const auto LSB = ReadChannel<float>(channel, "scale") / 1000.0f;
-    const auto raw_value = ReadChannel<int>(channel, "raw");
-    return (raw_value - offset) * LSB;
+    auto scale = scale_cache_.find(channel);
+    if (scale == scale_cache_.end()) {
+      scale = scale_cache_.emplace(channel, ReadChannel<float>(channel, "scale")).first;
+    }
+    int raw_value;
+    try {
+      raw_value = ReadChannel<int>(channel, "raw");
+    } catch (const std::runtime_error &) {
+      scale_cache_.erase(scale);
+      throw;
+    }
+    return (raw_value - offset) * (scale->second / 1000.0f);
   }
 
 private:
@@ -105,6 +116,7 @@ private:
 
   const std::filesystem::path device_path_;
   const ReadFunction read_function_;
+  mutable std::map<int, float> scale_cache_;
 };
 
 }  // namespace husarion_ugv_battery

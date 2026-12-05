@@ -117,17 +117,17 @@ void BatteryDriverNode::InitializeWithADCBattery()
   };
 
   battery_2_ = std::make_shared<ADCBattery>(
-    std::bind(&ADCDataReader::GetADCMeasurement, *adc1_reader_, 3, 0),
-    std::bind(&ADCDataReader::GetADCMeasurement, *adc1_reader_, 1, kADCCurrentOffset),
-    std::bind(&ADCDataReader::GetADCMeasurement, *adc0_reader_, 0, 0),
-    std::bind(&ADCDataReader::GetADCMeasurement, *adc0_reader_, 2, 0), battery_params);
+    std::bind(&ADCDataReader::GetADCMeasurement, adc1_reader_, 3, 0),
+    std::bind(&ADCDataReader::GetADCMeasurement, adc1_reader_, 1, kADCCurrentOffset),
+    std::bind(&ADCDataReader::GetADCMeasurement, adc0_reader_, 0, 0),
+    std::bind(&ADCDataReader::GetADCMeasurement, adc0_reader_, 2, 0), battery_params);
 
   if (battery_2_->Present()) {
     battery_1_ = std::make_shared<ADCBattery>(
-      std::bind(&ADCDataReader::GetADCMeasurement, *adc1_reader_, 0, 0),
-      std::bind(&ADCDataReader::GetADCMeasurement, *adc1_reader_, 2, kADCCurrentOffset),
-      std::bind(&ADCDataReader::GetADCMeasurement, *adc0_reader_, 1, 0),
-      std::bind(&ADCDataReader::GetADCMeasurement, *adc0_reader_, 3, 0), battery_params);
+      std::bind(&ADCDataReader::GetADCMeasurement, adc1_reader_, 0, 0),
+      std::bind(&ADCDataReader::GetADCMeasurement, adc1_reader_, 2, kADCCurrentOffset),
+      std::bind(&ADCDataReader::GetADCMeasurement, adc0_reader_, 1, 0),
+      std::bind(&ADCDataReader::GetADCMeasurement, adc0_reader_, 3, 0), battery_params);
     battery_publisher_ = std::make_shared<DualBatteryPublisher>(
       this->shared_from_this(), diagnostic_updater_, params_.battery_timeout, battery_1_,
       battery_2_, params_.low_battery_percentage);
@@ -136,12 +136,12 @@ void BatteryDriverNode::InitializeWithADCBattery()
     // Lynx v1.0h splits the charge current over two shunts; on boards with one the second
     // channel reads ~0 A (measured on a Lynx with power board 1.4).
     battery_1_ = std::make_shared<ADCBattery>(
-      std::bind(&ADCDataReader::GetADCMeasurement, *adc1_reader_, 0, 0),
+      std::bind(&ADCDataReader::GetADCMeasurement, adc1_reader_, 0, 0),
       [&]() {
         return adc1_reader_->GetADCMeasurement(2, kADCCurrentOffset) +
                adc1_reader_->GetADCMeasurement(1, kADCCurrentOffset);
       },
-      std::bind(&ADCDataReader::GetADCMeasurement, *adc0_reader_, 1, 0),
+      std::bind(&ADCDataReader::GetADCMeasurement, adc0_reader_, 1, 0),
       [&]() {
         return adc0_reader_->GetADCMeasurement(3, 0) + adc0_reader_->GetADCMeasurement(2, 0);
       },

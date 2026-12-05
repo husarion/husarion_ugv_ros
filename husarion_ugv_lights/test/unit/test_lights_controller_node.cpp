@@ -67,7 +67,8 @@ public:
   ~TestLightsControllerNode();
 
 protected:
-  void CreateLEDConfig(const std::filesystem::path file_path);
+  void CreateLEDConfig(
+    const std::filesystem::path file_path, const std::size_t segment_channel = kTestChannel);
   void CreateNode(const std::vector<rclcpp::Parameter> & extra_params = {});
 
   static constexpr std::size_t kTestNumberOfLeds = 10;
@@ -104,7 +105,8 @@ TestLightsControllerNode::~TestLightsControllerNode()
   std::filesystem::remove(animations_config_path_);
 }
 
-void TestLightsControllerNode::CreateLEDConfig(const std::filesystem::path file_path)
+void TestLightsControllerNode::CreateLEDConfig(
+  const std::filesystem::path file_path, const std::size_t segment_channel)
 {
   YAML::Node panel;
   panel["channel"] = kTestChannel;
@@ -112,7 +114,7 @@ void TestLightsControllerNode::CreateLEDConfig(const std::filesystem::path file_
 
   YAML::Node segment;
   segment["name"] = kTestSegmentName;
-  segment["channel"] = kTestChannel;
+  segment["channel"] = segment_channel;
   segment["led_range"] = kTestSegmentLedRange;
 
   YAML::Node segments_map;
@@ -231,6 +233,28 @@ TEST_F(TestLightsControllerNode, LoadAnimationThrowRepeatingID)
   EXPECT_TRUE(husarion_ugv_utils::test_utils::IsMessageThrown<std::runtime_error>(
     [&]() { lights_controller_node_->LoadAnimation(led_animation_desc); },
     "Animation with given ID already exists"));
+}
+
+TEST_F(TestLightsControllerNode, UpdateAndPublishAnimationSurvivesNonRuntimeError)
+{
+  // A segment on a channel without a panel makes the converter's panels.at() throw out_of_range.
+  CreateLEDConfig(animations_config_path_, kTestChannel + 1);
+  CreateNode();
+
+  YAML::Node animation;
+  animation["image"] = "$(find husarion_ugv_lights)/test/files/animation.png";
+  animation["duration"] = 2;
+  YAML::Node animation_desc;
+  animation_desc["type"] = "husarion_ugv_lights::ImageAnimation";
+  animation_desc["segments"] = "test";
+  animation_desc["animation"] = animation;
+  YAML::Node led_animation;
+  led_animation["id"] = 2;
+  led_animation["animations"] = std::vector<YAML::Node>(1, animation_desc);
+  lights_controller_node_->LoadAnimation(led_animation);
+  lights_controller_node_->AddAnimationToQueue(2, false);
+
+  EXPECT_NO_THROW(lights_controller_node_->UpdateAndPublishAnimation());
 }
 
 TEST_F(TestLightsControllerNode, AddAnimationToQueueThrowBadAnimationID)

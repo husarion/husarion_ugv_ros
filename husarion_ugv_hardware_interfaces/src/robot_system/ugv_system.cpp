@@ -1057,24 +1057,28 @@ bool UGVSystem::UpdateUVPGuard(const bool e_stop)
   }
   const auto * input = &uvp_input_rt_;
 
-  bool triggered = false;
-  const double drive_window_s =
-    static_cast<double>(UvpEStopGuard::DriveWindowNs(input->drive_window_s)) / 1e9;
+  // The callback captures two pointers only, so std::function keeps it in its small buffer and
+  // this per-cycle call does not allocate.
+  struct
+  {
+    bool triggered;
+    double drive_window_s;
+  } uvp = {false, static_cast<double>(UvpEStopGuard::DriveWindowNs(input->drive_window_s)) / 1e9};
   const bool window_open_before = uvp_guard_->GetWindowEndNs() != 0;
   // Only ever a trigger: releasing the e-stop stays with the reset service and its checks.
-  uvp_guard_->Update(*input, e_stop, EStopDiagnostics::SteadyNowNs(), [&]() {
+  uvp_guard_->Update(*input, e_stop, EStopDiagnostics::SteadyNowNs(), [this, &uvp]() {
     try {
       // False while an e-stop reset holds the e-stop, which that reset then refuses. The next
       // cycle tries again.
       if (!e_stop_->TriggerEStopFromUVP()) {
         return false;
       }
-      triggered = true;
+      uvp.triggered = true;
       RCLCPP_WARN_STREAM_THROTTLE(
         logger_, steady_clock_, 5000,
         "E-stop triggered by the battery undervoltage protection. After a reset the robot can "
         "drive for "
-          << drive_window_s << " s, then the e-stop triggers again.");
+          << uvp.drive_window_s << " s, then the e-stop triggers again.");
       return true;
     } catch (const std::runtime_error & e) {
       RCLCPP_ERROR_STREAM_THROTTLE(
@@ -1088,9 +1092,9 @@ bool UGVSystem::UpdateUVPGuard(const bool e_stop)
       logger_,
       "E-stop released with the battery undervoltage protection tripped: drive to a "
       "charger, the e-stop triggers again in "
-        << drive_window_s << " s.");
+        << uvp.drive_window_s << " s.");
   }
-  return triggered;
+  return uvp.triggered;
 }
 
 bool UGVSystem::HandleRobotDriverWriteOperation(std::function<void()> write_operation)

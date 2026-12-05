@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <functional>
 #include <future>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -367,7 +368,18 @@ return_type UGVSystem::write(const rclcpp::Time & /* time */, const rclcpp::Dura
 
   if (lifecycle_state == lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE && !e_stop) {
     const bool written = HandleRobotDriverWriteOperation([this] {
-      const auto speed_cmds = GetSpeedCommands();
+      auto speed_cmds = GetSpeedCommands();
+      // Stopping only the wheel with a bad command would spin a skid-steer robot.
+      const auto non_finite = std::find_if_not(
+        speed_cmds.begin(), speed_cmds.end(), [](const float cmd) { return std::isfinite(cmd); });
+      if (non_finite != speed_cmds.end()) {
+        RCLCPP_ERROR_STREAM_THROTTLE(
+          logger_, steady_clock_, 1000,
+          "Non-finite velocity command " << *non_finite << " for wheel "
+                                         << std::distance(speed_cmds.begin(), non_finite)
+                                         << ", stopping all motors.");
+        std::fill(speed_cmds.begin(), speed_cmds.end(), 0.0F);
+      }
       robot_driver_->SendSpeedCommands(speed_cmds);
     });
 

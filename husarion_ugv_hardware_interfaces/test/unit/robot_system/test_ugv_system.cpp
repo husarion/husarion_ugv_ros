@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <functional>
 #include <future>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -627,6 +628,23 @@ TEST_F(TestUGVSystem, ZeroVelocityCheckReadsCommandInterfaces)
   EXPECT_TRUE(ugv_system_->AreVelocityCommandsNearZero());
 }
 
+TEST_F(TestUGVSystem, ZeroVelocityCheckRejectsNonFiniteCommands)
+{
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  const auto command_interfaces = ugv_system_->on_export_command_interfaces();
+
+  for (const double cmd :
+       {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(),
+        -std::numeric_limits<double>::infinity()}) {
+    ASSERT_TRUE(command_interfaces.at(1)->set_value(cmd));
+    EXPECT_FALSE(ugv_system_->AreVelocityCommandsNearZero()) << "cmd: " << cmd;
+  }
+
+  ASSERT_TRUE(command_interfaces.at(1)->set_value(0.0));
+  EXPECT_TRUE(ugv_system_->AreVelocityCommandsNearZero());
+}
+
 TEST_F(TestUGVSystem, WriteTakesCommandsFromInterfaces)
 {
   husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
@@ -808,6 +826,34 @@ TEST_F(TestUGVSystem, Write)
   callback_return = ugv_system_->write(rclcpp::Time(0, 0, RCL_ROS_TIME), rclcpp::Duration(0, 0));
 
   EXPECT_EQ(callback_return, hardware_interface::return_type::OK);
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, WriteStopsAllMotorsOnNonFiniteCommand)
+{
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
+
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  ugv_system_->set_lifecycle_state(
+    rclcpp_lifecycle::State(lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, "test_active"));
+  ASSERT_NO_THROW(ugv_system_->on_activate(rclcpp_lifecycle::State()));
+
+  const auto zeros = std::vector<float>{0.0, 0.0, 0.0, 0.0};
+  for (const float bad_cmd :
+       {std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity(),
+        -std::numeric_limits<float>::infinity()}) {
+    EXPECT_CALL(*ugv_system_, GetSpeedCommands())
+      .WillOnce(::testing::Return(std::vector<float>{1.0, 2.0, bad_cmd, 4.0}));
+    EXPECT_CALL(*ugv_system_->GetMockRobotDriver(), SendSpeedCommands(zeros)).Times(1);
+
+    EXPECT_EQ(
+      ugv_system_->write(rclcpp::Time(0, 0, RCL_ROS_TIME), rclcpp::Duration(0, 0)),
+      hardware_interface::return_type::OK);
+    ::testing::Mock::VerifyAndClearExpectations(ugv_system_->GetMockRobotDriver().get());
+  }
 
   rclcpp::shutdown();
 }

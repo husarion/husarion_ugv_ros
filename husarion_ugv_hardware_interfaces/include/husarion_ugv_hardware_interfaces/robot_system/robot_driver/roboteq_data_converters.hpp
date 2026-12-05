@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <bitset>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -48,19 +49,24 @@ class RoboteqVelocityCommandConverter
 {
 public:
   RoboteqVelocityCommandConverter(const DrivetrainSettings & drivetrain_settings);
+  // Clamps before the cast: converting NaN, Inf or an out-of-range float to int32 is undefined
+  // behaviour (full reverse on x86-64). A non-finite command stops the motor.
   std::int32_t Convert(const float cmd) const
   {
-    return LimitCmd(cmd * radians_per_second_to_roboteq_cmd_);
+    if (!std::isfinite(cmd)) {
+      return 0;
+    }
+    return static_cast<std::int32_t>(LimitCmd(cmd * radians_per_second_to_roboteq_cmd_));
   }
 
 private:
-  inline std::int32_t LimitCmd(const std::int32_t cmd) const
+  inline float LimitCmd(const float cmd) const
   {
     return std::clamp(cmd, -kMaxRoboteqCmdValue, kMaxRoboteqCmdValue);
   }
 
   float radians_per_second_to_roboteq_cmd_;
-  static constexpr std::int32_t kMaxRoboteqCmdValue = 1000;
+  static constexpr float kMaxRoboteqCmdValue = 1000.0F;
 };
 
 /**

@@ -373,11 +373,11 @@ return_type UGVSystem::write(const rclcpp::Time & /* time */, const rclcpp::Dura
       const auto non_finite = std::find_if_not(
         speed_cmds.begin(), speed_cmds.end(), [](const float cmd) { return std::isfinite(cmd); });
       if (non_finite != speed_cmds.end()) {
-        RCLCPP_ERROR_STREAM_THROTTLE(
+        // printf form: the stream macro builds its message on every call, even when throttled.
+        RCLCPP_ERROR_THROTTLE(
           logger_, steady_clock_, 1000,
-          "Non-finite velocity command " << *non_finite << " for wheel "
-                                         << std::distance(speed_cmds.begin(), non_finite)
-                                         << ", stopping all motors.");
+          "Non-finite velocity command %f for wheel %td, stopping all motors.",
+          static_cast<double>(*non_finite), std::distance(speed_cmds.begin(), non_finite));
         std::fill(speed_cmds.begin(), speed_cmds.end(), 0.0F);
       }
       robot_driver_->SendSpeedCommands(speed_cmds);

@@ -104,7 +104,15 @@ public:
     const ImageMsg::UniquePtr & msg, const husarion_ugv_lights::APA102Interface::SharedPtr & panel,
     const rclcpp::Time & last_time, const std::string & panel_name)
   {
-    return LightsDriverNode::FrameCB(msg, panel, last_time, panel_name);
+    auto last_time_copy = last_time;
+    return LightsDriverNode::FrameCB(msg, panel, last_time_copy, panel_name);
+  }
+
+  // Same call as the channel_1 subscription, with the reference stamp kept by the node.
+  void Channel1FrameCB(
+    const ImageMsg::UniquePtr & msg, const husarion_ugv_lights::APA102Interface::SharedPtr & panel)
+  {
+    LightsDriverNode::FrameCB(msg, panel, channel_1_ts_, "channel_1");
   }
 
   int GetNumLed(const std::string & panel_name) const
@@ -275,6 +283,17 @@ TEST_F(TestLightsDriverNode, ToggleLEDControlCBDisabled)
   EXPECT_FALSE(lights_driver_node_->GetLedControlGranted());
 }
 
+std::string GetDiagnosticValue(
+  const diagnostic_msgs::msg::DiagnosticStatus & status, const std::string & key)
+{
+  for (const auto & kv : status.values) {
+    if (kv.key == key) {
+      return kv.value;
+    }
+  }
+  return "<missing>";
+}
+
 // ### FrameCB tests ###
 
 TEST_F(TestLightsDriverNode, FrameCBSuccessNoControl)
@@ -328,6 +347,54 @@ TEST_F(TestLightsDriverNode, FrameCBPast)
   EXPECT_CALL(*channel_1_, SetPanel(std::vector<std::uint8_t>(msg->data))).Times(0);
 
   lights_driver_node_->FrameCB(msg, channel_1_, lights_driver_node_->now(), "channel_1");
+}
+
+TEST_F(TestLightsDriverNode, FrameCBFuture)
+{
+  lights_driver_node_->ToggleLEDControlCB(CreateSetBoolSrvFuture(true, true));
+  lights_driver_node_->SetChannel1Ts(lights_driver_node_->now());
+
+  auto future_msg = CreateValidImageMsg("channel_1");
+  future_msg->header.stamp.sec += 10;
+  future_msg->data.assign(future_msg->data.size(), 1);
+  EXPECT_CALL(*channel_1_, SetPanel(future_msg->data)).Times(0);
+  lights_driver_node_->Channel1FrameCB(future_msg, channel_1_);
+
+  // The rejected frame must not move the reference stamp, or this one would be "from past".
+  auto msg = CreateValidImageMsg("channel_1");
+  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(1);
+  lights_driver_node_->Channel1FrameCB(msg, channel_1_);
+
+  const auto status = lights_driver_node_->DiagnoseLights();
+  EXPECT_EQ("frame stamped in the future", GetDiagnosticValue(status, "Last drop reason"));
+}
+
+TEST_F(TestLightsDriverNode, DroppedFrameDoesNotMoveReferenceStamp)
+{
+  lights_driver_node_->ToggleLEDControlCB(CreateSetBoolSrvFuture(true, true));
+  lights_driver_node_->SetChannel1Ts(lights_driver_node_->now());
+
+  auto dropped_msg = CreateValidImageMsg("channel_1");
+  rclcpp::Time stamp(dropped_msg->header.stamp);
+  dropped_msg->header.stamp =
+    stamp + rclcpp::Duration::from_seconds(lights_driver_node_->GetTimeout() / 2.0);
+  dropped_msg->width += 1;
+  lights_driver_node_->Channel1FrameCB(dropped_msg, channel_1_);
+
+  auto msg = CreateValidImageMsg("channel_1");
+  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(1);
+  lights_driver_node_->Channel1FrameCB(msg, channel_1_);
+}
+
+TEST_F(TestLightsDriverNode, FrameCBAcceptsFrameAfterClockStepBack)
+{
+  lights_driver_node_->ToggleLEDControlCB(CreateSetBoolSrvFuture(true, true));
+  // The last accepted frame was stamped before the clock stepped back by 10 s.
+  lights_driver_node_->SetChannel1Ts(lights_driver_node_->now() + rclcpp::Duration(10, 0));
+
+  auto msg = CreateValidImageMsg("channel_1");
+  EXPECT_CALL(*channel_1_, SetPanel(msg->data)).Times(1);
+  lights_driver_node_->Channel1FrameCB(msg, channel_1_);
 }
 
 TEST_F(TestLightsDriverNode, FrameCBEncoding)
@@ -646,17 +713,6 @@ TEST_F(TestLightsDriverNode, SetBrightnessCBReportsWriteFailure)
   // The brightness is applied, only the write failed.
   EXPECT_FALSE(res->success);
   EXPECT_NE(std::string::npos, res->message.find("writing the LED strips failed"));
-}
-
-std::string GetDiagnosticValue(
-  const diagnostic_msgs::msg::DiagnosticStatus & status, const std::string & key)
-{
-  for (const auto & kv : status.values) {
-    if (kv.key == key) {
-      return kv.value;
-    }
-  }
-  return "<missing>";
 }
 
 TEST_F(TestLightsDriverNode, FrameCBDataSize)

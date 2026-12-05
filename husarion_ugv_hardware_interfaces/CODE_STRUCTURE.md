@@ -2,6 +2,32 @@
 
 A brief introduction to the code structure of the Husarion UGV system.
 
+```mermaid
+classDiagram
+  direction TB
+  SystemInterface <|-- UGVSystem
+  UGVSystem <|-- PantherSystem
+  UGVSystem <|-- LynxSystem
+  UGVSystem *-- RobotDriverInterface
+  UGVSystem *-- GPIOControllerInterface
+  UGVSystem *-- EStopInterface
+  UGVSystem *-- SystemROSInterface
+  UGVSystem *-- RoboteqErrorFilter
+  UGVSystem *-- UvpEStopGuard
+  RobotDriverInterface <|-- RoboteqRobotDriver
+  RoboteqRobotDriver <|-- PantherRobotDriver
+  RoboteqRobotDriver <|-- LynxRobotDriver
+  RoboteqRobotDriver *-- CANopenManager
+  RoboteqRobotDriver *-- "1 or 2" RoboteqDriver
+  RoboteqDriver *-- "2" RoboteqMotorDriver
+  GPIOControllerInterface <|-- GPIOController
+  GPIOController *-- GPIODriver
+  GPIOController *-- Watchdog
+  EStopInterface <|-- EStop
+```
+
+`PantherRobotDriver` has two `RoboteqDriver`s (front and rear), `LynxRobotDriver` one. `SensorInterface` is implemented separately by `PhidgetImuSensor`.
+
 ## DriverInterface
 
 Interface to manage robot driver.
@@ -57,6 +83,11 @@ Feedback converters are combined in the `DriverData` class to provide the full s
 A class that keeps track of different types of errors. In some rare cases, Roboteq controllers can miss for example the SDO response, or PDO can be received a bit later, which results in a timeout.
 As they usually are rare and singular occurrences, it is better to filter some of these errors and escalate only when a certain number of errors happen.
 
+## SdoDeadlineMissCounter and CmdWriteStatus
+
+* `SdoDeadlineMissCounter`: counts SDO writes whose confirmation missed its deadline, for the [CANopen resync watchdog](./README.md#canopen-resync-watchdog).
+* `CmdWriteStatus`: the result of the newest velocity command write per channel, so a failed write is reported until a later one succeeds.
+
 ## GPIODriver
 
 The GPIODriver is a low-level class responsible for direct interaction with the GPIO (General Purpose Input/Output) pins on the Raspberry Pi.
@@ -74,15 +105,23 @@ The GPIOController provides wrappers for the GPIO driver, handling reading and w
 
 Implementation of emergency stop handling.
 
-* `EStopInterface`: Interface for versioned emergency stop implementations.
+* `EStopInterface`: Interface of the emergency stop, a seam for mocking it in the tests.
 * `EStop`: Class with specific logic for the Husarion UGV.
+* `EStopDiagnostics`: What latched the e-stop (`EStopLatchSource`) and the last refused reset, shared with the "E-stop" diagnostic task.
 
-## SystemRosInterface
+## UvpEStopGuard
 
-A class that takes care of additional ROS interface of Husarion UGV system, such as publishing driver state and providing service for clearing errors.
+The e-stop guard of the battery undervoltage protection. It latches the e-stop at a UVP trip and at the end of each drive window that a release of the e-stop opens. It never releases the e-stop.
 
-## {Robot}System
+## SystemROSInterface
+
+A class that takes care of additional ROS interface of Husarion UGV system, such as publishing the driver, IO and e-stop state and providing the `hardware/*` services.
+
+## UGVSystem
 
 The main class that implements SystemInterface from ros2_control (for details refer to the [ros2_control documentation](https://control.ros.org/master/index.html)).
 Handles transitions (initialization, activation, shutdown, error, etc.), provides interfaces for feedback (position, velocity, effort) and commands (velocity).
-In the main loop controller should call `read` and `write` functions to communicate with motor drivers.
+In the main loop controller should call `read` and `write` functions to communicate with motor drivers, see [Control cycle](./README.md#control-cycle).
+`PantherSystem` and `LynxSystem` add only what differs between the robots: the motor controllers' CAN IDs, the robot driver they create and the mapping of the wheels to the motor controller channels.
+
+`SystemDiagnosticsState` keeps what the diagnostic tasks report between two reports, including the `TorqueRequest`: a torque change this driver asked the motor controllers for, until their fault flags confirm it.

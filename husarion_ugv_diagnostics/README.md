@@ -8,7 +8,8 @@ Package containing nodes monitoring and publishing the Built-in Computer status 
 
 ## Configuration Files
 
-- [`system_monitor.yaml`](./config/system_monitor.yaml): Defines parameters for `system_monitor_node`.
+- [`system_monitor_parameters.yaml`](./src/system_monitor_parameters.yaml): Defines parameters for `system_monitor_node`.
+- [`system_monitor.yaml`](./config/system_monitor.yaml): Contains parameters for `system_monitor_node`.
 
 ## ROS Nodes
 
@@ -23,6 +24,7 @@ Publishes the built-in computer system status, monitoring parameters such as CPU
 
 #### Parameters
 
+- `cpu_temp_file_path` [*string*, default: **/sys/class/thermal/thermal_zone0/temp**]: Path to the file the CPU temperature is read from.
 - `cpu_usage_warn_threshold` [*float*, default: **95.0**]: Threshold for CPU usage warning in percentage.
 - `cpu_temperature_warn_threshold` [*float*, default: **80.0**]: Threshold for CPU temperature warning in degrees Celsius.
 - `ram_usage_warn_threshold` [*float*, default: **90.0**]: Threshold for memory usage warning in percentage.

@@ -172,14 +172,15 @@ float SystemMonitorNode::GetCPUMeanUsage(const std::vector<float> & usages) cons
     return std::numeric_limits<float>::quiet_NaN();
   }
 
-  std::for_each(usages.begin(), usages.end(), [](const float & usage) {
-    if (usage < 0.0 || usage > 100.0) {
-      throw std::invalid_argument{
-        "At least one CPU core exceeds the valid usage range [0.0, 100.0]."};
-    };
-  });
-
-  auto sum = std::accumulate(usages.begin(), usages.end(), 0.0);
+  double sum = 0.0;
+  for (const auto usage : usages) {
+    if (usage < 0.0f || usage > 100.0f) {
+      RCLCPP_WARN_STREAM_THROTTLE(
+        this->get_logger(), *this->get_clock(), 5000,
+        "CPU core usage " << usage << " is outside [0.0, 100.0], clamping.");
+    }
+    sum += std::clamp(usage, 0.0f, 100.0f);
+  }
 
   auto mean_usage = husarion_ugv_utils::common_utilities::SetPrecision(sum / usages.size(), 2);
 
@@ -204,11 +205,18 @@ float SystemMonitorNode::GetCPUTemperature() const
 
 float SystemMonitorNode::GetRAMUsage() const
 {
-  int total = 0, free = 0, available = 0;
-  uprofile::getSystemMemory(total, available, free);
+  float ram_usage = std::numeric_limits<float>::quiet_NaN();
 
-  const auto ram_usage = husarion_ugv_utils::common_utilities::CountPercentage(
-    total - available, total);
+  try {
+    int total = 0, free = 0, available = 0;
+    uprofile::getSystemMemory(total, available, free);
+    ram_usage = husarion_ugv_utils::common_utilities::CountPercentage(total - available, total);
+  } catch (const std::exception & e) {
+    RCLCPP_ERROR_STREAM_THROTTLE(
+      this->get_logger(), *this->get_clock(), 5000,
+      "An exception occurred while reading RAM usage: " << e.what());
+  }
+
   return ram_usage;
 }
 

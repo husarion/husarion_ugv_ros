@@ -131,14 +131,14 @@ TEST_F(TestSystemMonitorNode, GetCPUMeanUsageOverloaded)
 {
   const std::vector<float> test_usages = {150.0, 50.0, 50.0, 50.0};
 
-  EXPECT_THROW(system_monitor_->GetCPUMeanUsage(test_usages), std::invalid_argument);
+  EXPECT_FLOAT_EQ(62.5, system_monitor_->GetCPUMeanUsage(test_usages));
 }
 
 TEST_F(TestSystemMonitorNode, GetCPUMeanUsageUnderloaded)
 {
   const std::vector<float> test_usages = {-50.0, 50.0, 50.0, 50.0};
 
-  EXPECT_THROW(system_monitor_->GetCPUMeanUsage(test_usages), std::invalid_argument);
+  EXPECT_FLOAT_EQ(37.5, system_monitor_->GetCPUMeanUsage(test_usages));
 }
 
 std::string MakeProcStat(

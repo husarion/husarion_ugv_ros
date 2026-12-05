@@ -12,7 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <filesystem>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
 
@@ -89,6 +92,52 @@ TEST_F(TestShutdownHost, WrongCheckIsAvailable)
 {
   CreateShutdownHost(kDefaultServerIP, kDefaultServerPort, "husarion", 0.1);
   EXPECT_FALSE(this->shutdown_host_->IsAvailable());
+}
+
+TEST_F(TestShutdownHost, InvalidHostIsRejected)
+{
+  const std::string marker = testing::TempDir() + "shutdown_host_pwned";
+  std::filesystem::remove(marker);
+
+  const std::vector<std::string> invalid_hosts = {
+    "127.0.0.1; touch " + marker,
+    "127.0.0.1 && touch " + marker,
+    "$(touch " + marker + ")",
+    "`touch " + marker + "`",
+    "127.0.0.1 -c 1000",
+    "-f",
+    "host_name",
+    "",
+  };
+  for (const auto & host : invalid_hosts) {
+    EXPECT_THROW(CreateShutdownHost(host, "3003", "husarion", 0.1), std::invalid_argument) << host;
+  }
+  EXPECT_FALSE(std::filesystem::exists(marker));
+}
+
+TEST_F(TestShutdownHost, InvalidPortIsRejected)
+{
+  const std::string marker = testing::TempDir() + "shutdown_host_pwned";
+  std::filesystem::remove(marker);
+
+  const std::vector<std::string> invalid_ports = {
+    "3003; touch " + marker, "3003/x", "0", "65536", "99999999999", "-1", "port", ""};
+  for (const auto & port : invalid_ports) {
+    EXPECT_THROW(CreateShutdownHost("127.0.0.1", port, "husarion", 0.1), std::invalid_argument)
+      << port;
+  }
+  EXPECT_FALSE(std::filesystem::exists(marker));
+}
+
+TEST_F(TestShutdownHost, ValidHostIsAccepted)
+{
+  const std::vector<std::string> valid_hosts = {"10.15.20.3", "127.0.0.1",     "::1", "fe80::1",
+                                                "localhost",  "my-host.local", "a"};
+  for (const auto & host : valid_hosts) {
+    EXPECT_NO_THROW(CreateShutdownHost(host, "3003", "husarion", 0.1)) << host;
+  }
+  EXPECT_NO_THROW(CreateShutdownHost("127.0.0.1", "1", "husarion", 0.1));
+  EXPECT_NO_THROW(CreateShutdownHost("127.0.0.1", "65535", "husarion", 0.1));
 }
 
 TEST_F(TestShutdownHost, GetTimeSinceEpoch)

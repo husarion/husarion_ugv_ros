@@ -16,6 +16,7 @@
 
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -72,7 +73,11 @@ bool ShutdownHostsFromFile::UpdateHosts(std::vector<std::shared_ptr<ShutdownHost
         host, "secret", "husarion");
       const auto timeout = EffectiveTimeout(
         husarion_ugv_utils::GetYAMLKeyValue<float>(host, "timeout", 5.0), timeout_override);
-      hosts.push_back(std::make_shared<ShutdownHost>(ip, port, secret, timeout));
+      try {
+        hosts.push_back(std::make_shared<ShutdownHost>(ip, port, secret, timeout));
+      } catch (const std::invalid_argument & e) {
+        RCLCPP_ERROR_STREAM(*this->logger_, GetLoggerPrefix(name()) << e.what());
+      }
     }
   } catch (const std::runtime_error & e) {
     RCLCPP_ERROR_STREAM(*this->logger_, GetLoggerPrefix(name()) << e.what());

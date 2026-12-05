@@ -15,10 +15,20 @@
 #ifndef HUSARION_UGV_MANAGER_HUSARION_UGV_MANAGER_PLUGINS_SHUTDOWN_HOST_HPP_
 #define HUSARION_UGV_MANAGER_HUSARION_UGV_MANAGER_PLUGINS_SHUTDOWN_HOST_HPP_
 
+#include <arpa/inet.h>
+#include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <cerrno>
 #include <chrono>
 #include <iomanip>
 #include <ios>
+#include <regex>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 #include <openssl/hmac.h>
 
@@ -70,6 +80,10 @@ public:
     timeout_ms_(5000)
   {
   }
+  /**
+   * @throw std::invalid_argument if the ip is not an IPv4 or IPv6 address or a host name, or the
+   * port is not a number in 1-65535.
+   */
   ShutdownHost(
     const std::string ip, const std::string & port = "3003", const std::string secret = "husarion",
     const float timeout = 5.0)
@@ -80,6 +94,12 @@ public:
     timeout_ms_(static_cast<long long>(timeout * 1000)),
     state_(ShutdownHostState::IDLE)
   {
+    if (!IsValidHost(ip_)) {
+      throw std::invalid_argument("Invalid shutdown host IP or host name: '" + ip_ + "'");
+    }
+    if (!IsValidPort(port_)) {
+      throw std::invalid_argument("Invalid shutdown host port: '" + port_ + "'");
+    }
     command_handler_ = std::make_shared<CommandHandler>();
   }
 
@@ -153,7 +173,50 @@ public:
 protected:
   bool IsAvailable() const
   {
-    return system(("ping -c 1 -w 1 " + ip_ + " > /dev/null").c_str()) == 0;
+    const std::vector<std::string> args = {"ping", "-c", "1", "-w", "1", ip_};
+    std::vector<char *> argv;
+    for (const auto & arg : args) {
+      argv.push_back(const_cast<char *>(arg.c_str()));
+    }
+    argv.push_back(nullptr);
+
+    posix_spawn_file_actions_t file_actions;
+    posix_spawn_file_actions_init(&file_actions);
+    posix_spawn_file_actions_addopen(&file_actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0);
+    pid_t pid;
+    const int spawn_result = posix_spawnp(
+      &pid, argv[0], &file_actions, nullptr, argv.data(), environ);
+    posix_spawn_file_actions_destroy(&file_actions);
+    if (spawn_result != 0) {
+      return false;
+    }
+
+    int status;
+    pid_t wait_result;
+    do {
+      wait_result = waitpid(pid, &status, 0);
+    } while (wait_result == -1 && errno == EINTR);
+
+    return wait_result == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+  }
+
+  static bool IsValidHost(const std::string & host)
+  {
+    unsigned char addr[sizeof(in6_addr)];
+    if (
+      inet_pton(AF_INET, host.c_str(), addr) == 1 || inet_pton(AF_INET6, host.c_str(), addr) == 1) {
+      return true;
+    }
+    // RFC 1123 host name. A label cannot start with '-', so the name cannot pass as an option.
+    static const std::regex host_name_regex(
+      R"(^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$)");
+    return host.size() <= 253 && std::regex_match(host, host_name_regex);
+  }
+
+  static bool IsValidPort(const std::string & port)
+  {
+    static const std::regex port_regex(R"(^[0-9]{1,5}$)");
+    return std::regex_match(port, port_regex) && std::stoi(port) >= 1 && std::stoi(port) <= 65535;
   }
 
   /**
@@ -188,10 +251,15 @@ private:
     }
     std::string sig = ss.str();
 
-    const std::string command = "curl -s -w '%{errormsg}\\n%{http_code}' 'http://" + ip_ + ":" +
-                                port_ + "/shutdown?ts=" + time_now_str + "&sig=" + sig + "'";
+    const bool is_ipv6 = ip_.find(':') != std::string::npos;
+    const std::string host = is_ipv6 ? "[" + ip_ + "]" : ip_;
+    const std::string url = "http://" + host + ":" + port_ + "/shutdown?ts=" + time_now_str +
+                            "&sig=" + sig;
 
-    command_handler_->Execute(command, timeout_ms_);
+    // --globoff, so curl does not take the brackets of an IPv6 address for a URL glob.
+    command_handler_->Execute(
+      std::vector<std::string>{"curl", "-s", "--globoff", "-w", "%{errormsg}\\n%{http_code}", url},
+      timeout_ms_);
     if (command_handler_->GetState() == CommandState::FAILURE) {
       throw std::runtime_error("Failed to execute command");
     }

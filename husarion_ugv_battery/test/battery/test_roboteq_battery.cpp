@@ -285,6 +285,31 @@ TEST_F(TestRoboteqBattery, ValidateRobotDriverStateMsg)
   driver_state_->driver_states.at(0).state.heartbeat_timeout = false;
   driver_state_->driver_states.at(1).state.heartbeat_timeout = true;
   EXPECT_THROW(battery_->ValidateRobotDriverStateMsg(stamp), std::runtime_error);
+  driver_state_->driver_states.at(1).state.heartbeat_timeout = false;
+
+  // Check driver state data timeout error throw
+  driver_state_->driver_states.at(0).state.driver_state_data_timed_out = true;
+  EXPECT_THROW(battery_->ValidateRobotDriverStateMsg(stamp), std::runtime_error);
+  driver_state_->driver_states.at(0).state.driver_state_data_timed_out = false;
+  driver_state_->driver_states.at(1).state.driver_state_data_timed_out = true;
+  EXPECT_THROW(battery_->ValidateRobotDriverStateMsg(stamp), std::runtime_error);
+}
+
+TEST_F(TestRoboteqBattery, TimedOutDriverStateDataNotFedToProtection)
+{
+  int voltage_samples = 0;
+  battery_->SetProtectionObservers(
+    [&](const float, const bool) { ++voltage_samples; }, [&](const float) {});
+
+  const auto stamp = rclcpp::Time(10, 0, RCL_ROS_TIME);
+  UpdateBattery(35.0f, 0.1f, stamp);
+  ASSERT_EQ(1, voltage_samples);
+
+  // A fresh message with a fresh stamp, but the voltage is the last one before the PDO stopped.
+  driver_state_ = std::make_shared<RobotDriverStateMsg>(*driver_state_);
+  driver_state_->driver_states.at(0).state.driver_state_data_timed_out = true;
+  EXPECT_THROW(battery_->Update(stamp, false), std::runtime_error);
+  EXPECT_EQ(1, voltage_samples);
 }
 
 int main(int argc, char ** argv)

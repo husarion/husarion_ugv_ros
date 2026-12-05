@@ -68,6 +68,7 @@ private:
   void UpdateChargingStatus(const rclcpp::Time & header_stamp);
   std::uint8_t GetBatteryHealth(const rclcpp::Time & header_stamp, const float voltage);
   bool DriverStateHeartbeatTimeout();
+  bool DriverStateDataTimedOut();
 
   std::function<RobotDriverStateMsg::SharedPtr()> GetRobotDriverState;
 

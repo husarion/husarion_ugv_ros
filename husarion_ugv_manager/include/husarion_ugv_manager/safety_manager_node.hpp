@@ -87,6 +87,11 @@ protected:
   void DiagnoseUVP(diagnostic_updater::DiagnosticStatusWrapper & status);
 
   // Kept in the node rather than in the user's behavior tree project, which may predate it.
+  // Groot2 also takes the port after each tree's port, so the trees are spaced apart. The offsets
+  // keep the ports of the default bt_server_port (6666, 7777, 8888) that Groot2 users know.
+  static constexpr unsigned kShutdownTreePortOffset = 1111;
+  static constexpr unsigned kUVPShutdownTreePortOffset = 2222;
+
   static constexpr char kUVPShutdownTreeXML[] = R"(
 <root BTCPP_format="4">
   <BehaviorTree ID="UVPShutdown">

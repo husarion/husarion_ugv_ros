@@ -59,9 +59,10 @@ SafetyManagerNode::SafetyManagerNode(
     std::make_unique<husarion_ugv_utils::MovingAverage<double>>(battery_temp_window_len);
   cpu_temp_ma_ = std::make_unique<husarion_ugv_utils::MovingAverage<double>>(cpu_temp_window_len);
 
+  const auto bt_server_port = static_cast<unsigned>(this->params_.bt_server_port);
   const auto safety_initial_blackboard = CreateSafetyInitialBlackboard();
   safety_tree_manager_ = std::make_unique<BehaviorTreeManager>(
-    "Safety", safety_initial_blackboard, 6666, this->params_.use_groot);
+    "Safety", safety_initial_blackboard, bt_server_port, this->params_.use_groot);
 
   const auto shutdown_hosts_path = this->params_.shutdown_hosts_path;
   const std::map<std::string, std::any> shutdown_initial_blackboard = {
@@ -69,7 +70,8 @@ SafetyManagerNode::SafetyManagerNode(
     {"SHUTDOWN_LOCALHOST_COMMAND", kShutdownLocalhostCommand},
   };
   shutdown_tree_manager_ = std::make_unique<BehaviorTreeManager>(
-    "Shutdown", shutdown_initial_blackboard, 7777, this->params_.use_groot);
+    "Shutdown", shutdown_initial_blackboard, bt_server_port + kShutdownTreePortOffset,
+    this->params_.use_groot);
 
   RCLCPP_INFO(this->get_logger(), "Node constructed successfully.");
 }
@@ -145,7 +147,9 @@ void SafetyManagerNode::InitializeUVP()
        UvpReaction::ShutdownHostsTimeoutS(uvp_input_.shutdown_hosts_timeout_s)},
     };
     uvp_shutdown_tree_manager_ = std::make_unique<BehaviorTreeManager>(
-      "UVPShutdown", uvp_shutdown_initial_blackboard, 8888, this->params_.use_groot);
+      "UVPShutdown", uvp_shutdown_initial_blackboard,
+      static_cast<unsigned>(this->params_.bt_server_port) + kUVPShutdownTreePortOffset,
+      this->params_.use_groot);
     uvp_shutdown_tree_manager_->Initialize(factory_);
   } catch (const std::exception & e) {
     // The plugins it needs come from the plugin_libs parameter, which a user can change.

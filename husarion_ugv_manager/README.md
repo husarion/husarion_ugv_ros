@@ -96,6 +96,7 @@ Otherwise the line is dropped.
 
 - `battery.temp.window_len` [*int*, default: **6**]: Moving average window length used to smooth out temperature readings of the Battery.
 - `bt_project_path` [*string*, default: **$(find husarion_ugv_manager)/config/PantherBT.btproj**]: Path to a BehaviorTree project.
+- `bt_server_port` [*int*, default: **6666**]: Groot2 port of the safety tree. The shutdown tree uses `bt_server_port + 1111` and the UVP shutdown tree `bt_server_port + 2222` (7777 and 8888 by default). Groot2 also takes the port after each of them, and a busy port moves the tree to the next free one.
 - `cpu.temp.fan_off` [*float*, default: **60.0**]: Temperature in **[&deg;C]** of the Built-in Computer's CPU, below which the fan is turned off.
 - `cpu.temp.fan_on` [*float*, default: **70.0**]: Temperature in **[&deg;C]** of the Built-in Computer's CPU, above which the fan is turned on.
 - `cpu.temp.window_len` [*int*, default: **6**]: Moving average window length used to smooth out temperature readings of the Built-in Computer's CPU.

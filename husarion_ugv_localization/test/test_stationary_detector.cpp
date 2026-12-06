@@ -136,3 +136,22 @@ TEST(StationaryDetector, BackwardTimeJumpNeedsFreshHold)
   Feed(detector, 50.3, 50.6, 0.0, 0.0, 0.0);
   EXPECT_TRUE(detector.IsStationary(50.6));
 }
+
+// A jump shorter than data_timeout keeps the history on purpose: motion after the jump still
+// counts at once, and without fresh samples the old ones expire within data_timeout as usual.
+TEST(StationaryDetector, SmallBackwardTimeJumpStillDetectsMotion)
+{
+  StationaryDetector detector(kParams);
+  Feed(detector, 0.0, 100.0, 0.0, 0.0, 0.0);
+  EXPECT_TRUE(detector.IsStationary(100.0));
+  Feed(detector, 99.9, 100.0, 0.5, 0.0, 0.0);
+  EXPECT_FALSE(detector.IsStationary(100.0));
+}
+
+TEST(StationaryDetector, SmallBackwardTimeJumpExpiresWithoutFreshData)
+{
+  StationaryDetector detector(kParams);
+  Feed(detector, 0.0, 100.0, 0.0, 0.0, 0.0);
+  EXPECT_TRUE(detector.IsStationary(99.9));
+  EXPECT_FALSE(detector.IsStationary(100.0 + kParams.data_timeout + kDt));
+}

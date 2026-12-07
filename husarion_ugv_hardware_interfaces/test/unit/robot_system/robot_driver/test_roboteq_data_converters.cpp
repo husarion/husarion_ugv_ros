@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -80,6 +81,34 @@ TEST(TestRoboteqDataConverters, CommandConverter)
   EXPECT_EQ(cmd_converter.Convert(0.0), 0);
   EXPECT_EQ(cmd_converter.Convert(-10.0), static_cast<std::int32_t>(-10.0 * conversion_factor));
   EXPECT_EQ(cmd_converter.Convert(-100.0), -1000);
+}
+
+TEST(TestRoboteqDataConverters, CommandConverterSaturatesOutOfRangeCommands)
+{
+  husarion_ugv_hardware_interfaces::RoboteqVelocityCommandConverter cmd_converter(
+    husarion_ugv_hardware_interfaces_test::kDrivetrainSettings);
+
+  const float conversion_factor = 79.789678;
+  const float max_cmd_speed = 1000.0F / conversion_factor;
+
+  EXPECT_NEAR(cmd_converter.Convert(max_cmd_speed * 0.99F), 990, 1);
+  EXPECT_EQ(cmd_converter.Convert(max_cmd_speed * 1.01F), 1000);
+  EXPECT_EQ(cmd_converter.Convert(-max_cmd_speed * 1.01F), -1000);
+  EXPECT_EQ(cmd_converter.Convert(1e12F), 1000);
+  EXPECT_EQ(cmd_converter.Convert(-1e12F), -1000);
+  EXPECT_EQ(cmd_converter.Convert(std::numeric_limits<float>::max()), 1000);
+  EXPECT_EQ(cmd_converter.Convert(std::numeric_limits<float>::lowest()), -1000);
+}
+
+TEST(TestRoboteqDataConverters, CommandConverterStopsOnNonFiniteCommands)
+{
+  husarion_ugv_hardware_interfaces::RoboteqVelocityCommandConverter cmd_converter(
+    husarion_ugv_hardware_interfaces_test::kDrivetrainSettings);
+
+  EXPECT_EQ(cmd_converter.Convert(std::numeric_limits<float>::quiet_NaN()), 0);
+  EXPECT_EQ(cmd_converter.Convert(-std::numeric_limits<float>::quiet_NaN()), 0);
+  EXPECT_EQ(cmd_converter.Convert(std::numeric_limits<float>::infinity()), 0);
+  EXPECT_EQ(cmd_converter.Convert(-std::numeric_limits<float>::infinity()), 0);
 }
 
 TEST(TestRoboteqDataConverters, MotorState)

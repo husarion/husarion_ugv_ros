@@ -38,9 +38,9 @@ After receiving a message on the `battery/battery_status` topic, the `husarion_u
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GOOD                | -                                                                                                                                                                                                                             |
 | UNKNOWN             | -                                                                                                                                                                                                                             |
-| OVERHEAT            | 1. Turn on the fan. <br/> 2. If the Battery temperature is higher than 55.0 **[&deg;C]**, trigger an emergency stop and turn off AUX. <br/> 3. If the Battery temperature is higher than 62.0 **[&deg;C]**, shutdown the robot. |
+| OVERHEAT            | 1. Turn on the fan. <br/> 2. If the Battery temperature is higher than 55.0 **[&deg;C]**, trigger an emergency stop and turn off AUX. <br/> 3. If the Battery temperature is higher than 62.0 **[&deg;C]**, shutdown the robot. <br/> 4. Display an error animation while the battery is charging. |
 | DEAD                | Shutdown the robot.                                                                                                                                                                                                           |
-| OVERVOLTAGE         | 1. Initiate an emergency stop. <br/> 2. Display an error animation if the charger is connected.                                                                                                                                |
+| OVERVOLTAGE         | Initiate an emergency stop.                                                                                                                                                                                                   |
 | COLD                | -                                                                                                                                                                                                                             |
 
 > [!NOTE]
@@ -50,17 +50,17 @@ After receiving a message on the `battery/battery_status` topic, the `husarion_u
 
 ## Battery Undervoltage Protection (UVP)
 
-The battery undervoltage protection makes the robot react before the battery's BMS cuts the power. It is on by default. The battery driver detects it and owns every setting - see [husarion_ugv_battery](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp) for the thresholds, the detection and the parameters. The reactions are split so that each works on its own:
+The battery undervoltage protection makes the robot react before the battery's BMS cuts the power. It is on by default. The battery driver detects it and owns every setting - see [husarion_ugv_battery](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp) for the thresholds, the detection and the parameters. The reactions are split so that each works on its own. A sequence diagram of who reacts when is in [Architecture](../docs/ARCHITECTURE.md#battery-undervoltage-protection-uvp).
 
 | Part | Reaction |
 | ---- | -------- |
 | Hardware system (`ros2_control`) | In `STOP` mode latches the e-stop at the UVP trip and holds it. Works with `disable_manager:=true`. |
-| Safety manager | Optional AUX power off at the trip, the stop timeout T and the UVP shutdown. |
+| Safety manager | Optional AUX power off at the trip, the drive window count, the stop timeout T and the UVP shutdown. |
 | Lights manager | The CRITICAL_BATTERY animation from the CHARGE_ASAP threshold on, unless the battery charges, and the UVP_DRIVE_WINDOW countdown. |
 
-**STOP mode** (default): at the UVP trip the e-stop latches. The e-stop can be reset with `hardware/e_stop_reset` as usual, with all its checks - the protection never releases it itself. Whenever the e-stop is released while UVP is latched, whatever released it, a drive window of `uvp.drive_window_s` (60 s) opens so the robot can reach a charger, and at its end the e-stop latches again. Every later release opens a new window. If the robot does not charge within `uvp.stop_timeout_min` (T, 5 min) from the trip, it shuts down. Charging cancels T. UVP itself stays latched until the battery charges with its voltage back above the threshold plus the hysteresis, or the robot reboots. If the charging stops while UVP is still latched, a full T starts again. The battery driver counts T, from the trip or from the end of the last charge, so a restart of the safety manager neither extends nor shortens it. With `uvp.aux_off_at_trip` the AUX power goes off at the trip, as soon as the hardware system offers `hardware/aux_power_enable`, and again when the safety manager restarts while UVP is latched, also if it was switched back on in between. The AUX power is cut without a shutdown of what it feeds, so enable it only when no user computer runs from it.
+**STOP mode** (default): at the UVP trip the e-stop latches. The e-stop can be reset with `hardware/e_stop_reset` as usual, with all its checks - the protection never releases it itself. Whenever the e-stop is released while UVP is latched, whatever released it, a drive window of `uvp.drive_window_s` (120 s) opens so the robot can reach a charger, and at its end the e-stop latches again. Up to `uvp.drive_windows` (3) releases per trip open a window; a release after the last one latches the e-stop at once. When the last window ends without charging, the robot shuts down. If the robot does not charge within `uvp.stop_timeout_min` (T, 5 min) from the trip, it shuts down too, but a window that is open at T runs to its end first. A connected charger holds both shutdowns from its first read, before the battery driver's `uvp.charging_debounce_s` passed, so a robot that reaches the charger in the last seconds of its last window does not shut down on it; a charger that never starts charging holds them for at most 60 s. Charging cancels T. UVP itself stays latched until the battery charges with its voltage back above the threshold plus the hysteresis, or the robot reboots. If the charging stops while UVP is still latched, a full T starts again. The battery driver counts T, from the trip or from the end of the last charge, so a restart of the safety manager neither extends nor shortens it. With `uvp.aux_off_at_trip` the AUX power goes off at the trip, as soon as the hardware system offers `hardware/aux_power_enable`, and again when the safety manager restarts while UVP is latched, also if it was switched back on in between. The AUX power is cut without a shutdown of what it feeds, so enable it only when no user computer runs from it.
 
-**Drive window countdown.** The lights manager shows each drive window on the lights as the UVP_DRIVE_WINDOW animation: an amber bar that shrinks over the window and blinks red in its last 10 s (see [husarion_ugv_lights](../husarion_ugv_lights/CONFIGURATION.md#led-animations)). It follows the hardware system's window from what it sees on `hardware/e_stop` and `battery/protection`: the window opens at a release of the e-stop, lasts `drive_window_s` from the message with the same bounds as the hardware system (not a finite positive number gives 60 s, more than 300 s gives 300 s), and a release inside a window that is still open keeps its end. The countdown is cleared when the e-stop latches again, UVP clears or the reactions turn off. While it shows, the battery animations of the lights tree are held off. The window is known only to the running lights manager: if it restarts during a window, no countdown is shown until the next release of the e-stop. The hardware system's window is not affected. A robot that runs with its own animations file (`animations_config_path`, or `common_dir_path`) or its own lights tree (`lights_bt_project_path`, or `common_dir_path`) needs the `UVP_DRIVE_WINDOW` entry in that file and the `_skipIf="uvp_drive_window"` of `BatteryAnimationSubtree` in that tree, if they were copied before this feature. Without the entry no countdown is shown and the lights manager warns once a minute; without the skip the battery animations can replace the countdown.
+**Drive window countdown.** The lights manager shows each drive window on the lights as the UVP_DRIVE_WINDOW animation: an amber bar that shrinks over the window and blinks red in its last 10 s (see [husarion_ugv_lights](../husarion_ugv_lights/CONFIGURATION.md#led-animations)). It follows the hardware system's window from what it sees on `hardware/e_stop` and `battery/protection`: the window opens at a release of the e-stop, lasts `drive_window_s` from the message with the same bounds as the hardware system (not a finite positive number gives 120 s, more than 300 s gives 300 s), and a release inside a window that is still open keeps its end. The countdown is cleared when the e-stop latches again, UVP clears or the reactions turn off. While it shows, the battery animations of the lights tree are held off. The window is known only to the running lights manager: if it restarts during a window, no countdown is shown until the next release of the e-stop. The hardware system's window is not affected. A robot that runs with its own animations file (`animations_config_path`, or `common_dir_path`) or its own lights tree (`lights_bt_project_path`, or `common_dir_path`) needs the `UVP_DRIVE_WINDOW` entry in that file and the `_skipIf="uvp_drive_window"` of `BatteryAnimationSubtree` in that tree, if they were copied before this feature. Without the entry no countdown is shown and the lights manager warns once a minute; without the skip the battery animations can replace the countdown.
 
 **SHUTDOWN mode**: the robot shuts down at the UVP trip, without an e-stop, once it has not charged for 10 s. While the robot charges the shutdown waits, as T does in `STOP` mode, and it follows 10 s after the charging stops with UVP still latched. A charger counts from its first read, before the battery driver's `uvp.charging_debounce_s` passed, so a robot that the charger powers on does not trip and shut down in a loop, and a short drop of the charging status does not shut it down. A charger that reads connected but never charges holds the shutdown for at most 60 s, twice the longest `uvp.charging_debounce_s`, so a broken charger contact cannot keep the robot running into the BMS cut.
 
@@ -74,9 +74,9 @@ The UVP shutdown sequence is: the user computers from `shutdown_hosts.yaml`, eac
 >
 > The wait for the user computers in a shutdown that is not a UVP shutdown is the per-host `timeout` in [`shutdown_hosts.yaml`](./config/shutdown_hosts.yaml), 10 s in the shipped file. It is not a UVP setting.
 
-The battery dead shutdown (battery health DEAD, below 27 V for over 2 s) is not part of the protection and stays active in every mode, also with the reactions off.
+The battery dead shutdown (battery health DEAD, below the battery driver's `dead_battery_v`, 30 V, for over 2 s) is not part of the protection and stays active in every mode, also with the reactions off.
 
-**Lights.** The protection has no animation of its own. From the CHARGE_ASAP threshold on, the lights tree shows CRITICAL_BATTERY even when the Battery percentage is still above `battery.percent.threshold.critical`, so the battery warning has one ladder: LOW_BATTERY, then CRITICAL_BATTERY. While the battery charges or is full, the charging animation takes precedence, as for any other battery state. A custom lights tree has to read the `charge_asap` blackboard entry the same way as [`lights.xml`](./behavior_trees/lights.xml) does, otherwise it keeps going by the percentage alone.
+**Lights.** The protection has no animation of its own. While it governs (data fresh, reactions on), CRITICAL_BATTERY follows its state alone: from the CHARGE_ASAP threshold on, whatever the Battery percentage says. `battery.percent.threshold.critical` is only a fallback for when the protection does not govern. The battery warning has one ladder: LOW_BATTERY, then CRITICAL_BATTERY. While the battery charges or is full, the charging animation takes precedence, as for any other battery state. A custom lights tree has to read the `charge_asap` blackboard entry the same way as [`lights.xml`](./behavior_trees/lights.xml) does. The lights manager checks this at start: a tree that does not read it keeps `battery.percent.threshold.critical` as its only source of CRITICAL_BATTERY, and the node logs a WARN.
 
 ### Behaviour with both EMU settings
 
@@ -109,33 +109,72 @@ For a BehaviorTree project to work correctly, it must contain a tree with correc
 - `CallTriggerService` - allows calling the standard **std_srvs/Trigger** ROS service. The provided ports are:
   - `service_name` [*input*, *string*, default: **None**]: ROS service name.
 - `ShutdownHostsFromFile` - allows to shutdown devices based on a YAML file. Returns `SUCCESS` only when a YAML file is valid and the shutdown of all defined hosts was successful. Nodes are processed in a semi-parallel fashion. Every tick of the tree updates the state of a host. This allows some hosts to wait for a HTTP server response, while others are already pinged and awaiting a full shutdown. If a host is shutdown, it is no longer processed. In the case of a long timeout is used for a given host, other hosts will be processed simultaneously. The provided ports are:
-  - `shutdown_host_file` [*input*, *string*, default: **None**]: global path to YAML file with hosts to shutdown.
+  - `shutdown_hosts_file` [*input*, *string*, default: **None**]: global path to YAML file with hosts to shutdown.
   - `timeout_override` [*input*, *float*, default: **None**]: optional upper bound in **[s]** of each host's `timeout` from the file. Unset, zero or negative keeps the timeouts from the file.
 - `ExecuteCommand` - allows to execute system command. Will return `SUCCESS` if command was executed successfully. The provided ports are:
   - `command` [*input*, *string*, default: **None**]: command to execute.
-  - `timeout` [*input*, *string*, default: **None**]: time in **[s]** to wait for command execution. If this timeout is reached the process executing the command will be killed.
+  - `timeout` [*input*, *float*, default: **None**]: time in **[s]** to wait for command execution. If this timeout is reached the process executing the command will be killed.
 - `SignalShutdown` - signals shutdown of the robot. The provided ports are:
-  - `message` [*input*, *string*, default: **None**]: message with reason for robot to shutdown.
+  - `reason` [*input*, *string*, default: **None**]: message with reason for robot to shutdown.
 
 #### Decorators
 
 - `TickAfterTimeout` - will skip a child until the specified time has passed. It can be used to specify the frequency at which a node or subtree is triggered. The provided ports are:
-  - `timeout` [*input*, *unsigned*, default: **None**]: time in **[s]** to wait before ticking child again.
+  - `timeout` [*input*, *float*, default: **None**]: time in **[s]** to wait before ticking child again.
 
 ### Trees
 
 #### Lights
 
-A tree responsible for scheduling animations displayed on the Bumper Lights based on the Husarion Panther robot's system state.
+A tree responsible for scheduling animations displayed on the Bumper Lights based on the robot's system state. The diagrams below show what the default [`lights.xml`](./behavior_trees/lights.xml) does.
 
-<p align="center">
-  <img align="center" src="https://github-readme-figures.s3.eu-central-1.amazonaws.com/panther/husarion_ugv/lights_tree.svg" alt="Lights Behavior Tree"/>
-</p>
+The tree runs three subtrees side by side on every tick (`timer_frequency`). Each one sets the animation of its own layer of the lights (see [LED Animations](../husarion_ugv_lights/CONFIGURATION.md#led-animations)), and sends an animation only when it differs from the one it set last.
+
+```mermaid
+flowchart TD
+  tick(["Every tick"]) --> e1 & b0 & s1
+
+  subgraph error["Error subtree (ERROR layer)"]
+    e1{"Battery status UNKNOWN,<br/>or charging while OVERHEAT?"}
+    e1 -- yes --> eA["ERROR"]
+    e1 -- no --> eB["NO_ERROR"]
+  end
+
+  subgraph state["State subtree (STATE layer)"]
+    s1{"E-stop latched?"}
+    s1 -- yes --> sE["E_STOP"]
+    s1 -- no --> s2{"Velocity source on<br/>twist_mux_controller/source?"}
+    s2 -- manual --> sM["MANUAL_ACTION"]
+    s2 -- autonomous --> sA["AUTONOMOUS_ACTION"]
+    s2 -- "anything else" --> sR["READY"]
+  end
+
+  b0["Battery subtree (INFO layer),<br/>see the next diagram"]
+```
+
+The battery subtree in detail. The thresholds compare the moving average of the Battery percentage.
+
+```mermaid
+flowchart TD
+  start(["Battery subtree"]) --> w{"UVP drive window<br/>countdown shown?"}
+  w -- yes --> skip["Nothing, the countdown<br/>uses this layer"]
+  w -- no --> st{"Battery status?"}
+  st -- "CHARGING or FULL" --> ins["CHARGER_INSERTED once, when the<br/>charging starts (ALERT layer)"]
+  ins --> full{"Rounded percentage<br/>is 100 %?"}
+  full -- no --> chg["CHARGING_BATTERY with the percentage,<br/>sent again on every battery.charging_anim_step"]
+  full -- yes --> done["BATTERY_CHARGED"]
+  st -- "DISCHARGING or NOT_CHARGING" --> crit{"charge_asap, or below<br/>battery.percent.threshold.critical?"}
+  crit -- yes --> c["CRITICAL_BATTERY"]
+  crit -- no --> low{"Below<br/>battery.percent.threshold.low?"}
+  low -- yes --> l["LOW_BATTERY, repeated<br/>every battery.anim_period.low"]
+  low -- no --> n["BATTERY_NOMINAL"]
+  st -- "UNKNOWN" --> unk["Nothing, the error<br/>subtree shows ERROR"]
+```
 
 Default blackboard entries:
 
 - `battery_percent` [*float*, default: **None**]: moving average of the Battery percentage.
-- `battery_percent_round` [*string*, default: **None**] Battery percentage rounded to a value specified with `~lights/update_charging_anim_step` parameter and cast to string.
+- `battery_percent_round` [*string*, default: **None**] Battery percentage rounded to a value specified with `battery.charging_anim_step` parameter and cast to string.
 - `battery_health` [*unsigned*, default: **None**]: the current Battery health state.
 - `battery_status` [*unsigned*, default: **None**]: the current Battery status.
 - `charge_asap` [*bool*, default: **false**]: the battery undervoltage protection asks to charge (CHARGE_ASAP or UVP, reactions on, data not stale). The shipped tree then shows CRITICAL_BATTERY whatever the Battery percentage is, but only while the battery discharges: when `battery_status` is CHARGING or FULL it shows the charging animation instead. Always false with `uvp_enable` off.
@@ -144,13 +183,13 @@ Default blackboard entries:
 - `current_battery_anim_id` [*int*, default: **-1**]: ID of currently displayed battery animation.
 - `current_error_anim_id` [*int*, default: **-1**]: ID of currently displayed error animation.
 - `e_stop_state` [*bool*, default: **None**]: state of E-stop.
+- `uvp_drive_window` [*bool*, default: **false**]: the lights manager shows the UVP_DRIVE_WINDOW countdown on the battery layer. The shipped tree skips `BatteryAnimationSubtree` while it is true.
 
 Default constant blackboard entries:
 
-- `BATTERY_STATE_ANIM_PERIOD` [*float*, default: **120.0**]: refers to `battery_state_anim_period` ROS parameter.
-- `CRITICAL_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.1**]: refers to `critical_battery_threshold_percent` ROS parameter.
-- `LOW_BATTERY_ANIM_PERIOD` [*float*, default: **30.0**]: refers to `low_battery_anim_period` ROS parameter.
-- `LOW_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.3**]: refers to `low_battery_threshold_percent` ROS parameter.
+- `CRITICAL_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.1**]: refers to `battery.percent.threshold.critical` ROS parameter. Set to 0.0 while the battery undervoltage protection governs and the tree reads `charge_asap`, so only `charge_asap` raises CRITICAL_BATTERY then.
+- `LOW_BATTERY_ANIM_PERIOD` [*float*, default: **30.0**]: refers to `battery.anim_period.low` ROS parameter.
+- `LOW_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.3**]: refers to `battery.percent.threshold.low` ROS parameter.
 - `E_STOP_ANIM_ID` [*unsigned*, value: **0**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::E_STOP`.
 - `READY_ANIM_ID` [*unsigned*, value: **1**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::READY`.
 - `ERROR_ANIM_ID` [*unsigned*, value: **2**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::ERROR`.
@@ -167,20 +206,54 @@ Default constant blackboard entries:
 - `GOAL_ACHIEVED_ANIM_ID` [*unsigned*, value: **13**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::GOAL_ACHIEVED`.
 - `BLINKER_LEFT_ANIM_ID` [*unsigned*, value: **14**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::BLINKER_LEFT`.
 - `BLINKER_RIGHT_ANIM_ID` [*unsigned*, value: **15**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::BLINKER_RIGHT`.
+- `GOAL_FAILED_ANIM_ID` [*unsigned*, value: **16**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::GOAL_FAILED`.
+- `FLOOD_LIGHT_ANIM_ID` [*unsigned*, value: **17**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::FLOOD_LIGHT`.
 - `POWER_SUPPLY_STATUS_UNKNOWN` [*unsigned*, value: **0**]: power supply status constant obtained from `sensor_msgs::BatteryState::POWER_SUPPLY_STATUS_UNKNOWN`.
 - `POWER_SUPPLY_STATUS_CHARGING` [*unsigned*, value: **1**]: power supply status constant obtained from `sensor_msgs::BatteryState::POWER_SUPPLY_STATUS_CHARGING`.
 - `POWER_SUPPLY_STATUS_DISCHARGING` [*unsigned*, value: **2**]: power supply status constant obtained from `sensor_msgs::BatteryState::POWER_SUPPLY_STATUS_DISCHARGING`.
 - `POWER_SUPPLY_STATUS_NOT_CHARGING` [*unsigned*, value: **3**]: power supply status constant obtained from `sensor_msgs::BatteryState::POWER_SUPPLY_STATUS_NOT_CHARGING`.
 - `POWER_SUPPLY_STATUS_FULL` [*unsigned*, value: **4**]: power supply status constant obtained from `sensor_msgs::BatteryState::POWER_SUPPLY_STATUS_FULL`.
+- `POWER_SUPPLY_HEALTH_OVERHEAT` [*unsigned*, value: **2**]: power supply health constant obtained from `sensor_msgs::BatteryState::POWER_SUPPLY_HEALTH_OVERHEAT`.
 
 ### Safety
 
-A tree responsible for monitoring the Panther robot's state and handling safety measures, such as cooling the robot in case of high Built-in Computer's CPU or Battery temperatures.
+A tree responsible for monitoring the robot's state and handling safety measures, such as cooling the robot in case of high Built-in Computer's CPU or Battery temperatures.
 
-<!-- TODO: Update tree image (remove timeouts from leafs) -->
-<p align="center">
-  <img align="center" src="https://github-readme-figures.s3.eu-central-1.amazonaws.com/panther/husarion_ugv/safety_tree.svg" alt="Safety Behavior Tree"/>
-</p>
+The battery checks of the default [`safety.xml`](./behavior_trees/safety.xml), on every tick (`timer_frequency`). "Shut down the robot" sets `signal_shutdown`, after which the node runs the [Shutdown](#shutdown) tree.
+
+```mermaid
+flowchart TD
+  tick(["Every tick"]) --> oh{"Battery health<br/>OVERHEAT?"}
+  oh -- yes --> fatal{"Battery temperature<br/>above FATAL_BAT_TEMP (62 °C)?"}
+  fatal -- yes --> sd1["Shut down the robot"]
+  fatal -- no --> crit{"Battery temperature<br/>above CRITICAL_BAT_TEMP (55 °C)?"}
+  crit -- yes --> stop["Trigger the e-stop,<br/>AUX power off"]
+  stop --> fan["Fan on"]
+  crit -- no --> fan
+  oh -- no --> dead
+  fan --> dead{"Battery health<br/>DEAD?"}
+  dead -- yes --> sd2["Shut down the robot"]
+  dead -- no --> ov{"Battery health<br/>OVERVOLTAGE?"}
+  ov -- yes --> stop2["Trigger the e-stop"]
+  ov -- no --> fanctl(["Fan control"])
+  stop2 --> fanctl
+```
+
+The fan control that follows. The fan turns on once at startup. After that the temperature check runs only when `fan_turn_off_timeout` (`FAN_TURN_OFF_TIMEOUT`, 60 s) has passed since it last switched the fan, so the fan stays on or off for at least that long. The CPU temperature comes from `system_status`, the driver temperature is the hotter of the motor controllers.
+
+```mermaid
+flowchart TD
+  start(["Fan control"]) --> first{"First tick?"}
+  first -- yes --> on0["Fan on"]
+  first -- no --> wait
+  on0 --> wait{"FAN_TURN_OFF_TIMEOUT passed<br/>since the last fan switch?"}
+  wait -- no --> idle["Leave the fan as it is"]
+  wait -- yes --> hot{"CPU above CPU_FAN_ON_TEMP, or<br/>driver above DRIVER_FAN_ON_TEMP?"}
+  hot -- yes --> on["Fan on"]
+  hot -- no --> cool{"CPU at most CPU_FAN_OFF_TEMP, driver at most<br/>DRIVER_FAN_OFF_TEMP, battery not OVERHEAT?"}
+  cool -- yes --> off["Fan off"]
+  cool -- no --> idle
+```
 
 Default blackboard entries:
 
@@ -193,12 +266,13 @@ Default blackboard entries:
 
 Default constant blackboard entries:
 
-- `CPU_FAN_OFF_TEMP` [*float*, default: **60.0**]: refers to the`cpu_fan_off_temp` ROS parameter.
-- `CPU_FAN_ON_TEMP` [*float*, default: **70.0**]: refers to the `cpu_fan_on_temp` ROS parameter.
-- `CRITICAL_BAT_TEMP` [*float*, default: **59.0**]: refers to the `critical_bat_temp` ROS parameter.
-- `DRIVER_FAN_OFF_TEMP` [*float*, default: **35.0**]: refers to the `driver_fan_off_temp` ROS parameter.
-- `DRIVER_FAN_ON_TEMP` [*float*, default: **45.0**]: refers to the `driver_fan_on_temp` ROS parameter.
-- `HIGH_BAT_TEMP` [*float*, default: **55.0**]: refers to the `high_bat_temp` ROS parameter.
+- `CPU_FAN_OFF_TEMP` [*double*, default: **60.0**]: refers to the `cpu.temp.fan_off` ROS parameter (70.0 in [`safety_manager.yaml`](./config/safety_manager.yaml)).
+- `CPU_FAN_ON_TEMP` [*double*, default: **70.0**]: refers to the `cpu.temp.fan_on` ROS parameter (75.0 in [`safety_manager.yaml`](./config/safety_manager.yaml)).
+- `CRITICAL_BAT_TEMP` [*float*, value: **55.0**]: Battery temperature in **[&deg;C]** above which an overheating battery triggers the e-stop and turns the AUX power off. Fixed in the node, not a ROS parameter.
+- `DRIVER_FAN_OFF_TEMP` [*double*, default: **35.0**]: refers to the `driver.temp.fan_off` ROS parameter (45.0 in [`safety_manager.yaml`](./config/safety_manager.yaml)).
+- `DRIVER_FAN_ON_TEMP` [*double*, default: **45.0**]: refers to the `driver.temp.fan_on` ROS parameter (50.0 in [`safety_manager.yaml`](./config/safety_manager.yaml)).
+- `FAN_TURN_OFF_TIMEOUT` [*float*, default: **60.0**]: refers to the `fan_turn_off_timeout` ROS parameter.
+- `FATAL_BAT_TEMP` [*float*, value: **62.0**]: Battery temperature in **[&deg;C]** above which an overheating battery shuts the robot down. Fixed in the node, not a ROS parameter.
 - `POWER_SUPPLY_HEALTH_UNKNOWN` [*unsigned*, value: **0**]: power supply status constant obtained from the `sensor_msgs::BatteryState::POWER_SUPPLY_HEALTH_UNKNOWN`.
 - `POWER_SUPPLY_HEALTH_GOOD` [*unsigned*, value: **1**]: power supply status constant obtained from the `sensor_msgs::BatteryState::POWER_SUPPLY_HEALTH_GOOD`.
 - `POWER_SUPPLY_HEALTH_OVERHEAT` [*unsigned*, value: **2**]: power supply status constant obtained from the `sensor_msgs::BatteryState::POWER_SUPPLY_HEALTH_OVERHEAT`.
@@ -209,22 +283,29 @@ Default constant blackboard entries:
 - `POWER_SUPPLY_HEALTH_WATCHDOG_TIMER_EXPIRE` [*unsigned*, value: **7**]: power supply status constant obtained from the `sensor_msgs::BatteryState::POWER_SUPPLY_HEALTH_WATCHDOG_TIMER_EXPIRE`.
 - `POWER_SUPPLY_HEALTH_SAFETY_TIMER_EXPIRE` [*unsigned*, value: **8**]: power supply status constant obtained from the `sensor_msgs::BatteryState::POWER_SUPPLY_HEALTH_SAFETY_TIMER_EXPIRE`.
 
+Expected blackboard entries:
+
+- `signal_shutdown` [*pair(bool, string)*, default: **(false, '')**]: flag to shutdown robot with information to display while shutting down. Set by the `SignalShutdown` node; the node then runs the Shutdown tree.
+
 ### Shutdown
 
-A tree responsible for the graceful shutdown of robot components, user computers, and the Built-in Computer. By default, it will proceed to shutdown all computers defined in a YAML file with a path defined by the `shutdown_host_path` ROS parameter.
+A tree responsible for the graceful shutdown of robot components, user computers, and the Built-in Computer. By default, it will proceed to shutdown all computers defined in a YAML file with a path defined by the `shutdown_hosts_path` ROS parameter.
 
-<!-- TODO: Update tree image (remove timeouts from leafs) -->
-<p align="center">
-  <img src="https://github-readme-figures.s3.eu-central-1.amazonaws.com/panther/husarion_ugv/shutdown_tree.svg" alt="Shutdown Behavior Tree"/>
-</p>
+```mermaid
+flowchart TD
+  req(["Shutdown requested: power button,<br/>signal_shutdown or the battery<br/>undervoltage protection"]) --> uvp{"Battery undervoltage<br/>protection latched?"}
+  uvp -- yes --> part["UVP part, built into the node:<br/>user computers with a capped wait,<br/>then AUX power off"]
+  part --> hosts
+  uvp -- no --> hosts["Shut down the hosts from SHUTDOWN_HOSTS_FILE,<br/>each waited for up to its own timeout"]
+  hosts -- "success or not" --> local["Power off the Built-in Computer<br/>(SHUTDOWN_LOCALHOST_COMMAND)"]
+```
+
+Only the last two steps are the default [`shutdown.xml`](./behavior_trees/shutdown.xml). The UVP part is described in [Battery Undervoltage Protection](#battery-undervoltage-protection-uvp).
 
 Default constant blackboard entries:
 
-- `SHUTDOWN_HOSTS_PATH` [*string*, default: **None**]: refers to `shutdown_hosts_path` ROS parameter.
-
-Expected blackboard entries:
-
-- `signal_shutdown` [*pair(bool, string)*, default: **(false, '')**]: flag to shutdown robot with information to display while shutting down.
+- `SHUTDOWN_HOSTS_FILE` [*string*, default: **""**]: refers to `shutdown_hosts_path` ROS parameter.
+- `SHUTDOWN_LOCALHOST_COMMAND` [*string*]: command that powers the Built-in Computer off through `org.freedesktop.login1`. Fixed in the node.
 
 ### Modifying Behavior Trees
 
@@ -239,12 +320,15 @@ When creating a new BehaviorTree project, it is advised to use an existing proje
 
 When modifying behavior trees, you have the flexibility to use standard BehaviorTree.CPP nodes or leverage nodes created specifically for Panther, as detailed in the [Nodes](#nodes) section. Additionally, if you have more specific requirements, you can even create your own custom Behavior Tree nodes. However, this will involve modifying the package and rebuilding the project accordingly.
 
-To use your customized project, you can modify the `bt_project_file` ROS parameter.
+To use your customized project, you can modify the `bt_project_path` ROS parameter, or set the `lights_bt_project_path` and `safety_bt_project_path` launch arguments of `manager.launch.yaml`.
 
 ### Real-time Visualization
 
-Groot2 also provides a real-time visualization tool that allows you to see and debug actively running trees. To use this tool with trees launched with the `husarion_ugv_manager` package, you need to specify the port associated with the tree you want to visualize. The ports for each tree are listed below:
+Groot2 also provides a real-time visualization tool that allows you to see and debug actively running trees. To use this tool with trees launched with the `husarion_ugv_manager` package, you need to launch the driver with `use_groot:=true` (the publishers are off by default because they accept connections from any network interface) and specify the port associated with the tree you want to visualize. The ports for each tree are listed below:
 
 - Lights tree: `10.15.20.2:5555`
 - Safety tree: `10.15.20.2:6666`
 - Shutdown tree: `10.15.20.2:7777`
+- UVP shutdown sequence: `10.15.20.2:8888`
+
+These are the defaults. The lights tree follows the lights manager's `bt_server_port`; the safety tree follows the safety manager's `bt_server_port`, with the shutdown tree 1111 and the UVP shutdown sequence 2222 above it.

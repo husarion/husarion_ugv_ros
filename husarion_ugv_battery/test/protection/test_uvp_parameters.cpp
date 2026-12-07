@@ -59,13 +59,14 @@ TEST_F(TestUvpParameters, Defaults)
   EXPECT_TRUE(params.reactions_enabled);
   EXPECT_FALSE(params.ReactionsOffByConfig());
   EXPECT_FALSE(params.threshold.has_value());
-  EXPECT_FLOAT_EQ(0.5f, params.charge_asap_offset);
-  EXPECT_EQ(2, params.consecutive_samples);
+  EXPECT_FLOAT_EQ(1.3f, params.charge_asap_offset);
+  EXPECT_EQ(10, params.consecutive_samples);
   EXPECT_FLOAT_EQ(0.5f, params.clear_hysteresis);
   EXPECT_EQ(uvp::Mode::STOP, params.mode);
   EXPECT_EQ(5, params.stop_timeout_min);
   EXPECT_FALSE(params.aux_off_at_trip);
-  EXPECT_FLOAT_EQ(60.0f, params.drive_window_s);
+  EXPECT_FLOAT_EQ(120.0f, params.drive_window_s);
+  EXPECT_EQ(3, params.drive_windows);
   EXPECT_FLOAT_EQ(10.0f, params.shutdown_hosts_timeout_s);
   EXPECT_FLOAT_EQ(5.0f, params.charging_debounce_s);
   EXPECT_EQ("/proc/device-tree/hat/custom_0", params.hat_eeprom_path);
@@ -85,7 +86,8 @@ TEST_F(TestUvpParameters, TypedValues)
     rclcpp::Parameter("uvp.mode", "SHUTDOWN"),
     rclcpp::Parameter("uvp.stop_timeout_min", 998),
     rclcpp::Parameter("uvp.aux_off_at_trip", true),
-    rclcpp::Parameter("uvp.drive_window_s", 120),
+    rclcpp::Parameter("uvp.drive_window_s", 90),
+    rclcpp::Parameter("uvp.drive_windows", 5),
     rclcpp::Parameter("uvp.shutdown_hosts_timeout_s", 3.0),
     rclcpp::Parameter("uvp.charging_debounce_s", 2.0),
     rclcpp::Parameter("uvp.latch_path", "/run/uvp_latch"),
@@ -100,7 +102,8 @@ TEST_F(TestUvpParameters, TypedValues)
   EXPECT_EQ(uvp::Mode::SHUTDOWN, params.mode);
   EXPECT_EQ(998, params.stop_timeout_min);
   EXPECT_TRUE(params.aux_off_at_trip);
-  EXPECT_FLOAT_EQ(120.0f, params.drive_window_s);
+  EXPECT_FLOAT_EQ(90.0f, params.drive_window_s);
+  EXPECT_EQ(5, params.drive_windows);
   EXPECT_FLOAT_EQ(3.0f, params.shutdown_hosts_timeout_s);
   EXPECT_FLOAT_EQ(2.0f, params.charging_debounce_s);
   EXPECT_EQ("/run/uvp_latch", params.latch_path);
@@ -119,6 +122,7 @@ TEST_F(TestUvpParameters, TextValues)
     rclcpp::Parameter("uvp.stop_timeout_min", "10"),
     rclcpp::Parameter("uvp.aux_off_at_trip", "false"),
     rclcpp::Parameter("uvp.drive_window_s", " 30 "),
+    rclcpp::Parameter("uvp.drive_windows", "2"),
   });
   EXPECT_TRUE(params.enable);
   EXPECT_FALSE(params.reactions_enabled);
@@ -129,6 +133,7 @@ TEST_F(TestUvpParameters, TextValues)
   EXPECT_EQ(10, params.stop_timeout_min);
   EXPECT_FALSE(params.aux_off_at_trip);
   EXPECT_FLOAT_EQ(30.0f, params.drive_window_s);
+  EXPECT_EQ(2, params.drive_windows);
   EXPECT_TRUE(params.notes.empty());
 }
 
@@ -164,6 +169,7 @@ TEST_F(TestUvpParameters, InvalidValuesKeepTheDefaults)
     rclcpp::Parameter("uvp.stop_timeout_min", 61),
     rclcpp::Parameter("uvp.aux_off_at_trip", "maybe"),
     rclcpp::Parameter("uvp.drive_window_s", 9.0),
+    rclcpp::Parameter("uvp.drive_windows", 11),
     rclcpp::Parameter("uvp.shutdown_hosts_timeout_s", 31.0),
     rclcpp::Parameter("uvp.charging_debounce_s", "fast"),
   });
@@ -176,12 +182,13 @@ TEST_F(TestUvpParameters, InvalidValuesKeepTheDefaults)
   EXPECT_EQ(uvp::kDefaultStopTimeoutMin, params.stop_timeout_min);
   EXPECT_FALSE(params.aux_off_at_trip);
   EXPECT_FLOAT_EQ(uvp::kDefaultDriveWindow, params.drive_window_s);
+  EXPECT_EQ(uvp::kDefaultDriveWindows, params.drive_windows);
   EXPECT_FLOAT_EQ(uvp::kDefaultShutdownHostsTimeout, params.shutdown_hosts_timeout_s);
   EXPECT_FLOAT_EQ(uvp::kDefaultChargingDebounce, params.charging_debounce_s);
   for (const auto * name :
        {"reactions_enabled", "threshold_v", "charge_asap_offset_v", "consecutive_samples",
         "clear_hysteresis_v", "mode", "stop_timeout_min", "aux_off_at_trip", "drive_window_s",
-        "shutdown_hosts_timeout_s", "charging_debounce_s"}) {
+        "drive_windows", "shutdown_hosts_timeout_s", "charging_debounce_s"}) {
     EXPECT_TRUE(HasError(params.notes, std::string("uvp.") + name)) << name;
   }
 }
@@ -263,7 +270,7 @@ TEST_F(TestUvpThreshold, EepromWinsOverDefault)
 TEST_F(TestUvpThreshold, MissingFileIsDefaultWithInfo)
 {
   const auto threshold = Resolve(std::nullopt);
-  EXPECT_FLOAT_EQ(31.0f, threshold.value);
+  EXPECT_FLOAT_EQ(33.0f, threshold.value);
   EXPECT_EQ("default", threshold.source);
   EXPECT_TRUE(Has(threshold, UvpNoteLevel::INFO, "No HAT EEPROM"));
 }
@@ -281,7 +288,7 @@ TEST_F(TestUvpThreshold, InvalidEepromValueIsDefaultWithError)
   for (const auto * value : {"abc", "40.0", "27.0", ".nan"}) {
     files_[kEeprom] = std::string("robot:\n  battery:\n    uvp_threshold_v: ") + value + "\n";
     const auto threshold = Resolve(std::nullopt);
-    EXPECT_FLOAT_EQ(31.0f, threshold.value) << value;
+    EXPECT_FLOAT_EQ(33.0f, threshold.value) << value;
     EXPECT_EQ("default", threshold.source) << value;
     EXPECT_TRUE(Has(threshold, UvpNoteLevel::ERROR, "uvp_threshold_v")) << value;
   }

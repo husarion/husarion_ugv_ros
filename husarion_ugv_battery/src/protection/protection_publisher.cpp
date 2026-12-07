@@ -129,8 +129,9 @@ ProtectionPublisher::ProtectionPublisher(
   if (config.params.mode == uvp::Mode::STOP) {
     RCLCPP_INFO_STREAM(
       GetLogger(), "UVP mode STOP: e-stop at the trip, "
+                     << config.params.drive_windows << " drive windows of "
                      << config.params.drive_window_s
-                     << " s of driving after each e-stop reset, shutdown after "
+                     << " s, each after an e-stop reset, shutdown after the last one or after "
                      << config.params.stop_timeout_min << " min without charging.");
   } else {
     RCLCPP_INFO(
@@ -203,6 +204,7 @@ BatteryProtectionMsg ProtectionPublisher::CreateMessage() const
                                                         : BatteryProtectionMsg::MODE_STOP;
   msg.stop_timeout_min = static_cast<float>(config_.params.stop_timeout_min);
   msg.drive_window_s = config_.params.drive_window_s;
+  msg.drive_windows = static_cast<std::uint8_t>(config_.params.drive_windows);
   msg.aux_off_at_trip = config_.params.aux_off_at_trip;
   msg.shutdown_hosts_timeout_s = config_.params.shutdown_hosts_timeout_s;
   msg.uvp_threshold = detector_->GetUvpThreshold();
@@ -243,6 +245,7 @@ void ProtectionPublisher::Diagnose(diagnostic_updater::DiagnosticStatusWrapper &
   status.add("Mode", config_.params.mode == uvp::Mode::SHUTDOWN ? "SHUTDOWN" : "STOP");
   status.add("Stop timeout T (min)", config_.params.stop_timeout_min);
   status.add("Drive window (s)", config_.params.drive_window_s);
+  status.add("Drive windows", config_.params.drive_windows);
   status.add("AUX off at trip", config_.params.aux_off_at_trip ? "yes" : "no");
   status.add("Reactions", ReactionsEnabled() ? std::string("enabled") : reactions_disabled_reason_);
   status.add("Charging", detector_->IsCharging() ? "yes" : "no");

@@ -21,6 +21,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -32,6 +33,7 @@
 #include "husarion_ugv_hardware_interfaces/robot_system/lynx_system.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/roboteq_robot_driver.hpp"
 
+#include "utils/allocation_counter.hpp"
 #include "utils/system_test_utils.hpp"
 #include "utils/test_constants.hpp"
 
@@ -387,6 +389,24 @@ TEST_F(TestLynxSystem, UpdateHwStates)
   EXPECT_FLOAT_EQ(lynx_system_->GetHwStatesEfforts()[1], right_expected_eff);
   EXPECT_FLOAT_EQ(lynx_system_->GetHwStatesEfforts()[2], left_expected_eff);
   EXPECT_FLOAT_EQ(lynx_system_->GetHwStatesEfforts()[3], right_expected_eff);
+}
+
+TEST_F(TestLynxSystem, UpdateHwStatesDoesNotAllocate)
+{
+  using husarion_ugv_hardware_interfaces::DriverNames;
+  using husarion_ugv_hardware_interfaces_test::CountAllocations;
+  auto & robot_driver = *lynx_system_->mock_robot_driver;
+  husarion_ugv_hardware_interfaces::DriverData driver_data(
+    husarion_ugv_hardware_interfaces_test::kDrivetrainSettings);
+  ON_CALL(robot_driver, GetData(::testing::_)).WillByDefault(::testing::ReturnRef(driver_data));
+
+  const auto get_data = [&] { std::ignore = robot_driver.GetData(DriverNames::DEFAULT); };
+  get_data();
+  lynx_system_->UpdateHwStates();
+
+  // A mocked call may allocate inside gmock, so only allocations beyond the GetData calls count.
+  const auto get_data_allocations = CountAllocations(get_data);
+  EXPECT_EQ(CountAllocations([&] { lynx_system_->UpdateHwStates(); }), get_data_allocations);
 }
 
 TEST_F(TestLynxSystem, UpdateMotorsStateDataTimedOut)

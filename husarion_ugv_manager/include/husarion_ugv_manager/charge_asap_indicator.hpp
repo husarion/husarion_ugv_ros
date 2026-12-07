@@ -27,6 +27,9 @@ namespace husarion_ugv_manager
  * The tree then shows CRITICAL_BATTERY whatever the charge percentage says: the protection goes by
  * the voltage, and one battery warning that escalates reads better than a second one beside it. A
  * tripped protection counts too, so the warning does not drop at the trip. Stale data stops it.
+ * While the protection governs (fresh data, reactions on) it is the only source of
+ * CRITICAL_BATTERY; otherwise the tree falls back to the percentage threshold. Reactions off
+ * include robots that cannot detect charging, whose warning could never clear.
  */
 class ChargeAsapIndicator
 {
@@ -43,10 +46,15 @@ public:
     received_ns_ = now_ns;
   }
 
-  bool Active(const std::int64_t now_ns) const
+  bool Governs(const std::int64_t now_ns) const
   {
     return received_ns_.has_value() && now_ns - received_ns_.value() <= kStaleNs &&
-           (state_ == kStateChargeAsap || state_ == kStateUvp) && reactions_enabled_;
+           reactions_enabled_;
+  }
+
+  bool Active(const std::int64_t now_ns) const
+  {
+    return Governs(now_ns) && (state_ == kStateChargeAsap || state_ == kStateUvp);
   }
 
 private:

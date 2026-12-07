@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <functional>
 #include <future>
+#include <iterator>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -367,7 +368,18 @@ return_type UGVSystem::write(const rclcpp::Time & /* time */, const rclcpp::Dura
 
   if (lifecycle_state == lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE && !e_stop) {
     const bool written = HandleRobotDriverWriteOperation([this] {
-      const auto speed_cmds = GetSpeedCommands();
+      auto speed_cmds = GetSpeedCommands();
+      // Stopping only the wheel with a bad command would spin a skid-steer robot.
+      const auto non_finite = std::find_if_not(
+        speed_cmds.begin(), speed_cmds.end(), [](const float cmd) { return std::isfinite(cmd); });
+      if (non_finite != speed_cmds.end()) {
+        // printf form: the stream macro builds its message on every call, even when throttled.
+        RCLCPP_ERROR_THROTTLE(
+          logger_, steady_clock_, 1000,
+          "Non-finite velocity command %f for wheel %td, stopping all motors.",
+          static_cast<double>(*non_finite), std::distance(speed_cmds.begin(), non_finite));
+        std::fill(speed_cmds.begin(), speed_cmds.end(), 0.0F);
+      }
       robot_driver_->SendSpeedCommands(speed_cmds);
     });
 
@@ -1126,7 +1138,7 @@ bool UGVSystem::AreVelocityCommandsNearZero()
     if (i < velocity_command_handles_.size()) {
       std::ignore = get_command(velocity_command_handles_[i], cmd, true);
     }
-    if (std::abs(cmd) > std::numeric_limits<double>::epsilon()) {
+    if (!std::isfinite(cmd) || std::abs(cmd) > std::numeric_limits<double>::epsilon()) {
       return false;
     }
   }

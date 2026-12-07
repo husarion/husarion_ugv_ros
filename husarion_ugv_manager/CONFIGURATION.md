@@ -38,9 +38,9 @@ After receiving a message on the `battery/battery_status` topic, the `husarion_u
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GOOD                | -                                                                                                                                                                                                                             |
 | UNKNOWN             | -                                                                                                                                                                                                                             |
-| OVERHEAT            | 1. Turn on the fan. <br/> 2. If the Battery temperature is higher than 55.0 **[&deg;C]**, trigger an emergency stop and turn off AUX. <br/> 3. If the Battery temperature is higher than 62.0 **[&deg;C]**, shutdown the robot. |
+| OVERHEAT            | 1. Turn on the fan. <br/> 2. If the Battery temperature is higher than 55.0 **[&deg;C]**, trigger an emergency stop and turn off AUX. <br/> 3. If the Battery temperature is higher than 62.0 **[&deg;C]**, shutdown the robot. <br/> 4. Display an error animation while the battery is charging. |
 | DEAD                | Shutdown the robot.                                                                                                                                                                                                           |
-| OVERVOLTAGE         | 1. Initiate an emergency stop. <br/> 2. Display an error animation if the charger is connected.                                                                                                                                |
+| OVERVOLTAGE         | Initiate an emergency stop.                                                                                                                                                                                                   |
 | COLD                | -                                                                                                                                                                                                                             |
 
 > [!NOTE]
@@ -50,7 +50,7 @@ After receiving a message on the `battery/battery_status` topic, the `husarion_u
 
 ## Battery Undervoltage Protection (UVP)
 
-The battery undervoltage protection makes the robot react before the battery's BMS cuts the power. It is on by default. The battery driver detects it and owns every setting - see [husarion_ugv_battery](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp) for the thresholds, the detection and the parameters. The reactions are split so that each works on its own:
+The battery undervoltage protection makes the robot react before the battery's BMS cuts the power. It is on by default. The battery driver detects it and owns every setting - see [husarion_ugv_battery](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp) for the thresholds, the detection and the parameters. The reactions are split so that each works on its own. A sequence diagram of who reacts when is in [Architecture](../docs/ARCHITECTURE.md#battery-undervoltage-protection-uvp).
 
 | Part | Reaction |
 | ---- | -------- |
@@ -109,33 +109,72 @@ For a BehaviorTree project to work correctly, it must contain a tree with correc
 - `CallTriggerService` - allows calling the standard **std_srvs/Trigger** ROS service. The provided ports are:
   - `service_name` [*input*, *string*, default: **None**]: ROS service name.
 - `ShutdownHostsFromFile` - allows to shutdown devices based on a YAML file. Returns `SUCCESS` only when a YAML file is valid and the shutdown of all defined hosts was successful. Nodes are processed in a semi-parallel fashion. Every tick of the tree updates the state of a host. This allows some hosts to wait for a HTTP server response, while others are already pinged and awaiting a full shutdown. If a host is shutdown, it is no longer processed. In the case of a long timeout is used for a given host, other hosts will be processed simultaneously. The provided ports are:
-  - `shutdown_host_file` [*input*, *string*, default: **None**]: global path to YAML file with hosts to shutdown.
+  - `shutdown_hosts_file` [*input*, *string*, default: **None**]: global path to YAML file with hosts to shutdown.
   - `timeout_override` [*input*, *float*, default: **None**]: optional upper bound in **[s]** of each host's `timeout` from the file. Unset, zero or negative keeps the timeouts from the file.
 - `ExecuteCommand` - allows to execute system command. Will return `SUCCESS` if command was executed successfully. The provided ports are:
   - `command` [*input*, *string*, default: **None**]: command to execute.
-  - `timeout` [*input*, *string*, default: **None**]: time in **[s]** to wait for command execution. If this timeout is reached the process executing the command will be killed.
+  - `timeout` [*input*, *float*, default: **None**]: time in **[s]** to wait for command execution. If this timeout is reached the process executing the command will be killed.
 - `SignalShutdown` - signals shutdown of the robot. The provided ports are:
-  - `message` [*input*, *string*, default: **None**]: message with reason for robot to shutdown.
+  - `reason` [*input*, *string*, default: **None**]: message with reason for robot to shutdown.
 
 #### Decorators
 
 - `TickAfterTimeout` - will skip a child until the specified time has passed. It can be used to specify the frequency at which a node or subtree is triggered. The provided ports are:
-  - `timeout` [*input*, *unsigned*, default: **None**]: time in **[s]** to wait before ticking child again.
+  - `timeout` [*input*, *float*, default: **None**]: time in **[s]** to wait before ticking child again.
 
 ### Trees
 
 #### Lights
 
-A tree responsible for scheduling animations displayed on the Bumper Lights based on the Husarion Panther robot's system state.
+A tree responsible for scheduling animations displayed on the Bumper Lights based on the robot's system state. The diagrams below show what the default [`lights.xml`](./behavior_trees/lights.xml) does.
 
-<p align="center">
-  <img align="center" src="https://github-readme-figures.s3.eu-central-1.amazonaws.com/panther/husarion_ugv/lights_tree.svg" alt="Lights Behavior Tree"/>
-</p>
+The tree runs three subtrees side by side on every tick (`timer_frequency`). Each one sets the animation of its own layer of the lights (see [LED Animations](../husarion_ugv_lights/CONFIGURATION.md#led-animations)), and sends an animation only when it differs from the one it set last.
+
+```mermaid
+flowchart TD
+  tick(["Every tick"]) --> e1 & b0 & s1
+
+  subgraph error["Error subtree (ERROR layer)"]
+    e1{"Battery status UNKNOWN,<br/>or charging while OVERHEAT?"}
+    e1 -- yes --> eA["ERROR"]
+    e1 -- no --> eB["NO_ERROR"]
+  end
+
+  subgraph state["State subtree (STATE layer)"]
+    s1{"E-stop latched?"}
+    s1 -- yes --> sE["E_STOP"]
+    s1 -- no --> s2{"Velocity source on<br/>twist_mux_controller/source?"}
+    s2 -- manual --> sM["MANUAL_ACTION"]
+    s2 -- autonomous --> sA["AUTONOMOUS_ACTION"]
+    s2 -- "anything else" --> sR["READY"]
+  end
+
+  b0["Battery subtree (INFO layer),<br/>see the next diagram"]
+```
+
+The battery subtree in detail. The thresholds compare the moving average of the Battery percentage.
+
+```mermaid
+flowchart TD
+  start(["Battery subtree"]) --> w{"UVP drive window<br/>countdown shown?"}
+  w -- yes --> skip["Nothing, the countdown<br/>uses this layer"]
+  w -- no --> st{"Battery status?"}
+  st -- "CHARGING or FULL" --> ins["CHARGER_INSERTED once, when the<br/>charging starts (ALERT layer)"]
+  ins --> full{"Rounded percentage<br/>is 100 %?"}
+  full -- no --> chg["CHARGING_BATTERY with the percentage,<br/>sent again on every battery.charging_anim_step"]
+  full -- yes --> done["BATTERY_CHARGED"]
+  st -- "DISCHARGING or NOT_CHARGING" --> crit{"charge_asap, or below<br/>battery.percent.threshold.critical?"}
+  crit -- yes --> c["CRITICAL_BATTERY"]
+  crit -- no --> low{"Below<br/>battery.percent.threshold.low?"}
+  low -- yes --> l["LOW_BATTERY, repeated<br/>every battery.anim_period.low"]
+  low -- no --> n["BATTERY_NOMINAL"]
+  st -- "UNKNOWN" --> unk["Nothing, the error<br/>subtree shows ERROR"]
+```
 
 Default blackboard entries:
 
 - `battery_percent` [*float*, default: **None**]: moving average of the Battery percentage.
-- `battery_percent_round` [*string*, default: **None**] Battery percentage rounded to a value specified with `~lights/update_charging_anim_step` parameter and cast to string.
+- `battery_percent_round` [*string*, default: **None**] Battery percentage rounded to a value specified with `battery.charging_anim_step` parameter and cast to string.
 - `battery_health` [*unsigned*, default: **None**]: the current Battery health state.
 - `battery_status` [*unsigned*, default: **None**]: the current Battery status.
 - `charge_asap` [*bool*, default: **false**]: the battery undervoltage protection asks to charge (CHARGE_ASAP or UVP, reactions on, data not stale). The shipped tree then shows CRITICAL_BATTERY whatever the Battery percentage is, but only while the battery discharges: when `battery_status` is CHARGING or FULL it shows the charging animation instead. Always false with `uvp_enable` off.
@@ -144,13 +183,13 @@ Default blackboard entries:
 - `current_battery_anim_id` [*int*, default: **-1**]: ID of currently displayed battery animation.
 - `current_error_anim_id` [*int*, default: **-1**]: ID of currently displayed error animation.
 - `e_stop_state` [*bool*, default: **None**]: state of E-stop.
+- `uvp_drive_window` [*bool*, default: **false**]: the lights manager shows the UVP_DRIVE_WINDOW countdown on the battery layer. The shipped tree skips `BatteryAnimationSubtree` while it is true.
 
 Default constant blackboard entries:
 
-- `BATTERY_STATE_ANIM_PERIOD` [*float*, default: **120.0**]: refers to `battery_state_anim_period` ROS parameter.
-- `CRITICAL_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.1**]: refers to `critical_battery_threshold_percent` ROS parameter.
-- `LOW_BATTERY_ANIM_PERIOD` [*float*, default: **30.0**]: refers to `low_battery_anim_period` ROS parameter.
-- `LOW_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.3**]: refers to `low_battery_threshold_percent` ROS parameter.
+- `CRITICAL_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.1**]: refers to `battery.percent.threshold.critical` ROS parameter.
+- `LOW_BATTERY_ANIM_PERIOD` [*float*, default: **30.0**]: refers to `battery.anim_period.low` ROS parameter.
+- `LOW_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.3**]: refers to `battery.percent.threshold.low` ROS parameter.
 - `E_STOP_ANIM_ID` [*unsigned*, value: **0**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::E_STOP`.
 - `READY_ANIM_ID` [*unsigned*, value: **1**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::READY`.
 - `ERROR_ANIM_ID` [*unsigned*, value: **2**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::ERROR`.
@@ -167,20 +206,54 @@ Default constant blackboard entries:
 - `GOAL_ACHIEVED_ANIM_ID` [*unsigned*, value: **13**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::GOAL_ACHIEVED`.
 - `BLINKER_LEFT_ANIM_ID` [*unsigned*, value: **14**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::BLINKER_LEFT`.
 - `BLINKER_RIGHT_ANIM_ID` [*unsigned*, value: **15**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::BLINKER_RIGHT`.
+- `GOAL_FAILED_ANIM_ID` [*unsigned*, value: **16**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::GOAL_FAILED`.
+- `FLOOD_LIGHT_ANIM_ID` [*unsigned*, value: **17**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::FLOOD_LIGHT`.
 - `POWER_SUPPLY_STATUS_UNKNOWN` [*unsigned*, value: **0**]: power supply status constant obtained from `sensor_msgs::BatteryState::POWER_SUPPLY_STATUS_UNKNOWN`.
 - `POWER_SUPPLY_STATUS_CHARGING` [*unsigned*, value: **1**]: power supply status constant obtained from `sensor_msgs::BatteryState::POWER_SUPPLY_STATUS_CHARGING`.
 - `POWER_SUPPLY_STATUS_DISCHARGING` [*unsigned*, value: **2**]: power supply status constant obtained from `sensor_msgs::BatteryState::POWER_SUPPLY_STATUS_DISCHARGING`.
 - `POWER_SUPPLY_STATUS_NOT_CHARGING` [*unsigned*, value: **3**]: power supply status constant obtained from `sensor_msgs::BatteryState::POWER_SUPPLY_STATUS_NOT_CHARGING`.
 - `POWER_SUPPLY_STATUS_FULL` [*unsigned*, value: **4**]: power supply status constant obtained from `sensor_msgs::BatteryState::POWER_SUPPLY_STATUS_FULL`.
+- `POWER_SUPPLY_HEALTH_OVERHEAT` [*unsigned*, value: **2**]: power supply health constant obtained from `sensor_msgs::BatteryState::POWER_SUPPLY_HEALTH_OVERHEAT`.
 
 ### Safety
 
-A tree responsible for monitoring the Panther robot's state and handling safety measures, such as cooling the robot in case of high Built-in Computer's CPU or Battery temperatures.
+A tree responsible for monitoring the robot's state and handling safety measures, such as cooling the robot in case of high Built-in Computer's CPU or Battery temperatures.
 
-<!-- TODO: Update tree image (remove timeouts from leafs) -->
-<p align="center">
-  <img align="center" src="https://github-readme-figures.s3.eu-central-1.amazonaws.com/panther/husarion_ugv/safety_tree.svg" alt="Safety Behavior Tree"/>
-</p>
+The battery checks of the default [`safety.xml`](./behavior_trees/safety.xml), on every tick (`timer_frequency`). "Shut down the robot" sets `signal_shutdown`, after which the node runs the [Shutdown](#shutdown) tree.
+
+```mermaid
+flowchart TD
+  tick(["Every tick"]) --> oh{"Battery health<br/>OVERHEAT?"}
+  oh -- yes --> fatal{"Battery temperature<br/>above FATAL_BAT_TEMP (62 °C)?"}
+  fatal -- yes --> sd1["Shut down the robot"]
+  fatal -- no --> crit{"Battery temperature<br/>above CRITICAL_BAT_TEMP (55 °C)?"}
+  crit -- yes --> stop["Trigger the e-stop,<br/>AUX power off"]
+  stop --> fan["Fan on"]
+  crit -- no --> fan
+  oh -- no --> dead
+  fan --> dead{"Battery health<br/>DEAD?"}
+  dead -- yes --> sd2["Shut down the robot"]
+  dead -- no --> ov{"Battery health<br/>OVERVOLTAGE?"}
+  ov -- yes --> stop2["Trigger the e-stop"]
+  ov -- no --> fanctl(["Fan control"])
+  stop2 --> fanctl
+```
+
+The fan control that follows. The fan turns on once at startup. After that the temperature check runs only when `fan_turn_off_timeout` (`FAN_TURN_OFF_TIMEOUT`, 60 s) has passed since it last switched the fan, so the fan stays on or off for at least that long. The CPU temperature comes from `system_status`, the driver temperature is the hotter of the motor controllers.
+
+```mermaid
+flowchart TD
+  start(["Fan control"]) --> first{"First tick?"}
+  first -- yes --> on0["Fan on"]
+  first -- no --> wait
+  on0 --> wait{"FAN_TURN_OFF_TIMEOUT passed<br/>since the last fan switch?"}
+  wait -- no --> idle["Leave the fan as it is"]
+  wait -- yes --> hot{"CPU above CPU_FAN_ON_TEMP, or<br/>driver above DRIVER_FAN_ON_TEMP?"}
+  hot -- yes --> on["Fan on"]
+  hot -- no --> cool{"CPU at most CPU_FAN_OFF_TEMP, driver at most<br/>DRIVER_FAN_OFF_TEMP, battery not OVERHEAT?"}
+  cool -- yes --> off["Fan off"]
+  cool -- no --> idle
+```
 
 Default blackboard entries:
 
@@ -193,12 +266,13 @@ Default blackboard entries:
 
 Default constant blackboard entries:
 
-- `CPU_FAN_OFF_TEMP` [*float*, default: **60.0**]: refers to the`cpu_fan_off_temp` ROS parameter.
-- `CPU_FAN_ON_TEMP` [*float*, default: **70.0**]: refers to the `cpu_fan_on_temp` ROS parameter.
-- `CRITICAL_BAT_TEMP` [*float*, default: **59.0**]: refers to the `critical_bat_temp` ROS parameter.
-- `DRIVER_FAN_OFF_TEMP` [*float*, default: **35.0**]: refers to the `driver_fan_off_temp` ROS parameter.
-- `DRIVER_FAN_ON_TEMP` [*float*, default: **45.0**]: refers to the `driver_fan_on_temp` ROS parameter.
-- `HIGH_BAT_TEMP` [*float*, default: **55.0**]: refers to the `high_bat_temp` ROS parameter.
+- `CPU_FAN_OFF_TEMP` [*double*, default: **60.0**]: refers to the `cpu.temp.fan_off` ROS parameter (70.0 in [`safety_manager.yaml`](./config/safety_manager.yaml)).
+- `CPU_FAN_ON_TEMP` [*double*, default: **70.0**]: refers to the `cpu.temp.fan_on` ROS parameter (75.0 in [`safety_manager.yaml`](./config/safety_manager.yaml)).
+- `CRITICAL_BAT_TEMP` [*float*, value: **55.0**]: Battery temperature in **[&deg;C]** above which an overheating battery triggers the e-stop and turns the AUX power off. Fixed in the node, not a ROS parameter.
+- `DRIVER_FAN_OFF_TEMP` [*double*, default: **35.0**]: refers to the `driver.temp.fan_off` ROS parameter (45.0 in [`safety_manager.yaml`](./config/safety_manager.yaml)).
+- `DRIVER_FAN_ON_TEMP` [*double*, default: **45.0**]: refers to the `driver.temp.fan_on` ROS parameter (50.0 in [`safety_manager.yaml`](./config/safety_manager.yaml)).
+- `FAN_TURN_OFF_TIMEOUT` [*float*, default: **60.0**]: refers to the `fan_turn_off_timeout` ROS parameter.
+- `FATAL_BAT_TEMP` [*float*, value: **62.0**]: Battery temperature in **[&deg;C]** above which an overheating battery shuts the robot down. Fixed in the node, not a ROS parameter.
 - `POWER_SUPPLY_HEALTH_UNKNOWN` [*unsigned*, value: **0**]: power supply status constant obtained from the `sensor_msgs::BatteryState::POWER_SUPPLY_HEALTH_UNKNOWN`.
 - `POWER_SUPPLY_HEALTH_GOOD` [*unsigned*, value: **1**]: power supply status constant obtained from the `sensor_msgs::BatteryState::POWER_SUPPLY_HEALTH_GOOD`.
 - `POWER_SUPPLY_HEALTH_OVERHEAT` [*unsigned*, value: **2**]: power supply status constant obtained from the `sensor_msgs::BatteryState::POWER_SUPPLY_HEALTH_OVERHEAT`.
@@ -209,22 +283,29 @@ Default constant blackboard entries:
 - `POWER_SUPPLY_HEALTH_WATCHDOG_TIMER_EXPIRE` [*unsigned*, value: **7**]: power supply status constant obtained from the `sensor_msgs::BatteryState::POWER_SUPPLY_HEALTH_WATCHDOG_TIMER_EXPIRE`.
 - `POWER_SUPPLY_HEALTH_SAFETY_TIMER_EXPIRE` [*unsigned*, value: **8**]: power supply status constant obtained from the `sensor_msgs::BatteryState::POWER_SUPPLY_HEALTH_SAFETY_TIMER_EXPIRE`.
 
+Expected blackboard entries:
+
+- `signal_shutdown` [*pair(bool, string)*, default: **(false, '')**]: flag to shutdown robot with information to display while shutting down. Set by the `SignalShutdown` node; the node then runs the Shutdown tree.
+
 ### Shutdown
 
-A tree responsible for the graceful shutdown of robot components, user computers, and the Built-in Computer. By default, it will proceed to shutdown all computers defined in a YAML file with a path defined by the `shutdown_host_path` ROS parameter.
+A tree responsible for the graceful shutdown of robot components, user computers, and the Built-in Computer. By default, it will proceed to shutdown all computers defined in a YAML file with a path defined by the `shutdown_hosts_path` ROS parameter.
 
-<!-- TODO: Update tree image (remove timeouts from leafs) -->
-<p align="center">
-  <img src="https://github-readme-figures.s3.eu-central-1.amazonaws.com/panther/husarion_ugv/shutdown_tree.svg" alt="Shutdown Behavior Tree"/>
-</p>
+```mermaid
+flowchart TD
+  req(["Shutdown requested: power button,<br/>signal_shutdown or the battery<br/>undervoltage protection"]) --> uvp{"Battery undervoltage<br/>protection latched?"}
+  uvp -- yes --> part["UVP part, built into the node:<br/>user computers with a capped wait,<br/>then AUX power off"]
+  part --> hosts
+  uvp -- no --> hosts["Shut down the hosts from SHUTDOWN_HOSTS_FILE,<br/>each waited for up to its own timeout"]
+  hosts -- "success or not" --> local["Power off the Built-in Computer<br/>(SHUTDOWN_LOCALHOST_COMMAND)"]
+```
+
+Only the last two steps are the default [`shutdown.xml`](./behavior_trees/shutdown.xml). The UVP part is described in [Battery Undervoltage Protection](#battery-undervoltage-protection-uvp).
 
 Default constant blackboard entries:
 
-- `SHUTDOWN_HOSTS_PATH` [*string*, default: **None**]: refers to `shutdown_hosts_path` ROS parameter.
-
-Expected blackboard entries:
-
-- `signal_shutdown` [*pair(bool, string)*, default: **(false, '')**]: flag to shutdown robot with information to display while shutting down.
+- `SHUTDOWN_HOSTS_FILE` [*string*, default: **""**]: refers to `shutdown_hosts_path` ROS parameter.
+- `SHUTDOWN_LOCALHOST_COMMAND` [*string*]: command that powers the Built-in Computer off through `org.freedesktop.login1`. Fixed in the node.
 
 ### Modifying Behavior Trees
 
@@ -239,7 +320,7 @@ When creating a new BehaviorTree project, it is advised to use an existing proje
 
 When modifying behavior trees, you have the flexibility to use standard BehaviorTree.CPP nodes or leverage nodes created specifically for Panther, as detailed in the [Nodes](#nodes) section. Additionally, if you have more specific requirements, you can even create your own custom Behavior Tree nodes. However, this will involve modifying the package and rebuilding the project accordingly.
 
-To use your customized project, you can modify the `bt_project_file` ROS parameter.
+To use your customized project, you can modify the `bt_project_path` ROS parameter, or set the `lights_bt_project_path` and `safety_bt_project_path` launch arguments of `manager.launch.yaml`.
 
 ### Real-time Visualization
 
@@ -248,3 +329,4 @@ Groot2 also provides a real-time visualization tool that allows you to see and d
 - Lights tree: `10.15.20.2:5555`
 - Safety tree: `10.15.20.2:6666`
 - Shutdown tree: `10.15.20.2:7777`
+- UVP shutdown sequence: `10.15.20.2:8888`

@@ -37,6 +37,7 @@
 
 #include "husarion_ugv_hardware_interfaces/robot_system/ugv_system.hpp"
 
+#include "utils/allocation_counter.hpp"
 #include "utils/system_test_utils.hpp"
 
 namespace
@@ -101,6 +102,7 @@ public:
   }
   std::vector<double> GetHwCommandVelocity() const { return hw_commands_velocities_; }
   bool AreVelocityCommandsNearZero() { return UGVSystem::AreVelocityCommandsNearZero(); }
+  bool UpdateUVPGuard(const bool e_stop) { return UGVSystem::UpdateUVPGuard(e_stop); }
   void SetHwStatePosition(const std::vector<double> & position) { hw_states_positions_ = position; }
   void SetHwStateVelocity(const std::vector<double> & velocity)
   {
@@ -1118,6 +1120,20 @@ TEST_F(TestUGVSystemUVP, DisabledAddsNothing)
   EXPECT_FALSE(ReadUntil([this]() { return triggers_ > 0; }, std::chrono::milliseconds(1000)));
   EXPECT_EQ(0u, probe_node_->count_subscribers("/battery/protection"));
   EXPECT_EQ("<missing>", ValueOf(DiagnoseEStop(), "UVP"));
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystemUVP, GuardUpdateDoesNotAllocate)
+{
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
+  Configure(true);
+
+  ugv_system_->UpdateUVPGuard(false);
+  EXPECT_EQ(
+    husarion_ugv_hardware_interfaces_test::CountAllocations(
+      [this]() { ugv_system_->UpdateUVPGuard(false); }),
+    0u);
 
   rclcpp::shutdown();
 }

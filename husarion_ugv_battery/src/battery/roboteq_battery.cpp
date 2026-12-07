@@ -99,6 +99,12 @@ void RoboteqBattery::ValidateRobotDriverStateMsg(const rclcpp::Time & header_sta
   if (DriverStateHeartbeatTimeout()) {
     throw std::runtime_error("Motor controller heartbeat timeout error.");
   }
+
+  // The hardware interface stamps every publish with now() and keeps the last voltage when the
+  // driver state PDO stops, so only this flag tells that the data is frozen.
+  if (DriverStateDataTimedOut()) {
+    throw std::runtime_error("Motor controller driver state data timeout.");
+  }
 }
 
 void RoboteqBattery::UpdateBatteryMsgs(const rclcpp::Time & header_stamp)
@@ -171,6 +177,13 @@ bool RoboteqBattery::DriverStateHeartbeatTimeout()
   return std::any_of(
     driver_state_->driver_states.begin(), driver_state_->driver_states.end(),
     [](const DriverStateNamedMsg & driver) { return driver.state.heartbeat_timeout; });
+}
+
+bool RoboteqBattery::DriverStateDataTimedOut()
+{
+  return std::any_of(
+    driver_state_->driver_states.begin(), driver_state_->driver_states.end(),
+    [](const DriverStateNamedMsg & driver) { return driver.state.driver_state_data_timed_out; });
 }
 
 }  // namespace husarion_ugv_battery

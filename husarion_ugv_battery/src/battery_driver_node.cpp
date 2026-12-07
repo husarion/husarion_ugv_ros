@@ -89,6 +89,9 @@ void BatteryDriverNode::Initialize()
   if (battery_2_) {
     batteries.push_back(battery_2_);
   }
+  for (const auto & battery : batteries) {
+    battery->SetDeadBatteryVoltage(static_cast<float>(this->params_.dead_battery_v));
+  }
   try {
     InitializeProtection(batteries, adc_battery);
   } catch (const std::runtime_error & e) {

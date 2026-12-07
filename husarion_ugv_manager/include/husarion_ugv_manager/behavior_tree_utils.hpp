@@ -18,6 +18,7 @@
 #include <any>
 #include <chrono>
 #include <map>
+#include <regex>
 #include <stdexcept>
 #include <string>
 #include <typeinfo>
@@ -88,6 +89,29 @@ inline void RegisterBehaviorTree(
  * @throw std::runtime_error Throws when the blackboard is nullptr or the node
  * (rclcpp::Node::SharedPtr) is not found or is nullptr.
  */
+/**
+ * @brief Whether any node of the tree reads the blackboard entry: in a precondition, a
+ * postcondition or an input port.
+ */
+inline bool TreeReadsEntry(const BT::Tree & tree, const std::string & key)
+{
+  const std::regex word("(^|[^A-Za-z0-9_])" + key + "([^A-Za-z0-9_]|$)");
+  bool reads = false;
+  tree.applyVisitor([&](const BT::TreeNode * node) {
+    const auto & config = node->config();
+    for (const auto & [_, script] : config.pre_conditions) {
+      reads = reads || std::regex_search(script, word);
+    }
+    for (const auto & [_, script] : config.post_conditions) {
+      reads = reads || std::regex_search(script, word);
+    }
+    for (const auto & [_, value] : config.input_ports) {
+      reads = reads || std::regex_search(value, word);
+    }
+  });
+  return reads;
+}
+
 inline BT::RosNodeParams CreateRosNodeParamsFromBlackboard(const BT::NodeConfig & conf)
 {
   auto blackboard = conf.blackboard;

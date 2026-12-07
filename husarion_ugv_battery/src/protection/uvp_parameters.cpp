@@ -260,6 +260,9 @@ UvpParams DeclareUvpParameters(rclcpp::Node & node)
   params.aux_off_at_trip = reader.ReadBool("aux_off_at_trip", false);
   params.drive_window_s = static_cast<float>(reader.ReadNumber(
     "drive_window_s", uvp::kDefaultDriveWindow, uvp::kMinDriveWindow, uvp::kMaxDriveWindow));
+  params.drive_windows = static_cast<int>(reader.ReadNumber(
+    "drive_windows", uvp::kDefaultDriveWindows, uvp::kMinDriveWindows, uvp::kMaxDriveWindows,
+    true));
   params.shutdown_hosts_timeout_s = static_cast<float>(reader.ReadNumber(
     "shutdown_hosts_timeout_s", uvp::kDefaultShutdownHostsTimeout, uvp::kMinShutdownHostsTimeout,
     uvp::kMaxShutdownHostsTimeout));

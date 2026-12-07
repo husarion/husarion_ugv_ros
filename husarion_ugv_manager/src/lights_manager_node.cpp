@@ -94,6 +94,15 @@ void LightsManagerNode::Initialize()
 
   RegisterBehaviorTree();
   lights_tree_manager_->Initialize(factory_);
+  tree_reads_charge_asap_ = behavior_tree_utils::TreeReadsEntry(
+    lights_tree_manager_->GetTree(), "charge_asap");
+  if (this->params_.uvp_enable && !tree_reads_charge_asap_) {
+    RCLCPP_WARN(
+      this->get_logger(),
+      "The lights tree does not read the 'charge_asap' blackboard entry: CRITICAL_BATTERY follows "
+      "only the battery percentage, not the battery undervoltage protection. Update the custom "
+      "lights tree as described in husarion_ugv_manager/CONFIGURATION.md.");
+  }
 
   using namespace std::placeholders;
 
@@ -310,9 +319,12 @@ void LightsManagerNode::LightsTreeTimerCB()
     auto blackboard = lights_tree_manager_->GetBlackboard();
     blackboard->set<bool>("charge_asap", charge_asap_indicator_.Active(now_ns));
     // No percentage is below 0, so a governing protection is the only source of CRITICAL_BATTERY.
+    // A tree that does not read charge_asap keeps the percentage, or it would never show it.
     blackboard->set<float>(
       "CRITICAL_BATTERY_THRESHOLD_PERCENT",
-      charge_asap_indicator_.Governs(now_ns) ? 0.0f : critical_battery_threshold_percent_);
+      tree_reads_charge_asap_ && charge_asap_indicator_.Governs(now_ns)
+        ? 0.0f
+        : critical_battery_threshold_percent_);
   }
 
   lights_tree_manager_->TickOnce();

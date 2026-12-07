@@ -76,7 +76,7 @@ The UVP shutdown sequence is: the user computers from `shutdown_hosts.yaml`, eac
 
 The battery dead shutdown (battery health DEAD, below the battery driver's `dead_battery_v`, 30 V, for over 2 s) is not part of the protection and stays active in every mode, also with the reactions off.
 
-**Lights.** The protection has no animation of its own. While it governs (data fresh, reactions on), CRITICAL_BATTERY follows its state alone: from the CHARGE_ASAP threshold on, whatever the Battery percentage says. `battery.percent.threshold.critical` is only a fallback for when the protection does not govern. The battery warning has one ladder: LOW_BATTERY, then CRITICAL_BATTERY. While the battery charges or is full, the charging animation takes precedence, as for any other battery state. A custom lights tree has to read the `charge_asap` blackboard entry the same way as [`lights.xml`](./behavior_trees/lights.xml) does, otherwise it keeps going by the percentage alone.
+**Lights.** The protection has no animation of its own. While it governs (data fresh, reactions on), CRITICAL_BATTERY follows its state alone: from the CHARGE_ASAP threshold on, whatever the Battery percentage says. `battery.percent.threshold.critical` is only a fallback for when the protection does not govern. The battery warning has one ladder: LOW_BATTERY, then CRITICAL_BATTERY. While the battery charges or is full, the charging animation takes precedence, as for any other battery state. A custom lights tree has to read the `charge_asap` blackboard entry the same way as [`lights.xml`](./behavior_trees/lights.xml) does. The lights manager checks this at start: a tree that does not read it keeps `battery.percent.threshold.critical` as its only source of CRITICAL_BATTERY, and the node logs a WARN.
 
 ### Behaviour with both EMU settings
 
@@ -148,7 +148,7 @@ Default blackboard entries:
 Default constant blackboard entries:
 
 - `BATTERY_STATE_ANIM_PERIOD` [*float*, default: **120.0**]: refers to `battery_state_anim_period` ROS parameter.
-- `CRITICAL_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.1**]: refers to `critical_battery_threshold_percent` ROS parameter. Set to 0.0 while the battery undervoltage protection governs, so only `charge_asap` raises CRITICAL_BATTERY then.
+- `CRITICAL_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.1**]: refers to `critical_battery_threshold_percent` ROS parameter. Set to 0.0 while the battery undervoltage protection governs and the tree reads `charge_asap`, so only `charge_asap` raises CRITICAL_BATTERY then.
 - `LOW_BATTERY_ANIM_PERIOD` [*float*, default: **30.0**]: refers to `low_battery_anim_period` ROS parameter.
 - `LOW_BATTERY_THRESHOLD_PERCENT` [*float*, default: **0.3**]: refers to `low_battery_threshold_percent` ROS parameter.
 - `E_STOP_ANIM_ID` [*unsigned*, value: **0**]: animation ID constant obtained from `husarion_ugv_msgs::LEDAnimation::E_STOP`.

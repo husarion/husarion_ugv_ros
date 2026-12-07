@@ -32,7 +32,7 @@ This package contains:
 
 ### Launch arguments
 
-- `lights_frame_keepalive_period` [*float*, default: **1.0** on hardware, **0.0** with `use_sim`]: Passed to the `frame_keepalive_period` parameter of `LightsControllerNode`. On hardware every published frame costs the driver an SPI write per channel. `bringup.launch.yaml` forwards it.
+- `lights_frame_keepalive_period` [*float*, default: **0.0**]: Passed to the `frame_keepalive_period` parameter of `LightsControllerNode`. It only skips the driver's SPI write of an unchanged frame; on a Lynx most of the lights CPU is the controller's 50 Hz tick, which it does not reduce. `bringup.launch.yaml` forwards it.
 
 ## Configuration Files
 

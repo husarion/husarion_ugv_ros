@@ -40,12 +40,10 @@ launch:
         - value: 'False'
         - value: 'false'
 
-  # Same name as the argument Husarion OS passes to bringup. In simulation every frame is
-  # published: a late subscriber such as the Gazebo bridge would otherwise see nothing until
-  # the next change or keep-alive.
+  # Same name as the argument Husarion OS passes to bringup.
   - arg:
       name: lights_frame_keepalive_period
-      default: $(eval "'0.0' if '$(var use_sim)'.lower() == 'true' else '1.0'")
+      default: '0.0'
       description: >-
         Time in seconds after which the lights controller publishes an unchanged frame again,
         at most 5. 0 publishes every frame.

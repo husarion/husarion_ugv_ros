@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <exception>
 #include <iostream>
 #include <memory>
-#include <stdexcept>
 
 #include <rclcpp/rclcpp.hpp>
 
@@ -31,7 +31,7 @@ int main(int argc, char ** argv)
 
   try {
     rclcpp::spin(system_monitor_node);
-  } catch (const std::runtime_error & e) {
+  } catch (const std::exception & e) {
     std::cerr << "[" << system_monitor_node->get_name() << "] Caught exception: " << e.what()
               << std::endl;
   }

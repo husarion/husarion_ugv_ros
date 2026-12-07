@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <vector>
 
@@ -26,6 +27,7 @@
 #include "husarion_ugv_hardware_interfaces/robot_system/panther_system.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/roboteq_robot_driver.hpp"
 
+#include "utils/allocation_counter.hpp"
 #include "utils/system_test_utils.hpp"
 #include "utils/test_constants.hpp"
 
@@ -239,6 +241,24 @@ TEST_F(TestPantherSystem, UpdateHwStates)
   EXPECT_FLOAT_EQ(panther_system_->GetHwStatesEfforts()[1], fr_expected_eff);
   EXPECT_FLOAT_EQ(panther_system_->GetHwStatesEfforts()[2], rl_expected_eff);
   EXPECT_FLOAT_EQ(panther_system_->GetHwStatesEfforts()[3], rr_expected_eff);
+}
+
+TEST_F(TestPantherSystem, UpdateHwStatesDoesNotAllocate)
+{
+  using husarion_ugv_hardware_interfaces::DriverNames;
+  using husarion_ugv_hardware_interfaces_test::CountAllocations;
+  auto & robot_driver = *panther_system_->mock_robot_driver;
+
+  const auto get_data = [&] {
+    std::ignore = robot_driver.GetData(DriverNames::FRONT);
+    std::ignore = robot_driver.GetData(DriverNames::REAR);
+  };
+  get_data();
+  panther_system_->UpdateHwStates();
+
+  // A mocked call may allocate inside gmock, so only allocations beyond the GetData calls count.
+  const auto get_data_allocations = CountAllocations(get_data);
+  EXPECT_EQ(CountAllocations([&] { panther_system_->UpdateHwStates(); }), get_data_allocations);
 }
 
 TEST_F(TestPantherSystem, UpdateMotorsStateDataTimedOut)

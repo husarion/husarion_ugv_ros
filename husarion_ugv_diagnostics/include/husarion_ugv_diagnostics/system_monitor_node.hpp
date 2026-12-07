@@ -15,7 +15,9 @@
 #ifndef HUSARION_UGV_DIAGNOSTICS_HUSARION_UGV_DIAGNOSTICS_SYSTEM_MONITOR_NODE_HPP_
 #define HUSARION_UGV_DIAGNOSTICS_HUSARION_UGV_DIAGNOSTICS_SYSTEM_MONITOR_NODE_HPP_
 
+#include <optional>
 #include <string>
+#include <vector>
 
 #include <diagnostic_updater/diagnostic_updater.hpp>
 #include <rclcpp/rclcpp.hpp>
@@ -31,6 +33,22 @@ using namespace std::chrono_literals;
 namespace husarion_ugv_diagnostics
 {
 
+/**
+ * @brief Parses per-core lines (`cpuN`) of /proc/stat. The aggregate `cpu` line is skipped.
+ *
+ * @param proc_stat Contents of /proc/stat.
+ * @return Cumulative idle and total times of each core, in the order they appear.
+ */
+std::vector<CpuTimes> ParseProcStat(const std::string & proc_stat);
+
+/**
+ * @brief Computes the usage of a core in percent between two /proc/stat samples.
+ *
+ * @return Usage in range [0.0, 100.0], or std::nullopt if the total time did not advance. An idle
+ * time that went backwards counts as no idle time, so that interval reads as 100%.
+ */
+std::optional<float> ComputeCoreUsage(const CpuTimes & previous, const CpuTimes & current);
+
 class SystemMonitorNode : public rclcpp::Node
 {
 public:
@@ -45,9 +63,9 @@ protected:
    *
    * @return The system status.
    */
-  SystemStatus GetSystemStatus() const;
+  SystemStatus GetSystemStatus();
 
-  std::vector<float> GetCoresUsages() const;
+  std::vector<float> GetCoresUsages();
   float GetCPUMeanUsage(const std::vector<float> & usages) const;
   float GetCPUTemperature() const;
   float GetRAMUsage() const;
@@ -77,10 +95,15 @@ private:
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::Publisher<husarion_ugv_msgs::msg::SystemStatus>::SharedPtr system_status_publisher_;
 
+  SystemStatus last_status_;
+  std::vector<CpuTimes> last_cpu_times_;
+  std::vector<float> last_core_usages_;
+
   system_monitor::Params params_;
   std::shared_ptr<system_monitor::ParamListener> param_listener_;
 
   static constexpr char kRootDirectory[] = "/";
+  static constexpr char kProcStatPath[] = "/proc/stat";
 };
 }  // namespace husarion_ugv_diagnostics
 #endif  // HUSARION_UGV_DIAGNOSTICS_HUSARION_UGV_DIAGNOSTICS_SYSTEM_MONITOR_NODE_HPP_

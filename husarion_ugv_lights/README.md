@@ -2,6 +2,28 @@
 
 Package used to control the Husarion UGV robot's lights.
 
+## How a frame reaches the LEDs
+
+```mermaid
+flowchart LR
+  manager["lights_manager<br/>(behavior tree)"]
+  user["Your software"]
+  controller["lights_controller<br/>one animation per layer,<br/>layers blended into a frame"]
+  driver["lights_driver<br/>checks frame age,<br/>applies brightness"]
+  hw["hardware_controller"]
+  leds[["Front and rear<br/>bumper LEDs (APA102)"]]
+  sim[["Gazebo LED strips<br/>(simulation)"]]
+
+  manager -- "lights/set_animation" --> controller
+  user -- "lights/set_animation" --> controller
+  controller -- "lights/channel_1_frame<br/>lights/channel_2_frame" --> driver
+  controller -. "same topics, through<br/>the ROS-Gazebo bridge" .-> sim
+  driver -- "hardware/led_control_enable<br/>(at startup)" --> hw
+  driver -- "SPI" --> leds
+```
+
+An animation is requested by its ID with `lights/set_animation`, from the lights manager or from your own software. `lights_controller` takes the animation definitions from `{robot_model}_animations.yaml` and `user_led_animations_path`, keeps one animation per layer (priority) on each segment, blends the layers and publishes one image per LED channel, updated at `controller_frequency` (see `frame_keepalive_period` for when unchanged frames are sent). `lights_driver` asks the hardware controller once for control over the LEDs, drops frames older than `frame_timeout`, applies the global brightness and writes the frames to the strips over SPI, unless the output is switched off with `lights/enable`. In simulation `lights_driver` does not run and the Gazebo LED strips show the frames. Layers, segments and animation types are described in [CONFIGURATION.md](./CONFIGURATION.md), the whole driver in [Architecture](../docs/ARCHITECTURE.md#power-safety-and-lights).
+
 ## Launch files
 
 This package contains:
@@ -12,8 +34,8 @@ This package contains:
 
 - [`{robot_model}_animations.yaml`](./config): Defines and describes the appearance and parameters of the animations for specific robot.
 - [`{robot_model}_driver.yaml`](./config): Defines and describes specific hardware configuration for specific robot.
-- [`lights_controller_parameters.yaml`](./config/lights_controller_parameters.yaml): Defines parameters for `lights_controller_node`.
-- [`lights_driver_parameters.yaml`](./config/lights_driver_parameters.yaml): Defines parameters for `lights_driver_node`.
+- [`lights_controller_parameters.yaml`](./src/lights_controller_parameters.yaml): Defines parameters for `lights_controller_node`.
+- [`lights_driver_parameters.yaml`](./src/lights_driver_parameters.yaml): Defines parameters for `lights_driver_node`.
 
 ## ROS Nodes
 

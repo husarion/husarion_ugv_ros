@@ -1,6 +1,6 @@
 # husarion_ugv_manager
 
-A package containing nodes responsible for high-level control of Husarion UGV.
+A package containing nodes responsible for high-level control of Husarion UGV. For how these nodes fit into the whole driver, see [Architecture](../docs/ARCHITECTURE.md#power-safety-and-lights). The default behavior trees are drawn in [CONFIGURATION.md](./CONFIGURATION.md#trees).
 
 ## Launch Files
 
@@ -15,9 +15,9 @@ This package contains:
 - [`SafetyBT.btproj`](./behavior_trees/SafetyBT.btproj): BehaviorTree project for managing Panther safety protocols.
 - [`safety.xml`](./behavior_trees/safety.xml): BehaviorTree for monitoring and managing dangerous situations.
 - [`shutdown.xml`](./behavior_trees/shutdown.xml): BehaviorTree for initiating shutdown procedures.
-- [`lights_manager_parameters.yaml`](./config/lights_manager_parameters.yaml): Defines parameters for the `lights_manager` node.
+- [`lights_manager_parameters.yaml`](./src/lights_manager_parameters.yaml): Defines parameters for the `lights_manager` node.
 - [`lights_manager.yaml`](./config/lights_manager.yaml): Contains parameters for the `lights_manager` node.
-- [`safety_manager_parameters.yaml`](./config/safety_manager_parameters.yaml): Defines parameters for the `safety_manager` node.
+- [`safety_manager_parameters.yaml`](./src/safety_manager_parameters.yaml): Defines parameters for the `safety_manager` node.
 - [`safety_manager.yaml`](./config/safety_manager.yaml): Contains parameters for the `safety_manager` node.
 - [`shutdown_hosts.yaml`](./config/shutdown_hosts.yaml): List with all hosts to request shutdown.
 
@@ -36,7 +36,7 @@ Node responsible for managing Bumper Lights animation scheduling.
 
 #### Service Clients (for Default Trees)
 
-- `~/lights/set_animation` [*husarion_ugv_msgs/SetLEDAnimation*]: Allows setting animation on Bumper Lights based on animation ID.
+- `lights/set_animation` [*husarion_ugv_msgs/SetLEDAnimation*]: Allows setting animation on Bumper Lights based on animation ID.
 
 #### Parameters
 
@@ -46,7 +46,8 @@ Node responsible for managing Bumper Lights animation scheduling.
 - `battery.percent.threshold.critical` [*float*, default: **0.1**]: If the Battery percentage drops below this value, an animation indicating a critical Battery state will start being displayed. Used only while the battery undervoltage protection does not govern the lights (`uvp_enable` off, its reactions off or its data stale); otherwise CRITICAL_BATTERY follows the protection state alone. A custom lights tree that does not read `charge_asap` keeps this threshold.
 - `battery.percent.threshold.low` [*float*, default: **0.3**]: If the Battery percentage drops below this value, the animation indicating a low Battery state will start being displayed.
 - `battery.percent.window_len` [*int*, default: **6**]: Moving average window length used to smooth out Battery percentage readings.
-- `bt_project_path` [*string*, default: **$(find husarion_ugv_manager)/config/PantherBT.btproj**]: Path to a BehaviorTree project.
+- `bt_project_path` [*string*, default: **""**]: Path to a BehaviorTree project. The launch file sets it to [`LightsBT.btproj`](./behavior_trees/LightsBT.btproj) (`lights_bt_project_path` launch argument).
+- `bt_server_port` [*int*, default: **5555**]: Port of the Groot2 publisher of the lights tree.
 - `use_groot` [*bool*, default: **false**]: Start the Groot2 publisher of the behavior trees. Set it with the `use_groot` launch argument. Turn it off when nothing attaches Groot2.
 - `plugin_libs` [*list*, default: **Empty list**]: List with names of plugins that are used in the BT project.
 - `ros_communication_timeout.availability` [*float*, default: **1.0**]: Timeout **[s]** to wait for a service/action while initializing BT node.
@@ -81,9 +82,9 @@ Otherwise the line is dropped.
 
 #### Service Clients (for Default Trees)
 
-- `~/hardware/aux_power_enable` [*std_srvs/SetBool*]: Enables Aux Power output.
-- `~/hardware/e_stop_trigger` [*std_srvs/Trigger*]: Triggers E-stop.
-- `~/hardware/fan_enable` [*std_srvs/SetBool*]: Enables fan.
+- `hardware/aux_power_enable` [*std_srvs/SetBool*]: Enables Aux Power output.
+- `hardware/e_stop_trigger` [*std_srvs/Trigger*]: Triggers E-stop.
+- `hardware/fan_enable` [*std_srvs/SetBool*]: Enables fan.
 
 #### Publishers
 
@@ -96,7 +97,8 @@ Otherwise the line is dropped.
 #### Parameters
 
 - `battery.temp.window_len` [*int*, default: **6**]: Moving average window length used to smooth out temperature readings of the Battery.
-- `bt_project_path` [*string*, default: **$(find husarion_ugv_manager)/config/PantherBT.btproj**]: Path to a BehaviorTree project.
+- `bt_project_path` [*string*, default: **""**]: Path to a BehaviorTree project. The launch file sets it to [`SafetyBT.btproj`](./behavior_trees/SafetyBT.btproj) (`safety_bt_project_path` launch argument).
+- `bt_server_port` [*int*, default: **6666**]: Currently ignored: the safety, shutdown and UVP shutdown trees publish on the fixed ports 6666, 7777 and 8888, see [Real-time Visualization](./CONFIGURATION.md#real-time-visualization).
 - `cpu.temp.fan_off` [*float*, default: **60.0**]: Temperature in **[&deg;C]** of the Built-in Computer's CPU, below which the fan is turned off.
 - `cpu.temp.fan_on` [*float*, default: **70.0**]: Temperature in **[&deg;C]** of the Built-in Computer's CPU, above which the fan is turned on.
 - `cpu.temp.window_len` [*int*, default: **6**]: Moving average window length used to smooth out temperature readings of the Built-in Computer's CPU.
@@ -110,9 +112,9 @@ Otherwise the line is dropped.
 - `ros_communication_timeout.response` [*float*, default: **1.0**]: Timeout **[s]** to receive a service/action response after call.
 - `ros_communication_timeout.startup` [*float*, default: **10.0**]: Timeout **[s]** to wait once at startup for the services in `startup_services` before the tree is built. `0.0` skips the wait, for example when the node runs without the lights or the hardware driver.
 - `ros_plugin_libs` [*list*, default: **Empty list**]: List with names of ROS plugins that are used in a BT project.
-- `shutdown_hosts_path` [*string*, default: **None**]: Path to a YAML file containing a list of hosts to request shutdown. To correctly format the YAML file, include a **hosts** field consisting of a list with the following fields:
-  - `ip` [*string*, default: **None**]: IP of a host to shutdown using HTTP request.
-  - `port` [*string*, default: **3003**]: HTTP communication port.
+- `shutdown_hosts_path` [*string*, default: **""**]: Path to a YAML file containing a list of hosts to request shutdown. To correctly format the YAML file, include a **hosts** field consisting of a list with the following fields:
+  - `ip` [*string*, default: **None**]: IPv4 or IPv6 address or host name of a host to shutdown using HTTP request. A host with any other value is skipped and an error is logged.
+  - `port` [*string*, default: **3003**]: HTTP communication port, a number in 1-65535. A host with any other value is skipped and an error is logged.
   - `secret` [*string*, default: **husarion**]: Secret to sign HTTP request with.
   - `timeout` [*string*, default: **5.0**]: Time in **[s]** to wait for the host to shutdown. The Built-in Computer will turn off after all computers are shutdown or reached timeout. Keep in mind that hardware will cut power off after a given time after pressing the power button. Refer to the hardware manual for more information.
 - `startup_services` [*list*, default: **[hardware/e_stop_trigger]**]: Services to wait for once at startup, before the safety tree is built. The default is the one the default tree calls. An empty list skips the wait. The shutdown tree does not wait: a power button press during the wait shuts down at once.

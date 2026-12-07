@@ -252,8 +252,10 @@ void GPIODriver::MonitorAsyncEvents()
   }
   monitor_init_cond_var_.notify_all();
 
+  // An edge wakes the wait at once (ppoll on the line request fd). The timeout only bounds how
+  // long GPIOMonitorOff() waits for this thread to notice the stop flag.
   while (gpio_monitor_thread_enabled_) {
-    if (line_request_->wait_edge_events(std::chrono::milliseconds(10))) {
+    if (line_request_->wait_edge_events(std::chrono::milliseconds(100))) {
       line_request_->read_edge_events(edge_event_buffer);
 
       for (const auto & event : edge_event_buffer) {

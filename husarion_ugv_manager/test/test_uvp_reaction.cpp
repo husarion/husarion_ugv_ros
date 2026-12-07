@@ -460,6 +460,33 @@ TEST_F(TestUvpReactionWindows, ChargingHoldsTheShutdownAfterTheLastWindow)
   EXPECT_TRUE(Step(input, 10).shutdown);
 }
 
+TEST_F(TestUvpReactionWindows, ChargerAtTheEndOfTheLastWindowHoldsBeforeTheDebounce)
+{
+  auto input = Windowed(1);
+  Step(input, 0);
+  input.e_stop_releases = 1;
+  Step(input, 10);
+  input.charger_connected = true;
+  EXPECT_FALSE(Step(input, 400).shutdown);
+  EXPECT_FALSE(Step(input, 5000).shutdown);
+  input.charging = true;
+  EXPECT_FALSE(Step(input, 120000).shutdown);
+}
+
+TEST_F(TestUvpReactionWindows, ChargerThatNeverChargesHoldsForALimitedTime)
+{
+  auto input = Windowed(1);
+  Step(input, 0);
+  input.e_stop_releases = 1;
+  Step(input, 10);
+  input.charger_connected = true;
+  EXPECT_FALSE(Step(input, 400).shutdown);
+  for (int i = 0; i < 59; ++i) {
+    EXPECT_FALSE(Step(input, 1000).shutdown) << i;
+  }
+  EXPECT_TRUE(Step(input, 1000).shutdown);
+}
+
 TEST_F(TestUvpReactionWindows, WithoutTheEStopTopicOnlyTShutsDown)
 {
   auto input = Windowed(1);

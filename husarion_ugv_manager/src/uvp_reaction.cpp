@@ -64,20 +64,11 @@ UvpReactionActions UvpReaction::Update(const UvpReactionInput & input, const std
   // The message's counts are from when it was sent.
   const auto sample_age_ns = static_cast<std::int64_t>(std::max(0.0, input.sample_age_s) * 1e9);
 
+  const bool hold = ChargerHolds(charging, charger_connected, now_ns, sample_age_ns);
+
   if (input.mode == UvpReactionInput::kModeShutdown) {
-    bool hold = charging;
-    if (charging) {
-      charger_only_since_ns_.reset();
-    } else if (charger_connected) {
-      if (!charger_only_since_ns_.has_value()) {
-        charger_only_since_ns_ = now_ns - sample_age_ns;
-      }
-      // A charger that never charges does not hold the shutdown for good, it counts from when it
-      // was first seen.
-      hold = now_ns - charger_only_since_ns_.value() < kMaxChargerHoldNs;
-      if (!hold && !no_charge_since_ns_.has_value()) {
-        no_charge_since_ns_ = charger_only_since_ns_;
-      }
+    if (!hold && charger_connected && !no_charge_since_ns_.has_value()) {
+      no_charge_since_ns_ = charger_only_since_ns_;
     }
     if (hold) {
       no_charge_since_ns_.reset();
@@ -116,7 +107,7 @@ UvpReactionActions UvpReaction::Update(const UvpReactionInput & input, const std
 
   const double stop_timeout_min = StopTimeoutMin(input.stop_timeout_min);
   const auto stop_timeout_ns = static_cast<std::int64_t>(stop_timeout_min * 60.0 * 1e9);
-  if (charging) {
+  if (hold) {
     deadline_ns_.reset();
   } else if (!deadline_ns_.has_value()) {
     // The battery driver's time is on CLOCK_BOOTTIME and the deadline on this node's steady clock.
@@ -134,7 +125,7 @@ UvpReactionActions UvpReaction::Update(const UvpReactionInput & input, const std
     return actions;
   }
   const auto windows = DriveWindows(input.drive_windows);
-  if (!charging && windows_used_ >= windows) {
+  if (!hold && windows_used_ >= windows) {
     shutdown_requested_ = true;
     actions.shutdown = true;
     std::ostringstream reason;
@@ -150,6 +141,25 @@ UvpReactionActions UvpReaction::Update(const UvpReactionInput & input, const std
   }
 
   return actions;
+}
+
+bool UvpReaction::ChargerHolds(
+  const bool charging, const bool charger_connected, const std::int64_t now_ns,
+  const std::int64_t sample_age_ns)
+{
+  if (charging) {
+    charger_only_since_ns_.reset();
+    return true;
+  }
+  if (!charger_connected) {
+    return false;
+  }
+  if (!charger_only_since_ns_.has_value()) {
+    charger_only_since_ns_ = now_ns - sample_age_ns;
+  }
+  // A charger that never charges does not hold the shutdown for good, it counts from when it was
+  // first seen.
+  return now_ns - charger_only_since_ns_.value() < kMaxChargerHoldNs;
 }
 
 std::int64_t UvpReaction::DriveWindowNs(const float drive_window_s)

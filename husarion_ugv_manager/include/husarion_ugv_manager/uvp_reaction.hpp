@@ -69,8 +69,9 @@ struct UvpReactionActions
  * hardware system's guard counts them: a release with no window open opens one. The robot shuts
  * down when the last window ends, or at T, but never inside an open window. A restart loses the
  * count; the guard still holds the e-stop after the last window and T still shuts down.
- * SHUTDOWN mode also counts a charger the battery driver has not debounced yet: a robot that a
- * charger powers on would otherwise trip and shut down before the charging counts.
+ * Both modes also count a charger the battery driver has not debounced yet: a robot that a
+ * charger powers on, or that reaches one in the last seconds of its last window, would otherwise
+ * shut down before the charging counts.
  * Data older than the stale timeout keeps the trip, but no longer counts as charging: a battery
  * driver that stopped publishing cannot hold the shutdown.
  */
@@ -83,7 +84,7 @@ public:
   static constexpr double kMaxStopTimeoutMin = 60.0;
   static constexpr float kDefaultShutdownHostsTimeoutS = 10.0f;
   static constexpr float kMaxShutdownHostsTimeoutS = 30.0f;
-  // A charger that reads connected but never charges holds a SHUTDOWN-mode shutdown for at most
+  // A charger that reads connected but never charges holds the shutdown for at most
   // this long: twice the longest uvp.charging_debounce_s, so a real charger always gets to charge.
   static constexpr std::int64_t kMaxChargerHoldNs = 60'000'000'000;
   // The battery driver publishes at least once a second.
@@ -128,6 +129,10 @@ public:
   std::uint8_t WindowsUsed() const { return windows_used_; }
 
 private:
+  bool ChargerHolds(
+    const bool charging, const bool charger_connected, const std::int64_t now_ns,
+    const std::int64_t sample_age_ns);
+
   const std::int64_t shutdown_no_charge_confirm_ns_;
   const double stale_timeout_s_;
   std::optional<std::pair<std::uint32_t, std::int64_t>> trip_;

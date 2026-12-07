@@ -427,10 +427,16 @@ TEST(TestSystemMonitorNodeSpin, ProcStatReadOncePerPublishedStatus)
   auto system_monitor = std::make_shared<SystemMonitorNodeWrapper>(filesystem);
   auto test_node = std::make_shared<rclcpp::Node>("test_system_monitor_listener");
   int status_count = 0;
+  int reads_at_first_status = 0;
   int diagnostics_count = 0;
   auto status_sub = test_node->create_subscription<husarion_ugv_msgs::msg::SystemStatus>(
     "system_status", 10,
-    [&status_count](husarion_ugv_msgs::msg::SystemStatus::SharedPtr) { ++status_count; });
+    [&status_count, &reads_at_first_status,
+     &proc_stat_reads](husarion_ugv_msgs::msg::SystemStatus::SharedPtr) {
+      if (status_count++ == 0) {
+        reads_at_first_status = proc_stat_reads.load();
+      }
+    });
   auto diagnostics_sub = test_node->create_subscription<diagnostic_msgs::msg::DiagnosticArray>(
     "diagnostics", 10, [&diagnostics_count](diagnostic_msgs::msg::DiagnosticArray::SharedPtr) {
       ++diagnostics_count;
@@ -445,11 +451,13 @@ TEST(TestSystemMonitorNodeSpin, ProcStatReadOncePerPublishedStatus)
   }
 
   ASSERT_GT(diagnostics_count, 0);
-  ASSERT_GT(status_count, 0);
-  // One read in the constructor and one per timer tick; the diagnostic task reuses the last status.
-  // A message may still be in flight when spinning stops, hence the tolerance of one.
-  EXPECT_GE(proc_stat_reads.load(), status_count + 1);
-  EXPECT_LE(proc_stat_reads.load(), status_count + 2);
+  ASSERT_GT(status_count, 1);
+  // Counted from the first delivered status: statuses published before the subscription matched
+  // are lost under volatile QoS. One read per timer tick, the diagnostic task reuses the last
+  // status, and one status may still be in flight when spinning stops.
+  const int reads_since_first_status = proc_stat_reads.load() - reads_at_first_status;
+  EXPECT_GE(reads_since_first_status, status_count - 1);
+  EXPECT_LE(reads_since_first_status, status_count);
 }
 
 TEST(TestSystemMonitorNodeTiming, GetSystemStatusDoesNotBlock)

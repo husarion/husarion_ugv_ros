@@ -44,8 +44,8 @@ std::vector<CpuTimes> ParseProcStat(const std::string & proc_stat);
 /**
  * @brief Computes the usage of a core in percent between two /proc/stat samples.
  *
- * @return Usage in range [0.0, 100.0], or std::nullopt if no time elapsed or the counters went
- * backwards.
+ * @return Usage in range [0.0, 100.0], or std::nullopt if the total time did not advance. An idle
+ * time that went backwards counts as no idle time, so that interval reads as 100%.
  */
 std::optional<float> ComputeCoreUsage(const CpuTimes & previous, const CpuTimes & current);
 

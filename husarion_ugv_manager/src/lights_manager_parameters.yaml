@@ -7,12 +7,6 @@ lights_manager:
       validation: { gt<>: 0.0 }
 
     anim_period:
-      critical:
-        type: double
-        default_value: 15.0
-        description: Time in seconds to wait before repeating animation, indicating a critical battery state.
-        validation: { gt<>: 0.0 }
-
       low:
         type: double
         default_value: 30.0

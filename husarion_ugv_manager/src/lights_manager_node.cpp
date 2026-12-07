@@ -132,27 +132,10 @@ void LightsManagerNode::Initialize()
 
 void LightsManagerNode::RegisterBehaviorTree()
 {
-  const auto bt_project_path = this->params_.bt_project_path;
-
-  const auto plugin_libs = this->params_.plugin_libs;
-  const auto ros_plugin_libs = this->params_.ros_plugin_libs;
-
-  const auto service_availability_timeout = this->params_.ros_communication_timeout.availability;
-  const auto service_response_timeout = this->params_.ros_communication_timeout.response;
-
-  BT::RosNodeParams params;
-  params.nh = this->shared_from_this();
-  auto wait_for_server_timeout_s = std::chrono::duration<double>(service_availability_timeout);
-  params.wait_for_server_timeout =
-    std::chrono::duration_cast<std::chrono::milliseconds>(wait_for_server_timeout_s);
-  auto server_timeout_s = std::chrono::duration<double>(service_response_timeout);
-  params.server_timeout = std::chrono::duration_cast<std::chrono::milliseconds>(server_timeout_s);
-
   behavior_tree_utils::RegisterBehaviorTree(
-    factory_, bt_project_path, plugin_libs, params, ros_plugin_libs);
-
-  RCLCPP_INFO_STREAM(
-    this->get_logger(), "BehaviorTree registered from path '" << bt_project_path << "'");
+    factory_, this->shared_from_this(), this->params_.bt_project_path, this->params_.plugin_libs,
+    this->params_.ros_plugin_libs, this->params_.ros_communication_timeout.availability,
+    this->params_.ros_communication_timeout.response);
 }
 
 std::map<std::string, std::any> LightsManagerNode::CreateLightsInitialBlackboard()

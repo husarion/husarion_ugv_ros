@@ -330,3 +330,5 @@ Groot2 also provides a real-time visualization tool that allows you to see and d
 - Safety tree: `10.15.20.2:6666`
 - Shutdown tree: `10.15.20.2:7777`
 - UVP shutdown sequence: `10.15.20.2:8888`
+
+These are the defaults. The lights tree follows the lights manager's `bt_server_port`; the safety tree follows the safety manager's `bt_server_port`, with the shutdown tree 1111 and the UVP shutdown sequence 2222 above it.

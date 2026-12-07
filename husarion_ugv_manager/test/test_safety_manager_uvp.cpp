@@ -130,6 +130,12 @@ public:
 
   bool UVPShutdownTreeReady() const { return uvp_shutdown_tree_manager_ != nullptr; }
   bool UVPLatched() const { return uvp_reaction_->Latched(); }
+  std::vector<unsigned> GrootPorts() const
+  {
+    return {
+      safety_tree_manager_->GetGrootPort(), shutdown_tree_manager_->GetGrootPort(),
+      uvp_shutdown_tree_manager_->GetGrootPort()};
+  }
 
   // Stand-ins for the plugins of both shutdown trees, so the real ShutdownRobot runs without
   // powering anything off. Called before Initialize, in place of the plugin libraries.
@@ -190,7 +196,8 @@ class TestSafetyManagerUVP : public testing::Test
 protected:
   void Create(
     const bool uvp_enable, const bool with_uvp_plugins = true,
-    const double service_response_timeout = 1.0)
+    const double service_response_timeout = 1.0,
+    const std::vector<rclcpp::Parameter> & extra_params = {})
   {
     CallOrder().clear();
     bt_project_path_ = testing::TempDir() + "test_uvp_bt.btproj";
@@ -215,14 +222,16 @@ protected:
       ros_plugin_libs.push_back("call_set_bool_service_bt_node");
     }
 
-    rclcpp::NodeOptions options;
-    options.parameter_overrides({
+    std::vector<rclcpp::Parameter> params = {
       rclcpp::Parameter("bt_project_path", bt_project_path_),
       rclcpp::Parameter("plugin_libs", plugin_libs),
       rclcpp::Parameter("ros_plugin_libs", ros_plugin_libs),
       rclcpp::Parameter("uvp_enable", uvp_enable),
       rclcpp::Parameter("ros_communication_timeout.response", service_response_timeout),
-    });
+    };
+    params.insert(params.end(), extra_params.begin(), extra_params.end());
+    rclcpp::NodeOptions options;
+    options.parameter_overrides(params);
     node_ = std::make_shared<SafetyManagerUVPWrapper>("test_safety_manager_uvp", options);
     node_->RegisterFakeShutdownPlugins(with_uvp_plugins);
     e_stop_trigger_server_ = node_->create_service<TriggerSrv>(
@@ -313,6 +322,35 @@ TEST_F(TestSafetyManagerUVP, ShutdownModeShutsDownWithoutCharging)
   ASSERT_TRUE(SpinUntil([this]() { return node_->stops > 0; }, std::chrono::seconds(2)));
   EXPECT_GE(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(250));
   EXPECT_TRUE(RanUVPSequence());
+}
+
+TEST_F(TestSafetyManagerUVP, NegativeTripStampStillShutsDown)
+{
+  Create(true);
+  node_->SetUvpReactionTimes(std::chrono::milliseconds(300));
+
+  auto msg = Uvp(BatteryProtectionMsg::MODE_SHUTDOWN, 5.0f);
+  msg.trip_stamp.sec = -1;
+  protection_pub_->publish(msg);
+  bool stopped = false;
+  ASSERT_NO_THROW(
+    stopped = SpinUntil([this]() { return node_->stops > 0; }, std::chrono::seconds(2)));
+  EXPECT_TRUE(stopped);
+  EXPECT_TRUE(RanUVPSequence());
+}
+
+TEST_F(TestSafetyManagerUVP, TreePortsFollowBtServerPort)
+{
+  // Without Groot2 a tree keeps the port it was given, even if another test holds it.
+  Create(true, true, 1.0, {rclcpp::Parameter("use_groot", false)});
+  ASSERT_TRUE(node_->UVPShutdownTreeReady());
+  EXPECT_EQ((std::vector<unsigned>{6666, 7777, 8888}), node_->GrootPorts());
+
+  Create(
+    true, true, 1.0,
+    {rclcpp::Parameter("use_groot", false), rclcpp::Parameter("bt_server_port", 20000)});
+  ASSERT_TRUE(node_->UVPShutdownTreeReady());
+  EXPECT_EQ((std::vector<unsigned>{20000, 21111, 22222}), node_->GrootPorts());
 }
 
 TEST_F(TestSafetyManagerUVP, ChargerConnectedHoldsTheShutdownInShutdownMode)

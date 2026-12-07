@@ -30,6 +30,10 @@ This package contains:
 
 - `lights.launch.yaml`: Responsible for launching the nodes required to control the robot's lights.
 
+### Launch arguments
+
+- `lights_frame_keepalive_period` [*float*, default: **0.0**]: Passed to the `frame_keepalive_period` parameter of `LightsControllerNode`. It only skips the driver's SPI write of an unchanged frame; on a Lynx most of the lights CPU is the controller's 50 Hz tick, which it does not reduce. `bringup.launch.yaml` forwards it.
+
 ## Configuration Files
 
 - [`{robot_model}_animations.yaml`](./config): Defines and describes the appearance and parameters of the animations for specific robot.
@@ -58,7 +62,7 @@ With `frame_keepalive_period` above 0 a frame is published when it changes and a
 
 - `animations_config_path` [*string*, default: **$(find husarion_ugv_lights)/husarion_ugv_lights/config/{robot_model}_animations.yaml**]: Path to a YAML file with a description of led configuration. This file includes definition of robot panels, virtual segments and default animations.
 - `controller_frequency` [*float*, default: **50.0**]: Frequency [Hz] at which the lights controller node will process animations.
-- `frame_keepalive_period` [*float*, default: **0.0**]: Time [s] after which an unchanged frame is published again, between **0.0** and **5.0**. Above 0 frames are otherwise published only when they change. **0** publishes every frame.
+- `frame_keepalive_period` [*float*, default: **0.0**]: Time [s] after which an unchanged frame is published again, between **0.0** and **5.0**. Above 0 frames are otherwise published only when they change. **0** publishes every frame. Set by the `lights_frame_keepalive_period` launch argument.
 - `user_led_animations_path` [*string*, default: **None**]: Path to a YAML file with a description of the user defined animations.
 
 ### LightsDriverNode

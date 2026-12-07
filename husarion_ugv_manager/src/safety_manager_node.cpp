@@ -284,6 +284,11 @@ void SafetyManagerNode::RobotDriverStateCB(const RobotDriverStateMsg::SharedPtr 
 void SafetyManagerNode::EStopCB(const BoolMsg::SharedPtr e_stop)
 {
   safety_tree_manager_->GetBlackboard()->set<bool>("e_stop_state", e_stop->data);
+  if (uvp_input_.e_stop_received && uvp_e_stop_latched_ && !e_stop->data) {
+    uvp_input_.e_stop_releases++;
+  }
+  uvp_input_.e_stop_received = true;
+  uvp_e_stop_latched_ = e_stop->data;
 }
 
 void SafetyManagerNode::CheckPowerButton(const IOStateMsg::SharedPtr io_state)
@@ -314,6 +319,8 @@ void SafetyManagerNode::ProtectionCB(const BatteryProtectionMsg::SharedPtr msg)
   uvp_input_.mode = msg->mode;
   uvp_input_.reactions_enabled = msg->reactions_enabled;
   uvp_input_.stop_timeout_min = msg->stop_timeout_min;
+  uvp_input_.drive_window_s = msg->drive_window_s;
+  uvp_input_.drive_windows = msg->drive_windows;
   uvp_input_.aux_off_at_trip = msg->aux_off_at_trip;
   uvp_input_.shutdown_hosts_timeout_s = msg->shutdown_hosts_timeout_s;
   uvp_input_.trip_id = msg->trip_id;
@@ -426,6 +433,12 @@ void SafetyManagerNode::DiagnoseUVP(diagnostic_updater::DiagnosticStatusWrapper 
   const auto seconds_to_shutdown = uvp_reaction_->SecondsToShutdown(now_ns);
   if (seconds_to_shutdown.has_value()) {
     status.add("Seconds to UVP shutdown", seconds_to_shutdown.value());
+  }
+  if (uvp_reaction_->Latched() && uvp_input_.mode == UvpReactionInput::kModeStop) {
+    status.add(
+      "UVP drive windows used",
+      std::to_string(uvp_reaction_->WindowsUsed()) + " of " +
+        std::to_string(UvpReaction::DriveWindows(uvp_input_.drive_windows)));
   }
   if (uvp_reaction_->Latched()) {
     level = diagnostic_updater::DiagnosticStatusWrapper::WARN;

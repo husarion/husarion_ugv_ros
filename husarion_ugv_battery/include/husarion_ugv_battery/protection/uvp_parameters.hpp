@@ -32,15 +32,15 @@ namespace uvp
 // Ranges for the battery undervoltage protection parameters. A value outside its range is reported
 // as an error in the diagnostics and replaced by the default - never a reason to stop the node,
 // which would also take the battery dead shutdown down with it.
-constexpr float kDefaultThreshold = 31.0f;
+constexpr float kDefaultThreshold = 33.0f;
 constexpr float kMinThreshold = 28.0f;
 constexpr float kMaxThreshold = 36.0f;
 
-constexpr float kDefaultChargeAsapOffset = 0.5f;
+constexpr float kDefaultChargeAsapOffset = 1.3f;
 constexpr float kMinChargeAsapOffset = 0.2f;
 constexpr float kMaxChargeAsapOffset = 3.0f;
 
-constexpr int kDefaultConsecutiveSamples = 2;
+constexpr int kDefaultConsecutiveSamples = 10;
 constexpr int kMinConsecutiveSamples = 1;
 constexpr int kMaxConsecutiveSamples = 10;
 
@@ -54,9 +54,13 @@ constexpr int kMaxStopTimeoutMin = 60;
 // An existing external value of uvp.stop_timeout_min that turns every reaction off.
 constexpr int kLegacyReactionsOffStopTimeoutMin = 998;
 
-constexpr float kDefaultDriveWindow = 60.0f;
+constexpr float kDefaultDriveWindow = 120.0f;
 constexpr float kMinDriveWindow = 10.0f;
 constexpr float kMaxDriveWindow = 300.0f;
+
+constexpr int kDefaultDriveWindows = 3;
+constexpr int kMinDriveWindows = 1;
+constexpr int kMaxDriveWindows = 10;
 
 constexpr float kDefaultShutdownHostsTimeout = 10.0f;
 constexpr float kMinShutdownHostsTimeout = 1.0f;
@@ -97,6 +101,7 @@ struct UvpParams
   int stop_timeout_min = uvp::kDefaultStopTimeoutMin;
   bool aux_off_at_trip = false;
   float drive_window_s = uvp::kDefaultDriveWindow;
+  int drive_windows = uvp::kDefaultDriveWindows;
   float shutdown_hosts_timeout_s = uvp::kDefaultShutdownHostsTimeout;
   float charging_debounce_s = uvp::kDefaultChargingDebounce;
   std::string hat_eeprom_path = uvp::kDefaultHatEepromPath;

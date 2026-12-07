@@ -150,6 +150,7 @@ private:
   rclcpp::Client<SetBoolSrv>::SharedPtr aux_power_client_;
   std::shared_ptr<diagnostic_updater::Updater> diagnostic_updater_;
   UvpReactionInput uvp_input_;
+  bool uvp_e_stop_latched_ = true;
   std::int64_t uvp_last_msg_ns_ = 0;
   std::int64_t uvp_start_ns_ = 0;
   std::string uvp_shutdown_tree_error_;

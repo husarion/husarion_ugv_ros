@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <string>
 
 #include "gtest/gtest.h"
 
@@ -379,4 +380,101 @@ int main(int argc, char ** argv)
 {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+class TestUvpReactionWindows : public TestUvpReaction
+{
+protected:
+  static UvpReactionInput Windowed(const std::uint8_t windows = 2)
+  {
+    auto input = Uvp();
+    input.drive_windows = windows;
+    input.drive_window_s = 0.5f;
+    input.e_stop_received = true;
+    return input;
+  }
+};
+
+TEST_F(TestUvpReactionWindows, ShutsDownWhenTheLastWindowEnds)
+{
+  auto input = Windowed(2);
+  EXPECT_FALSE(Step(input, 0).shutdown);
+
+  input.e_stop_releases = 1;
+  EXPECT_FALSE(Step(input, 10).shutdown);
+  EXPECT_EQ(1, reaction_.WindowsUsed());
+  // A second release inside the open window is not a new window.
+  input.e_stop_releases = 2;
+  EXPECT_FALSE(Step(input, 100).shutdown);
+  EXPECT_EQ(1, reaction_.WindowsUsed());
+  EXPECT_FALSE(Step(input, 500).shutdown);
+
+  input.e_stop_releases = 3;
+  EXPECT_FALSE(Step(input, 10).shutdown);
+  EXPECT_EQ(2, reaction_.WindowsUsed());
+  EXPECT_FALSE(Step(input, 499).shutdown);
+  const auto actions = Step(input, 1);
+  EXPECT_TRUE(actions.shutdown);
+  EXPECT_NE(std::string::npos, actions.reason.find("drive windows"));
+}
+
+TEST_F(TestUvpReactionWindows, ReleasesBeforeTheTripAreNotWindows)
+{
+  UvpReactionInput ok = Windowed();
+  ok.state = 1;
+  ok.e_stop_releases = 5;
+  Step(ok, 0);
+
+  auto input = Windowed(1);
+  input.e_stop_releases = 5;
+  EXPECT_FALSE(Step(input, 10).shutdown);
+  EXPECT_EQ(0, reaction_.WindowsUsed());
+  EXPECT_FALSE(Step(input, 1000).shutdown);
+}
+
+TEST_F(TestUvpReactionWindows, TInsideAWindowWaitsForItsEnd)
+{
+  auto input = Windowed(3);
+  input.drive_window_s = 2.0f;
+  Step(input, 0);
+  EXPECT_FALSE(Step(input, 3000).shutdown);
+  input.e_stop_releases = 1;
+  // The window opens 0.25 s before T and ends 1.75 s after it.
+  EXPECT_FALSE(Step(input, 500).shutdown);
+  EXPECT_FALSE(Step(input, 1000).shutdown);
+  EXPECT_NEAR(1.0, reaction_.SecondsToShutdown(now_ns_).value(), 1e-6);
+  EXPECT_FALSE(Step(input, 999).shutdown);
+  EXPECT_TRUE(Step(input, 1).shutdown);
+}
+
+TEST_F(TestUvpReactionWindows, ChargingHoldsTheShutdownAfterTheLastWindow)
+{
+  auto input = Windowed(1);
+  Step(input, 0);
+  input.e_stop_releases = 1;
+  Step(input, 10);
+  input.charging = true;
+  EXPECT_FALSE(Step(input, 600).shutdown);
+  EXPECT_FALSE(Step(input, 10000).shutdown);
+  input.charging = false;
+  EXPECT_TRUE(Step(input, 10).shutdown);
+}
+
+TEST_F(TestUvpReactionWindows, WithoutTheEStopTopicOnlyTShutsDown)
+{
+  auto input = Windowed(1);
+  input.e_stop_received = false;
+  input.e_stop_releases = 3;
+  Step(input, 0);
+  EXPECT_EQ(0, reaction_.WindowsUsed());
+  EXPECT_FALSE(Step(input, 3749).shutdown);
+  EXPECT_TRUE(Step(input, 1).shutdown);
+}
+
+TEST_F(TestUvpReactionWindows, UntrustedWindowSettings)
+{
+  EXPECT_EQ(3, UvpReaction::DriveWindows(0));
+  EXPECT_EQ(10, UvpReaction::DriveWindows(200));
+  EXPECT_EQ(120'000'000'000, UvpReaction::DriveWindowNs(std::nanf("")));
+  EXPECT_EQ(300'000'000'000, UvpReaction::DriveWindowNs(1000.0f));
 }

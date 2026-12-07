@@ -32,6 +32,14 @@ std::int64_t UvpEStopGuard::DriveWindowNs(const float drive_window_s)
   return static_cast<std::int64_t>(std::min(window_s, kMaxDriveWindowS) * 1e9);
 }
 
+std::uint8_t UvpEStopGuard::DriveWindows(const std::uint8_t drive_windows)
+{
+  if (drive_windows == 0) {
+    return kDefaultDriveWindows;
+  }
+  return std::min(drive_windows, kMaxDriveWindows);
+}
+
 void UvpEStopGuard::Update(
   const UvpProtectionInput & input, const bool e_stop_latched, const std::int64_t now_ns,
   const std::function<bool()> & trigger_e_stop)
@@ -39,11 +47,13 @@ void UvpEStopGuard::Update(
   const bool uvp = input.received && input.state == UvpProtectionInput::kStateUvp;
   const bool active = uvp && input.reactions_enabled && input.mode == UvpProtectionInput::kModeStop;
   active_.store(active);
+  windows_allowed_.store(DriveWindows(input.drive_windows));
 
   if (!active) {
     window_end_ns_value_.reset();
     window_end_ns_.store(0);
     window_end_trigger_pending_ = false;
+    exhausted_trigger_pending_ = false;
     e_stop_latched_before_ = e_stop_latched;
     // A cleared protection makes the next trip a new one, whatever its id. So do reactions that
     // were off and come back on during a trip.
@@ -60,6 +70,8 @@ void UvpEStopGuard::Update(
     window_end_ns_value_.reset();
     window_end_ns_.store(0);
     window_end_trigger_pending_ = false;
+    exhausted_trigger_pending_ = false;
+    windows_used_.store(0);
     if (Trigger(trigger_e_stop)) {
       handled_trip_ = trip;
       handled_trip_id_.store(input.trip_id);
@@ -71,10 +83,24 @@ void UvpEStopGuard::Update(
   // Whatever released the e-stop opens the window. A release inside an open window keeps its end,
   // so latching and releasing again cannot stretch it.
   if (e_stop_latched_before_ && !e_stop_latched && !window_end_ns_value_.has_value()) {
-    window_end_ns_value_ = now_ns + DriveWindowNs(input.drive_window_s);
-    window_end_ns_.store(window_end_ns_value_.value());
+    if (windows_used_.load() < DriveWindows(input.drive_windows)) {
+      window_end_ns_value_ = now_ns + DriveWindowNs(input.drive_window_s);
+      window_end_ns_.store(window_end_ns_value_.value());
+      windows_used_++;
+    } else {
+      exhausted_trigger_pending_ = true;
+    }
   }
   e_stop_latched_before_ = e_stop_latched;
+
+  if (exhausted_trigger_pending_) {
+    // Same read-back caution as at the window end: retried until a trigger goes through.
+    if (Trigger(trigger_e_stop)) {
+      exhausted_trigger_pending_ = false;
+      e_stop_latched_before_ = true;
+    }
+    return;
+  }
 
   if (window_end_ns_value_.has_value() && now_ns >= window_end_ns_value_.value()) {
     if (e_stop_latched && !window_end_trigger_pending_) {

@@ -46,7 +46,7 @@ namespace
 
 // Raw ADC values for the test fixture's scale of 1.0 on the voltage channels.
 constexpr int kRawVoltageOk = 1400;   // 35.06 V
-constexpr int kRawVoltageUvp = 1160;  // 29.05 V
+constexpr int kRawVoltageUvp = 1280;  // 32.06 V
 
 std::filesystem::path LatchPath()
 {
@@ -194,7 +194,7 @@ public:
   TestBatteryNodeUvpSingle() : TestBatteryNode(true, false, UvpParams()) {}
 };
 
-TEST_F(TestBatteryNodeUvpSingle, TripsOnTwoLowReads)
+TEST_F(TestBatteryNodeUvpSingle, TripsOnLowReads)
 {
   Subscribe(battery_driver_node_);
   ASSERT_TRUE(WaitForProtection(
@@ -205,11 +205,12 @@ TEST_F(TestBatteryNodeUvpSingle, TripsOnTwoLowReads)
   EXPECT_EQ(1u, battery_driver_node_->count_publishers("/test_battery/battery/protection"));
   EXPECT_TRUE(protection_->reactions_enabled);
   EXPECT_EQ(BatteryProtectionMsg::MODE_STOP, protection_->mode);
-  EXPECT_FLOAT_EQ(31.0f, protection_->uvp_threshold);
-  EXPECT_FLOAT_EQ(31.5f, protection_->charge_asap_threshold);
+  EXPECT_FLOAT_EQ(33.0f, protection_->uvp_threshold);
+  EXPECT_FLOAT_EQ(34.3f, protection_->charge_asap_threshold);
   EXPECT_EQ("default", protection_->threshold_source);
   EXPECT_FLOAT_EQ(5.0f, protection_->stop_timeout_min);
-  EXPECT_FLOAT_EQ(60.0f, protection_->drive_window_s);
+  EXPECT_FLOAT_EQ(120.0f, protection_->drive_window_s);
+  EXPECT_EQ(3u, protection_->drive_windows);
   EXPECT_FLOAT_EQ(10.0f, protection_->shutdown_hosts_timeout_s);
   ASSERT_EQ(1u, protection_->battery_states.size());
   EXPECT_EQ(0u, protection_->trip_id);
@@ -218,10 +219,10 @@ TEST_F(TestBatteryNodeUvpSingle, TripsOnTwoLowReads)
   ASSERT_TRUE(WaitForProtection(
     battery_driver_node_,
     [](const BatteryProtectionMsg & msg) { return msg.state == BatteryProtectionMsg::STATE_UVP; },
-    std::chrono::seconds(2)));
+    std::chrono::seconds(4)));
   EXPECT_EQ(1u, protection_->trip_id);
   ASSERT_EQ(1u, protection_->trip_voltage.size());
-  EXPECT_NEAR(29.05f, protection_->trip_voltage[0], 0.01f);
+  EXPECT_NEAR(32.06f, protection_->trip_voltage[0], 0.01f);
   EXPECT_FALSE(std::isnan(protection_->trip_current[0]));
   EXPECT_GE(protection_->seconds_since_trip, 0.0);
   EXPECT_GE(protection_->seconds_without_charging, 0.0);
@@ -309,7 +310,7 @@ TEST_F(TestBatteryNodeUvpInvalidParam, InvalidParamIsAnErrorNotACrash)
     battery_driver_node_,
     [](const BatteryProtectionMsg & msg) { return msg.state == BatteryProtectionMsg::STATE_OK; },
     std::chrono::seconds(5)));
-  EXPECT_FLOAT_EQ(60.0f, protection_->drive_window_s);
+  EXPECT_FLOAT_EQ(120.0f, protection_->drive_window_s);
   EXPECT_TRUE(protection_->reactions_enabled);
 
   ASSERT_TRUE(WaitForDiagnostic(battery_driver_node_, std::chrono::seconds(3)));
@@ -337,11 +338,11 @@ TEST_F(TestBatteryNodeUvpDual, OneBatteryTripsTheRobot)
   ASSERT_TRUE(WaitForProtection(
     battery_driver_node_,
     [](const BatteryProtectionMsg & msg) { return msg.state == BatteryProtectionMsg::STATE_UVP; },
-    std::chrono::seconds(2)));
+    std::chrono::seconds(4)));
   EXPECT_EQ(BatteryProtectionMsg::STATE_OK, protection_->battery_states[0]);
   EXPECT_EQ(BatteryProtectionMsg::STATE_UVP, protection_->battery_states[1]);
   EXPECT_TRUE(std::isnan(protection_->trip_voltage[0]));
-  EXPECT_NEAR(29.05f, protection_->trip_voltage[1], 0.01f);
+  EXPECT_NEAR(32.06f, protection_->trip_voltage[1], 0.01f);
 }
 
 TEST_F(TestBatteryNodeUvpDual, ThrowingBatteryOneStillFeedsBothVoltages)
@@ -499,7 +500,7 @@ TEST_F(TestBatteryNodeUvpLatchRetry, FailedLatchWriteIsRetried)
   ASSERT_TRUE(WaitForProtection(
     battery_driver_node_,
     [](const BatteryProtectionMsg & msg) { return msg.state == BatteryProtectionMsg::STATE_UVP; },
-    std::chrono::seconds(2)));
+    std::chrono::seconds(4)));
   EXPECT_FALSE(WaitForProtection(
     battery_driver_node_, [](const BatteryProtectionMsg &) { return false; },
     std::chrono::milliseconds(500)));

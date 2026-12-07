@@ -94,6 +94,7 @@ private:
   // Only when the battery undervoltage protection is enabled.
   rclcpp::Subscription<BatteryProtectionMsg>::SharedPtr protection_sub_;
   ChargeAsapIndicator charge_asap_indicator_;
+  float critical_battery_threshold_percent_ = 0.1f;
   rclcpp::Client<SetLEDAnimationSrv>::SharedPtr set_animation_client_;
   rclcpp::TimerBase::SharedPtr drive_window_timer_;
   DriveWindowIndicator drive_window_indicator_;

@@ -1042,6 +1042,14 @@ void UGVSystem::ProtectionCB(const std::shared_ptr<const BatteryProtectionMsg> m
                                          << UvpEStopGuard::DriveWindowNs(msg->drive_window_s) / 1e9
                                          << " s.");
   }
+  input.drive_windows = msg->drive_windows;
+  if (msg->drive_windows == 0 || msg->drive_windows > UvpEStopGuard::kMaxDriveWindows) {
+    RCLCPP_WARN_STREAM_THROTTLE(
+      logger_, steady_clock_, 60000,
+      "Battery protection drive windows "
+        << static_cast<int>(msg->drive_windows) << " is out of range, using "
+        << static_cast<int>(UvpEStopGuard::DriveWindows(msg->drive_windows)) << ".");
+  }
   input.trip_id = msg->trip_id;
   // Only an identity of the trip, and rclcpp::Time throws on a negative stamp from the topic.
   input.trip_stamp_ns = static_cast<std::int64_t>(msg->trip_stamp.sec) * 1000000000LL +
@@ -1061,6 +1069,7 @@ bool UGVSystem::UpdateUVPGuard(const bool e_stop)
   const double drive_window_s =
     static_cast<double>(UvpEStopGuard::DriveWindowNs(input->drive_window_s)) / 1e9;
   const bool window_open_before = uvp_guard_->GetWindowEndNs() != 0;
+  const auto windows_used_before = uvp_guard_->GetWindowsUsed();
   // Only ever a trigger: releasing the e-stop stays with the reset service and its checks.
   uvp_guard_->Update(*input, e_stop, EStopDiagnostics::SteadyNowNs(), [&]() {
     try {
@@ -1072,9 +1081,10 @@ bool UGVSystem::UpdateUVPGuard(const bool e_stop)
       triggered = true;
       RCLCPP_WARN_STREAM_THROTTLE(
         logger_, steady_clock_, 5000,
-        "E-stop triggered by the battery undervoltage protection. After a reset the robot can "
-        "drive for "
-          << drive_window_s << " s, then the e-stop triggers again.");
+        "E-stop triggered by the battery undervoltage protection. Drive windows used: "
+          << static_cast<int>(uvp_guard_->GetWindowsUsed()) << " of "
+          << static_cast<int>(uvp_guard_->GetWindowsAllowed()) << ", each " << drive_window_s
+          << " s after an e-stop reset; the robot shuts down after the last one.");
       return true;
     } catch (const std::runtime_error & e) {
       RCLCPP_ERROR_STREAM_THROTTLE(
@@ -1085,10 +1095,18 @@ bool UGVSystem::UpdateUVPGuard(const bool e_stop)
   });
   if (!window_open_before && uvp_guard_->GetWindowEndNs() != 0) {
     RCLCPP_WARN_STREAM(
+      logger_, "E-stop released with the battery undervoltage protection tripped: drive window "
+                 << static_cast<int>(uvp_guard_->GetWindowsUsed()) << " of "
+                 << static_cast<int>(uvp_guard_->GetWindowsAllowed())
+                 << ", drive to a charger, the e-stop triggers again in " << drive_window_s
+                 << " s.");
+  } else if (
+    triggered && !window_open_before && uvp_guard_->GetWindowsUsed() == windows_used_before &&
+    windows_used_before >= uvp_guard_->GetWindowsAllowed()) {
+    RCLCPP_WARN(
       logger_,
-      "E-stop released with the battery undervoltage protection tripped: drive to a "
-      "charger, the e-stop triggers again in "
-        << drive_window_s << " s.");
+      "E-stop released after the last battery undervoltage drive window: latched again, the "
+      "robot shuts down.");
   }
   return triggered;
 }
@@ -1237,6 +1255,9 @@ void UGVSystem::DiagnoseUVP(
       std::max(0.0, static_cast<double>(window_end_ns - now_ns) / 1.0e9));
   }
   status.add("UVP e-stop triggers", uvp_guard_->GetTriggerCount());
+  status.add(
+    "UVP drive windows used", std::to_string(uvp_guard_->GetWindowsUsed()) + " of " +
+                                std::to_string(uvp_guard_->GetWindowsAllowed()));
 
   const auto last_msg_ns = uvp_last_msg_ns_.load();
   if (last_msg_ns == 0) {

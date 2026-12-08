@@ -96,6 +96,7 @@ private:
   std::unique_ptr<GeoMapFrame> geo_frame_;
   std::optional<nav_msgs::msg::Odometry> last_local_odom_;
   std::optional<double> global_yaw_;
+  std::optional<double> last_gps_odom_stamp_;
   std::optional<Point2> lever_arm_;
   rclcpp::Time last_filtered_gps_stamp_{0, 0, RCL_ROS_TIME};
   AlignmentResult last_result_{};

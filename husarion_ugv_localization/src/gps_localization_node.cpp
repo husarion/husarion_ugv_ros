@@ -32,6 +32,7 @@ namespace
 constexpr double kDegToRad = M_PI / 180.0;
 constexpr double kRadToDeg = 180.0 / M_PI;
 constexpr double kUnusedVariance = 1e6;
+constexpr double kMaxFixPeriodS = 1.0;
 constexpr std::chrono::seconds kFlushPeriod{10};
 
 const char * StateName(HeadingState state)
@@ -185,7 +186,8 @@ void GpsLocalizationNode::AlignFromFix(const sensor_msgs::msg::NavSatFix & fix, 
   const Point2 lever_odom = RotateLeverArm(lever_arm, YawOf(pose.orientation));
   aligner_->AddSample(AlignmentSample{
     rclcpp::Time(fix.header.stamp).seconds(), geo_frame_->ToEnu(fix.latitude, fix.longitude),
-    Point2{pose.position.x + lever_odom.x, pose.position.y + lever_odom.y}});
+    Point2{pose.position.x + lever_odom.x, pose.position.y + lever_odom.y},
+    std::sqrt(gps_variance)});
 
   last_result_ = aligner_->Fit();
   if (last_result_.accepted) {
@@ -210,10 +212,8 @@ void GpsLocalizationNode::SetGlobalPose(
   geo_frame_->Anchor(
     Point2{anchor.x + lever_map.x, anchor.y + lever_map.y}, fix.latitude, fix.longitude);
 
-  // The fit's stddev assumes independent fixes; GPS error is time-correlated, so it is optimistic.
-  const double yaw_stddev = std::max(
-    result.rotation_stddev, params_.max_yaw_stddev_deg * kDegToRad);
-  alignment_ = GlobalAlignment{result.rotation, anchor, gps_variance, yaw_stddev * yaw_stddev};
+  alignment_ = GlobalAlignment{
+    result.rotation, anchor, gps_variance, result.rotation_stddev * result.rotation_stddev};
 
   state_ = HeadingState::kSettingPose;
   RCLCPP_INFO(
@@ -307,8 +307,16 @@ void GpsLocalizationNode::PublishGpsOdometry(
   odom.pose.pose.position.x = antenna.x - lever_map.x;
   odom.pose.pose.position.y = antenna.y - lever_map.y;
   odom.pose.pose.orientation.w = 1.0;
-  odom.pose.covariance[0] = gps_variance;
-  odom.pose.covariance[7] = gps_variance;
+  const double stamp = rclcpp::Time(fix.header.stamp).seconds();
+  const double period = last_gps_odom_stamp_ ? stamp - *last_gps_odom_stamp_ : 0.0;
+  last_gps_odom_stamp_ = stamp;
+  // The gap after a hold or outage is not the fix period; weighting that one fix higher would make
+  // the pose jump when the robot starts to move.
+  const double variance = CorrelatedFixVariance(
+    gps_variance, params_.gps_correlation_time_s,
+    period > 0.0 ? std::min(period, kMaxFixPeriodS) : kMaxFixPeriodS);
+  odom.pose.covariance[0] = variance;
+  odom.pose.covariance[7] = variance;
   for (const int i : {14, 21, 28, 35}) {
     odom.pose.covariance[i] = kUnusedVariance;
   }

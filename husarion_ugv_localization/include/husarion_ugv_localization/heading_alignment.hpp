@@ -39,6 +39,8 @@ struct AlignmentSample
   double stamp;
   Point2 gps;
   Point2 odom;
+  // Reported horizontal standard deviation of the fix [m].
+  double gps_stddev = 0.0;
 };
 
 struct AlignmentResult
@@ -62,6 +64,11 @@ struct AlignmentParams
 double YawFromQuaternion(double x, double y, double z, double w);
 
 double NormalizeAngle(double angle);
+
+// Variance to fuse a fix with when GPS error is correlated over correlation_time_s: fixes closer
+// together than that are not independent, so each counts as fix_period_s / correlation_time_s of
+// one independent fix.
+double CorrelatedFixVariance(double fix_variance, double correlation_time_s, double fix_period_s);
 
 // Pose in the ENU-aligned map frame for a pose in the local odom frame. The map frame is anchored
 // so that the odom point `anchor` has the same coordinates in both frames.

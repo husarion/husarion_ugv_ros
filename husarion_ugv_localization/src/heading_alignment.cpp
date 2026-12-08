@@ -28,6 +28,14 @@ double YawFromQuaternion(double x, double y, double z, double w)
 
 double NormalizeAngle(double angle) { return std::atan2(std::sin(angle), std::cos(angle)); }
 
+double CorrelatedFixVariance(double fix_variance, double correlation_time_s, double fix_period_s)
+{
+  if (!(fix_period_s > 0.0)) {
+    return fix_variance;
+  }
+  return fix_variance * std::max(1.0, correlation_time_s / fix_period_s);
+}
+
 Pose2 LocalToMap(const Pose2 & local, const Point2 & anchor, double rotation)
 {
   const double c = std::cos(rotation);
@@ -101,6 +109,16 @@ AlignmentResult HeadingAligner::Fit() const
   result.residual_rms = std::sqrt(sq_sum / n);
   // Only the cross-track residual component constrains the rotation, hence the 1/sqrt(2).
   result.rotation_stddev = (result.residual_rms / std::sqrt(2.0)) / std::sqrt(spread);
+  // The fit stddev assumes independent fixes, but GPS error drifts slowly (autocorrelation still
+  // 0.3-0.7 after 30 s on Lynx), so the whole track can be offset like one fix at each end.
+  double gps_stddev_sum = 0.0;
+  for (const auto & s : samples_) {
+    gps_stddev_sum += s.gps_stddev;
+  }
+  if (result.baseline > 0.0) {
+    result.rotation_stddev = std::max(
+      result.rotation_stddev, (gps_stddev_sum / n) * std::sqrt(2.0) / result.baseline);
+  }
 
   result.accepted = result.baseline >= params_.min_baseline_m &&
                     result.residual_rms <= params_.max_residual_m &&

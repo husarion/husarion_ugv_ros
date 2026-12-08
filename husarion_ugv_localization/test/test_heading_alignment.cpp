@@ -154,3 +154,33 @@ TEST(LocalToMap, TurnAfterAlignmentReachesTheMapYaw)
   EXPECT_NEAR(
     pose.yaw, husarion_ugv_localization::NormalizeAngle(yaw_at_alignment + rotation + turn), 1e-12);
 }
+
+TEST(HeadingAlignment, ReportedFixStddevBoundsTheHeadingStddev)
+{
+  // A noiseless fit claims a perfect heading; correlated 2 m GPS error can still tilt the track.
+  auto track = MakeTrack(0.5, 1.0, 0.0, 30, 0.0, 0.0, 7);
+  for (auto & s : track) {
+    s.gps_stddev = 2.0;
+  }
+  const auto result = Feed(track).Fit();
+  EXPECT_NEAR(result.rotation_stddev, 2.0 * std::sqrt(2.0) / result.baseline, 1e-9);
+  EXPECT_FALSE(result.accepted);
+
+  HeadingAligner lenient({2.0, 60.0, 10.0 * kDeg, 20.0});
+  for (const auto & s : track) {
+    lenient.AddSample(s);
+  }
+  EXPECT_TRUE(lenient.Fit().accepted);
+}
+
+TEST(CorrelatedFixVariance, ScalesByCorrelationTimeOverPeriod)
+{
+  using husarion_ugv_localization::CorrelatedFixVariance;
+  EXPECT_DOUBLE_EQ(CorrelatedFixVariance(4.0, 30.0, 1.0), 120.0);
+  EXPECT_DOUBLE_EQ(CorrelatedFixVariance(4.0, 30.0, 0.2), 600.0);
+  EXPECT_DOUBLE_EQ(CorrelatedFixVariance(4.0, 0.0, 1.0), 4.0);
+  EXPECT_DOUBLE_EQ(CorrelatedFixVariance(4.0, 30.0, 60.0), 4.0);
+  EXPECT_DOUBLE_EQ(CorrelatedFixVariance(4.0, 30.0, 0.0), 4.0);
+  // RTK (2 cm) stays well below a metre, so the filter still follows it closely.
+  EXPECT_LT(std::sqrt(CorrelatedFixVariance(0.02 * 0.02, 30.0, 1.0)), 0.15);
+}

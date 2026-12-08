@@ -105,10 +105,11 @@
     ros__parameters:
       base_link_frame: base_link
       filtered_gps_period_s: 0.2
+      gps_correlation_time_s: 30.0
       hold_gps_while_stationary: true
       map_frame: map
       max_fix_stddev_m: 10.0
       max_residual_m: 2.0
       max_window_s: 60.0
-      max_yaw_stddev_deg: 3.0
+      max_yaw_stddev_deg: 10.0
       min_baseline_m: 20.0

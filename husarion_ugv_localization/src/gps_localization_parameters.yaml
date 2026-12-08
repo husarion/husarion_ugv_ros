@@ -8,6 +8,11 @@ gps_localization:
     default_value: 0.2
     description: Minimum period between gps/filtered messages [s].
     validation: {gt<>: [0.0]}
+  gps_correlation_time_s:
+    type: double
+    default_value: 30.0
+    description: Time over which GPS error stays correlated [s]. Each fix is fused with its variance scaled by this time over the fix period (at most 1 s), so the global filter counts about one independent fix per this time instead of trusting every fix. 0 fuses fixes as independent.
+    validation: {gt_eq<>: [0.0]}
   hold_gps_while_stationary:
     type: bool
     default_value: true
@@ -33,8 +38,8 @@ gps_localization:
     validation: {gt<>: [0.0]}
   max_yaw_stddev_deg:
     type: double
-    default_value: 3.0
-    description: Largest accepted standard deviation of the estimated heading [deg].
+    default_value: 10.0
+    description: Largest accepted standard deviation of the estimated heading [deg]. The stddev is at least the mean fix stddev * sqrt(2) / baseline, since GPS error is correlated along the track; the global filter gets that stddev and refines the heading from later fixes.
     validation: {gt<>: [0.0]}
   min_baseline_m:
     type: double

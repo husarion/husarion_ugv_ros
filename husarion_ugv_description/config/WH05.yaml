@@ -1,4 +1,6 @@
-wheel_radius: 0.1348
+# Effective rolling radius, 0.144 x 0.931 as in WH05_controller.yaml, so simulated wheels travel
+# what odometry reports (issue 670). The tyre is larger, but a rigid simulated wheel does not flatten.
+wheel_radius: 0.1341
 wheel_width: 0.09
 mount_point_offset: 0.06
 mass: 2.036

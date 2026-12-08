@@ -20,6 +20,7 @@
       # orientation_stddev: 4.3e-2 rad determined experimentally
       static_covariance_orientation: <static_covariance_orientation>
       # angular_velocity_stdev: 0.59 deg/s (0.01 rad/s) gyroscope white noise sigma, according to the manual
+      # Lynx measured 0.0003 rad/s at rest but 0.013 rad/s while driving (vibration), so keep the manual value.
       static_covariance_angular_velocity: [1.0e-4, 0.0, 0.0, 0.0, 1.0e-4, 0.0, 0.0, 0.0, 1.0e-4]
       # linear_acceleration_stdev: 2.8 mg (0.0275 m/s^2) accelerometer white noise sigma, according to the manual
       static_covariance_linear_acceleration: [7.6e-4, 0.0, 0.0, 0.0, 7.6e-4, 0.0, 0.0, 0.0, 7.6e-4]
@@ -33,18 +34,24 @@
       wheel_radius: 0.144
 
       # For skid drive kinematics it will act as ICR coefficient, kinematic model with ICR
-      # coefficient isn't totally accurate and this coefficient can differ for various ground types
-      wheel_separation_multiplier: 1.6
+      # coefficient isn't totally accurate and this coefficient can differ for various ground types.
+      # Measured on a Lynx with 12 x 360 deg in-place turns on an indoor floor against the gyro:
+      # 1.43-1.45 at 0.6 rad/s, 1.48-1.50 at 2.2 rad/s.
+      wheel_separation_multiplier: 1.46
 
       # This parameter depends on wheels pressure and robot mass.
-      # It was measured experimentally without load and with the pressure of 1.2 bar.
-      left_wheel_radius_multiplier: 0.964
-      right_wheel_radius_multiplier: 0.964
+      # Measured on a Lynx without load: 6 runs over 4.20 m taped on an indoor floor,
+      # effective rolling radius 0.1340 +- 0.0004 m (issue 670).
+      left_wheel_radius_multiplier: 0.931
+      right_wheel_radius_multiplier: 0.931
 
       publish_rate: 100.0
       odom_frame_id: odom
       base_frame_id: base_link
-      twist_covariance_diagonal: [5.4e-5, 5.4e-5, 0.0, 0.0, 0.0, 1.9e-4] # Values measured experimentally
+      # vx, vy measured experimentally. vyaw: wheel yaw rate vs gyro while turning on a Lynx,
+      # 0.05 rad/s RMS even with the multipliers above, because the skid-steer ICR changes
+      # with speed. Keeps the EKF yaw on the gyro.
+      twist_covariance_diagonal: [5.4e-5, 5.4e-5, 0.0, 0.0, 0.0, 2.5e-3]
 
       # Whether to use feedback or commands for odometry calculations
       open_loop: false

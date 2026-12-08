@@ -20,6 +20,7 @@ set(PACKAGE_DEPENDENCIES
     diagnostic_msgs
     diagnostic_updater
     generate_parameter_library
+    geometry_msgs
     husarion_ugv_msgs
     husarion_ugv_utils
     PkgConfig
@@ -37,9 +38,13 @@ target_include_directories(
             $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 target_link_libraries(
   ${PROJECT_NAME}_common
-  INTERFACE ${diagnostic_msgs_TARGETS} diagnostic_updater::diagnostic_updater
-            ${husarion_ugv_msgs_TARGETS} husarion_ugv_utils::husarion_ugv_utils
-            rclcpp::rclcpp ${std_msgs_TARGETS})
+  INTERFACE ${diagnostic_msgs_TARGETS}
+            diagnostic_updater::diagnostic_updater
+            ${husarion_ugv_msgs_TARGETS}
+            husarion_ugv_utils::husarion_ugv_utils
+            ${geometry_msgs_TARGETS}
+            rclcpp::rclcpp
+            ${std_msgs_TARGETS})
 
 set(CPPUPROFILE_PREFIX ${CMAKE_BINARY_DIR}/ep_cppuprofile/src/ep_cppuprofile)
 set(ENV{PKG_CONFIG_PATH} "${CPPUPROFILE_PREFIX}/lib:$ENV{PKG_CONFIG_PATH}")
@@ -49,12 +54,18 @@ pkg_check_modules(CPPUPROFILE REQUIRED IMPORTED_TARGET cppuprofile)
 generate_parameter_library(system_monitor_parameters
                            src/system_monitor_parameters.yaml)
 
-add_executable(system_monitor_node src/main.cpp src/system_monitor_node.cpp)
+generate_parameter_library(cmd_vel_source_monitor_parameters
+                           src/cmd_vel_source_monitor_parameters.yaml)
+
+add_executable(
+  system_monitor_node
+  src/main.cpp src/system_monitor_node.cpp src/cmd_vel_source_monitor_node.cpp
+  src/cmd_vel_source_tracker.cpp)
 target_include_directories(system_monitor_node
                            PRIVATE ${CMAKE_INSTALL_PREFIX}/include)
 target_link_libraries(system_monitor_node ${PROJECT_NAME}_common)
 target_link_libraries(system_monitor_node system_monitor_parameters
-                      PkgConfig::CPPUPROFILE)
+                      cmd_vel_source_monitor_parameters PkgConfig::CPPUPROFILE)
 
 install(TARGETS system_monitor_node DESTINATION lib/${PROJECT_NAME})
 
@@ -79,6 +90,16 @@ if(BUILD_TESTING)
   target_include_directories(${PROJECT_NAME}_test_filesystem
                              PRIVATE ${CMAKE_INSTALL_PREFIX}/include)
   target_link_libraries(${PROJECT_NAME}_test_filesystem ${PROJECT_NAME}_common)
+
+  ament_add_gmock(
+    ${PROJECT_NAME}_test_cmd_vel_source_monitor
+    test/unit/test_cmd_vel_source_monitor.cpp
+    src/cmd_vel_source_monitor_node.cpp src/cmd_vel_source_tracker.cpp)
+  target_include_directories(${PROJECT_NAME}_test_cmd_vel_source_monitor
+                             PRIVATE ${CMAKE_INSTALL_PREFIX}/include)
+  target_link_libraries(
+    ${PROJECT_NAME}_test_cmd_vel_source_monitor ${PROJECT_NAME}_common
+    cmd_vel_source_monitor_parameters)
 
   # Integration tests
   option(TEST_INTEGRATION "Run integration tests" OFF)

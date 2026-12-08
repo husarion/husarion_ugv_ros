@@ -6,3 +6,7 @@
       ram_usage_warn_threshold: 90.0
       disk_usage_warn_threshold: 90.0
       publish_frequency: 5.0
+  cmd_vel_source_monitor:
+    ros__parameters:
+      topics: [manual/cmd_vel, autonomous/cmd_vel, cmd_vel]
+      window_s: 1.0

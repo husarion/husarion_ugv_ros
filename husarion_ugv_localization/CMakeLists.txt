@@ -7,22 +7,57 @@ endif()
 
 set(PACKAGE_DEPENDENCIES
     ament_cmake
+    diagnostic_msgs
+    diagnostic_updater
     generate_parameter_library
     geometry_msgs
     nav_msgs
     rclcpp
+    robot_localization
     sensor_msgs
-    std_msgs)
+    std_msgs
+    std_srvs
+    tf2
+    tf2_ros)
 
 foreach(PACKAGE IN ITEMS ${PACKAGE_DEPENDENCIES})
   find_package(${PACKAGE} REQUIRED)
 endforeach()
 
-add_library(localization_core STATIC src/stationary_detector.cpp)
+# GeographicLib installs FindGeographicLib.cmake to this non-standard location
+list(APPEND CMAKE_MODULE_PATH "/usr/share/cmake/geographiclib/")
+find_package(GeographicLib REQUIRED)
+
+add_library(
+  localization_core STATIC src/geo_map_frame.cpp src/heading_alignment.cpp
+                           src/stationary_detector.cpp)
 target_include_directories(
   localization_core
   PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-         $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
+         $<INSTALL_INTERFACE:include/${PROJECT_NAME}>
+         ${GeographicLib_INCLUDE_DIRS})
+target_link_libraries(localization_core ${GeographicLib_LIBRARIES})
+
+generate_parameter_library(gps_localization_parameters
+                           src/gps_localization_parameters.yaml)
+
+add_executable(gps_localization src/gps_localization.cpp
+                                src/gps_localization_node.cpp)
+target_link_libraries(
+  gps_localization
+  localization_core
+  gps_localization_parameters
+  diagnostic_updater::diagnostic_updater
+  rclcpp::rclcpp
+  ${diagnostic_msgs_TARGETS}
+  ${geometry_msgs_TARGETS}
+  ${nav_msgs_TARGETS}
+  ${robot_localization_TARGETS}
+  ${sensor_msgs_TARGETS}
+  ${std_msgs_TARGETS}
+  ${std_srvs_TARGETS}
+  tf2::tf2
+  tf2_ros::tf2_ros)
 
 generate_parameter_library(zero_velocity_detector_parameters
                            src/zero_velocity_detector_parameters.yaml)
@@ -39,7 +74,8 @@ target_link_libraries(
   ${sensor_msgs_TARGETS}
   ${std_msgs_TARGETS})
 
-install(TARGETS zero_velocity_detector DESTINATION lib/${PROJECT_NAME})
+install(TARGETS gps_localization zero_velocity_detector
+        DESTINATION lib/${PROJECT_NAME})
 
 install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
 
@@ -51,6 +87,15 @@ install(
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   find_package(ament_cmake_pytest REQUIRED)
+
+  ament_add_gtest(${PROJECT_NAME}_test_heading_alignment
+                  test/test_heading_alignment.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_heading_alignment
+                        localization_core)
+
+  ament_add_gtest(${PROJECT_NAME}_test_geo_map_frame
+                  test/test_geo_map_frame.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_geo_map_frame localization_core)
 
   ament_add_gtest(${PROJECT_NAME}_test_stationary_detector
                   test/test_stationary_detector.cpp)

@@ -41,6 +41,16 @@
       imu0_relative: true
       imu0_remove_gravitational_acceleration: false
 
+      # Zero-velocity update from zero_velocity_detector, published only while the robot stands still.
+      twist0: localization/zero_velocity
+      twist0_config: [false, false, false,
+                      false, false, false,
+                       true,  true, false,
+                      false, false,  true,
+                      false, false, false]
+      twist0_queue_size: 3
+      twist0_nodelay: true
+
       use_control: true
       stamped_control: true
       control_timeout: 0.2

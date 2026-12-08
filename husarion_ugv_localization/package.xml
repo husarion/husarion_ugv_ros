@@ -15,12 +15,20 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <depend>generate_parameter_library</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+
   <exec_depend>husarion_ugv_utils</exec_depend>
   <exec_depend>nmea_navsat_driver</exec_depend>
   <exec_depend>python3-transforms3d</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>robot_localization</exec_depend>
 
+  <test_depend>ament_cmake_gtest</test_depend>
   <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>nmea_navsat_driver</test_depend>
 

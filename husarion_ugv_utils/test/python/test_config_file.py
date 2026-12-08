@@ -17,6 +17,8 @@ import os
 import pytest
 from husarion_ugv_utils.config_file import resolve
 
+from husarion_ugv_utils import config_file
+
 PACKAGE = "fake_pkg"
 
 
@@ -73,3 +75,27 @@ def test_override_with_companion(share, common):
     assert resolve(common, PACKAGE, "bt/project.btproj", ["bt/tree.xml"]) == os.path.join(
         common, PACKAGE, "bt", "project.btproj"
     )
+
+
+@pytest.fixture
+def warnings(monkeypatch):
+    seen = []
+    monkeypatch.setattr(config_file._logger, "warning", seen.append)
+    return seen
+
+
+def test_legacy_file_warns_and_gives_default(share, common, warnings):
+    write(os.path.join(common, PACKAGE, "config", "old.yaml"))
+    assert resolve(common, PACKAGE, "config/new.yaml", legacy=["config/old.yaml"]) == os.path.join(
+        share, "config", "new.yaml"
+    )
+    assert len(warnings) == 1 and "old.yaml is no longer read" in warnings[0]
+
+
+def test_legacy_file_ignored_when_override_exists(share, common, warnings):
+    write(os.path.join(common, PACKAGE, "config", "old.yaml"))
+    write(os.path.join(common, PACKAGE, "config", "new.yaml"))
+    assert resolve(common, PACKAGE, "config/new.yaml", legacy=["config/old.yaml"]) == os.path.join(
+        common, PACKAGE, "config", "new.yaml"
+    )
+    assert warnings == []

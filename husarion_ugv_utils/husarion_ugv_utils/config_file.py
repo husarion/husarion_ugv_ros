@@ -23,14 +23,22 @@ _logger = get_logger("husarion_ugv_utils.config_file")
 _reported: Set[str] = set()
 
 
-def resolve(common_dir: str, package: str, path: str, companions: Iterable[str] = ()) -> str:
+def resolve(
+    common_dir: str,
+    package: str,
+    path: str,
+    companions: Iterable[str] = (),
+    legacy: Iterable[str] = (),
+) -> str:
     """
     Resolve a driver config file: the override in the common config directory, else the default.
 
     The override is <common_dir>/<package>/<path>, the default <package share>/<path>. An empty
     common_dir always gives the default. An override is used only when every companion
     (<common_dir>/<package>/<companion>) exists too, for files that name each other by relative
-    path. Launch files call it through $(eval ...).
+    path. A file at an old name in legacy (<common_dir>/<package>/<legacy>) is no longer read; it
+    gets a warning when there is no override, because its settings would be lost silently.
+    Launch files call it through $(eval ...).
     """
     if common_dir:
         override = os.path.join(common_dir, package, path)
@@ -40,4 +48,12 @@ def resolve(common_dir: str, package: str, path: str, companions: Iterable[str] 
                 _reported.add(override)
                 _logger.info(f"Using the override {override}")
             return override
+        for old in legacy:
+            stale = os.path.join(common_dir, package, old)
+            if os.path.isfile(stale) and stale not in _reported:
+                _reported.add(stale)
+                _logger.warning(
+                    f"{stale} is no longer read, the defaults are used instead. "
+                    f"Move its settings to {override}"
+                )
     return os.path.join(get_package_share_directory(package), path)

@@ -71,7 +71,9 @@ launch:
       name: localization_config_path
       default: >-
         $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
-        'husarion_ugv_localization', 'config/$(var localization_config_filename)')"
+        'husarion_ugv_localization', 'config/$(var localization_config_filename)',
+        legacy=['config/' + f for f in ('relative_localization.yaml', 'enu_localization.yaml',
+        'relative_localization_with_gps.yaml', 'enu_localization_with_gps.yaml')])"
         "husarion_ugv_utils,husarion_ugv_utils.config_file")
       description: Specify the path to the localization configuration file.
 

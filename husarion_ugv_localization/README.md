@@ -19,6 +19,8 @@ This package contains:
 - [`local_localization.yaml`](./config/local_localization.yaml): `ekf_filter` with **wheel encoders** and **IMU** (`gps:=none`). The initial orientation is always 0.
 - [`global_localization.yaml`](./config/global_localization.yaml): `ekf_filter` and `navsat_transform` with **wheel encoders**, **IMU** and **GPS** (`gps:=auto` or `external`). The initial orientation is always 0.
 
+The files used to be named `relative_localization*.yaml` / `enu_localization*.yaml`. A copy under an old name in `common_dir_path` is no longer read and the launch warns about it: move its settings to the new name and keep the `twist0` block.
+
 ## Gyro bias at rest and the zero-velocity update
 
 `zero_velocity_detector` publishes `localization/zero_velocity` (zero twist, variance 1e-8, 50 Hz) while the wheels are still and the gyro yaw rate averaged over 0.5 s stays below 0.02 rad/s. `ekf_filter` fuses it as `twist0` (both configuration files), so it stops integrating the gyro bias into the heading while the robot stands.

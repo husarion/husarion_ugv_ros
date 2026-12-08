@@ -10,7 +10,7 @@ gps_localization:
     validation: {gt<>: [0.0]}
   gps_correlation_time_s:
     type: double
-    default_value: 30.0
+    default_value: 10.0
     description: Time over which GPS error stays correlated [s]. Each fix is fused with its variance scaled by this time over the fix period (at most 1 s), so the global filter counts about one independent fix per this time instead of trusting every fix. 0 fuses fixes as independent.
     validation: {gt_eq<>: [0.0]}
   hold_gps_while_stationary:

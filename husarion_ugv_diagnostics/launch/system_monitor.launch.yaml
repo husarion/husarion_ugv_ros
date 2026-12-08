@@ -29,7 +29,8 @@ launch:
   - node:
       pkg: husarion_ugv_diagnostics
       exec: system_monitor_node
-      name: system_monitor
+      # No name: a launch name renames every node in the process, and it also runs
+      # cmd_vel_source_monitor.
       namespace: $(var namespace)
       param:
         - from: $(var system_monitor_config_path)

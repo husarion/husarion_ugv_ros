@@ -18,6 +18,7 @@
 
 #include <rclcpp/rclcpp.hpp>
 
+#include "husarion_ugv_diagnostics/cmd_vel_source_monitor_node.hpp"
 #include "husarion_ugv_diagnostics/filesystem.hpp"
 #include "husarion_ugv_diagnostics/system_monitor_node.hpp"
 
@@ -28,9 +29,16 @@ int main(int argc, char ** argv)
   auto filesystem = std::make_shared<husarion_ugv_diagnostics::Filesystem>();
   auto system_monitor_node = std::make_shared<husarion_ugv_diagnostics::SystemMonitorNode>(
     "system_monitor", filesystem);
+  // Same process as system_monitor, so the check costs no extra process on the robot computer.
+  auto cmd_vel_source_monitor_node =
+    std::make_shared<husarion_ugv_diagnostics::CmdVelSourceMonitorNode>();
+
+  rclcpp::executors::SingleThreadedExecutor executor;
+  executor.add_node(system_monitor_node);
+  executor.add_node(cmd_vel_source_monitor_node);
 
   try {
-    rclcpp::spin(system_monitor_node);
+    executor.spin();
   } catch (const std::exception & e) {
     std::cerr << "[" << system_monitor_node->get_name() << "] Caught exception: " << e.what()
               << std::endl;

@@ -300,17 +300,18 @@ void LightsControllerNode::UpdateAndPublishAnimation()
       if (segment->HasAnimation()) {
         segment->UpdateAnimation();
       }
-    } catch (const std::runtime_error & e) {
-      RCLCPP_WARN_STREAM(
-        this->get_logger(),
+    } catch (const std::exception & e) {
+      RCLCPP_WARN_STREAM_THROTTLE(
+        this->get_logger(), *this->get_clock(), 5000,
         "Failed to update animation on " << segment_name << " segment: " << e.what());
     }
   }
 
+  // Anything escaping this timer callback would end the whole lights container.
   try {
     segment_converter_->Convert(segments_, led_panels_);
-  } catch (const std::runtime_error & e) {
-    RCLCPP_ERROR(this->get_logger(), e.what());
+  } catch (const std::exception & e) {
+    RCLCPP_ERROR_STREAM_THROTTLE(this->get_logger(), *this->get_clock(), 5000, e.what());
     return;
   }
 

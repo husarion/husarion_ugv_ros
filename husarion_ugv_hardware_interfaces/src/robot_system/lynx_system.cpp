@@ -39,10 +39,10 @@ void LynxSystem::DefineRobotDriver()
 
 void LynxSystem::UpdateHwStates()
 {
-  const auto data = robot_driver_->GetData(DriverNames::DEFAULT);
+  const auto & data = robot_driver_->GetData(DriverNames::DEFAULT);
 
-  const auto left = data.GetMotorState(MotorChannels::LEFT);
-  const auto right = data.GetMotorState(MotorChannels::RIGHT);
+  const auto & left = data.GetMotorState(MotorChannels::LEFT);
+  const auto & right = data.GetMotorState(MotorChannels::RIGHT);
 
   hw_states_positions_[0] = left.GetPosition();
   hw_states_positions_[1] = right.GetPosition();
@@ -74,7 +74,7 @@ bool LynxSystem::UpdateMotorsStateDataTimedOut()
 
 void LynxSystem::UpdateDriverStateMsg()
 {
-  const auto driver_data = robot_driver_->GetData(DriverNames::DEFAULT);
+  const auto & driver_data = robot_driver_->GetData(DriverNames::DEFAULT);
 
   system_ros_interface_->UpdateMsgDriversStates(DriverNames::DEFAULT, driver_data.GetDriverState());
   system_ros_interface_->UpdateMsgErrorFlags(DriverNames::DEFAULT, driver_data);
@@ -100,7 +100,7 @@ void LynxSystem::UpdateDriverStateMsg()
 
 void LynxSystem::UpdateFlagErrors()
 {
-  const auto driver_data = robot_driver_->GetData(DriverNames::DEFAULT);
+  const auto & driver_data = robot_driver_->GetData(DriverNames::DEFAULT);
   const bool emergency_stop_set = driver_data.GetFaultFlag().IsEmergencyStopSet();
   UpdateTorqueRequest(emergency_stop_set, emergency_stop_set);
   if (driver_data.IsFlagError()) {

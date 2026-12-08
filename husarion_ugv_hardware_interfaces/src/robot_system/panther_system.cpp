@@ -41,13 +41,13 @@ void PantherSystem::DefineRobotDriver()
 
 void PantherSystem::UpdateHwStates()
 {
-  const auto front_data = robot_driver_->GetData(DriverNames::FRONT);
-  const auto rear_data = robot_driver_->GetData(DriverNames::REAR);
+  const auto & front_data = robot_driver_->GetData(DriverNames::FRONT);
+  const auto & rear_data = robot_driver_->GetData(DriverNames::REAR);
 
-  const auto fl_motor_state = front_data.GetMotorState(MotorChannels::LEFT);
-  const auto fr_motor_state = front_data.GetMotorState(MotorChannels::RIGHT);
-  const auto rl_motor_state = rear_data.GetMotorState(MotorChannels::LEFT);
-  const auto rr_motor_state = rear_data.GetMotorState(MotorChannels::RIGHT);
+  const auto & fl_motor_state = front_data.GetMotorState(MotorChannels::LEFT);
+  const auto & fr_motor_state = front_data.GetMotorState(MotorChannels::RIGHT);
+  const auto & rl_motor_state = rear_data.GetMotorState(MotorChannels::LEFT);
+  const auto & rr_motor_state = rear_data.GetMotorState(MotorChannels::RIGHT);
 
   hw_states_positions_[0] = fl_motor_state.GetPosition();
   hw_states_positions_[1] = fr_motor_state.GetPosition();
@@ -81,8 +81,8 @@ bool PantherSystem::UpdateMotorsStateDataTimedOut()
 
 void PantherSystem::UpdateDriverStateMsg()
 {
-  const auto front_driver_data = robot_driver_->GetData(DriverNames::FRONT);
-  const auto rear_driver_data = robot_driver_->GetData(DriverNames::REAR);
+  const auto & front_driver_data = robot_driver_->GetData(DriverNames::FRONT);
+  const auto & rear_driver_data = robot_driver_->GetData(DriverNames::REAR);
 
   system_ros_interface_->UpdateMsgDriversStates(
     DriverNames::FRONT, front_driver_data.GetDriverState());
@@ -122,8 +122,8 @@ void PantherSystem::UpdateDriverStateMsg()
 
 void PantherSystem::UpdateFlagErrors()
 {
-  const auto front_driver_data = robot_driver_->GetData(DriverNames::FRONT);
-  const auto rear_driver_data = robot_driver_->GetData(DriverNames::REAR);
+  const auto & front_driver_data = robot_driver_->GetData(DriverNames::FRONT);
+  const auto & rear_driver_data = robot_driver_->GetData(DriverNames::REAR);
   const bool front_emergency_stop_set = front_driver_data.GetFaultFlag().IsEmergencyStopSet();
   const bool rear_emergency_stop_set = rear_driver_data.GetFaultFlag().IsEmergencyStopSet();
   UpdateTorqueRequest(

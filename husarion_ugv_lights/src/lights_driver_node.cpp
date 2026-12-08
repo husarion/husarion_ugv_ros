@@ -117,16 +117,14 @@ LightsDriverNode::LightsDriverNode(
 
   channel_1_ts_ = this->get_clock()->now();
   channel_1_sub_ = this->create_subscription<ImageMsg>(
-    "lights/channel_1_frame", 5, [&](const ImageMsg::UniquePtr & msg) {
+    "lights/channel_1_frame", 5, [this](const ImageMsg::UniquePtr & msg) {
       FrameCB(msg, channel_1_, channel_1_ts_, "channel_1");
-      channel_1_ts_ = msg->header.stamp;
     });
 
   channel_2_ts_ = this->get_clock()->now();
   channel_2_sub_ = this->create_subscription<ImageMsg>(
-    "lights/channel_2_frame", 5, [&](const ImageMsg::UniquePtr & msg) {
+    "lights/channel_2_frame", 5, [this](const ImageMsg::UniquePtr & msg) {
       FrameCB(msg, channel_2_, channel_2_ts_, "channel_2");
-      channel_2_ts_ = msg->header.stamp;
     });
 
   diagnostic_updater_.setHardwareID("Bumper Lights");
@@ -311,16 +309,23 @@ void LightsDriverNode::ToggleLEDControlCB(
 
 void LightsDriverNode::FrameCB(
   const ImageMsg::UniquePtr & msg, const APA102Interface::SharedPtr & panel,
-  const rclcpp::Time & last_time, const std::string & panel_name)
+  rclcpp::Time & last_time, const std::string & panel_name)
 {
+  const auto now = this->get_clock()->now();
+  const rclcpp::Time stamp(msg->header.stamp);
+  const auto timeout = rclcpp::Duration::from_seconds(frame_timeout_);
+
   std::string message;
   auto reason = FrameDropReason::NONE;
-  if (
-    (this->get_clock()->now() - rclcpp::Time(msg->header.stamp)) >
-    rclcpp::Duration::from_seconds(frame_timeout_)) {
+  if (now - stamp > timeout) {
     reason = FrameDropReason::TIMEOUT;
     message = "Timeout exceeded, ignoring frame";
-  } else if (rclcpp::Time(msg->header.stamp) < last_time) {
+  } else if (stamp - now > timeout) {
+    // Accepted, it would make every following frame look older than the previous one.
+    reason = FrameDropReason::FUTURE;
+    message = "Dropping message from future";
+  } else if (stamp < last_time && last_time - now <= timeout) {
+    // A reference further ahead than the timeout means the clock stepped back; ignore it.
     reason = FrameDropReason::PAST;
     message = "Dropping message from past";
   } else if (msg->encoding != sensor_msgs::image_encodings::RGBA8) {
@@ -338,6 +343,10 @@ void LightsDriverNode::FrameCB(
     // Checked here, because a cached frame is written later from callbacks that must not throw.
     reason = FrameDropReason::DATA_SIZE;
     message = "Incorrect image data size " + std::to_string(msg->data.size());
+  }
+
+  if (reason == FrameDropReason::NONE) {
+    last_time = stamp;
   }
 
   // A valid frame is cached before the grant too: the controller may publish a static animation
@@ -542,6 +551,8 @@ std::string LightsDriverNode::FrameDropReasonToString(const FrameDropReason reas
   switch (reason) {
     case FrameDropReason::TIMEOUT:
       return "frame older than the frame timeout";
+    case FrameDropReason::FUTURE:
+      return "frame stamped in the future";
     case FrameDropReason::PAST:
       return "frame older than the previous one";
     case FrameDropReason::ENCODING:

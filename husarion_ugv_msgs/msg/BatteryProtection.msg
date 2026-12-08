@@ -4,10 +4,10 @@
 
 uint8 STATE_UNKNOWN = 0      # no valid voltage read yet
 uint8 STATE_OK = 1
-uint8 STATE_CHARGE_ASAP = 2  # charge as soon as possible
+uint8 STATE_CHARGE_ASAP = 2  # low battery warning: charge as soon as possible, latched until charging
 uint8 STATE_UVP = 3          # undervoltage protection tripped, latched
 
-uint8 MODE_STOP = 0          # e-stop at the trip, shutdown after stop_timeout_min without charging
+uint8 MODE_STOP = 0          # e-stop at the trip, drive_windows drive windows, then shutdown
 uint8 MODE_SHUTDOWN = 1      # shutdown once the robot has not charged for 10 s since the trip
 
 std_msgs/Header header
@@ -18,6 +18,7 @@ string reactions_disabled_reason
 uint8 mode
 float32 stop_timeout_min          # T, minutes without charging before the shutdown in MODE_STOP
 float32 drive_window_s            # Drive time after an e-stop reset while UVP is latched (s)
+uint8 drive_windows               # Drive windows per trip in MODE_STOP; the shutdown follows the last
 bool aux_off_at_trip              # Turn the AUX power off at the trip
 float32 shutdown_hosts_timeout_s  # Upper bound of the per-host wait of the UVP shutdown (s)
 float32 uvp_threshold             # V

@@ -229,6 +229,28 @@ TEST_F(TestADCBattery, BatteryMsgHealthDead)
   EXPECT_FALSE(battery_->HasErrorMsg());
 }
 
+TEST_F(TestADCBattery, BelowThirtyVoltsIsDeadByDefault)
+{
+  const rclcpp::Time start(0, 0, RCL_ROS_TIME);
+  const rclcpp::Time after_timeout = start + std::chrono::duration<float>(2.01);
+
+  // 1.18 * 25.04255 = 29.55 V
+  UpdateBattery(1.18, 0.01, 1.5, 0.5, false, start);
+  UpdateBattery(1.18, 0.01, 1.5, 0.5, false, after_timeout);
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_HEALTH_DEAD, battery_state_.power_supply_health);
+}
+
+TEST_F(TestADCBattery, DeadBatteryVoltageIsConfigurable)
+{
+  battery_->SetDeadBatteryVoltage(27.0f);
+  const rclcpp::Time start(0, 0, RCL_ROS_TIME);
+  const rclcpp::Time after_timeout = start + std::chrono::duration<float>(2.01);
+
+  UpdateBattery(1.18, 0.01, 1.5, 0.5, false, start);
+  UpdateBattery(1.18, 0.01, 1.5, 0.5, false, after_timeout);
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD, battery_state_.power_supply_health);
+}
+
 TEST_F(TestADCBattery, BatteryMsgHealthOvervoltage)
 {
   UpdateBattery(1.72, 0.01, 1.5, 0.5, false);

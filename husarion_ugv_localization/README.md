@@ -45,6 +45,8 @@ Bench test on Lynx (2026-12-02, wheels in the air, Madgwick in stateless mode, s
 
 Panther uses the same motors and gear ratio, so the mechanism is the same, but its IMU placement differs and the amplitude has not been measured. The fusion design does not depend on it, because it does not use the magnetometer on either robot. Measure on Panther before enabling `use_mag` there.
 
+The files used to be named `relative_localization*.yaml` / `enu_localization*.yaml`. A copy under an old name in `common_dir_path` is no longer read and the launch warns about it: move its settings to the new name and keep the `twist0` block.
+
 ## Gyro bias at rest and the zero-velocity update
 
 `zero_velocity_detector` publishes `localization/zero_velocity` (zero twist, variance 1e-8, 50 Hz) while the wheels are still and the gyro yaw rate averaged over 0.5 s stays below 0.02 rad/s. Both filters fuse it as `twist0`, so they stop integrating the gyro bias into the heading while the robot stands.

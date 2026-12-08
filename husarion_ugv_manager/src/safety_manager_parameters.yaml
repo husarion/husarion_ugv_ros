@@ -14,14 +14,14 @@ safety_manager:
 
   use_groot:
     type: bool
-    default_value: true
+    default_value: false
     description: Start the Groot2 publisher for the behavior trees. Turn it off when nothing attaches Groot2.
 
   bt_server_port:
     type: int
     default_value: 6666
-    description: Port number for the BehaviorTree server.
-    validation: { gt<>: 0 }
+    description: Groot2 port of the safety tree. The shutdown tree uses this port + 1111 and the UVP shutdown tree this port + 2222.
+    validation: { bounds<>: [1, 63312] }
 
   cpu:
     temp:

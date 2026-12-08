@@ -18,6 +18,7 @@
 #include <any>
 #include <chrono>
 #include <map>
+#include <regex>
 #include <stdexcept>
 #include <string>
 #include <typeinfo>
@@ -80,6 +81,39 @@ inline void RegisterBehaviorTree(
 }
 
 /**
+ * @brief Registers a BehaviorTree into the factory from a file, with custom BT nodes and ROS nodes
+ * loaded from plugins. The ROS nodes use the given node and service timeouts.
+ *
+ * @param factory The BT factory used to register nodes and the BehaviorTree.
+ * @param node The node used by the ROS nodes of the tree.
+ * @param bt_project_path The path to the BehaviorTree project file.
+ * @param plugin_libs A vector containing the names of the nodes that will be registered from
+ * plugins.
+ * @param ros_plugin_libs A vector containing the names of the ROS nodes that will be registered
+ * from plugins.
+ * @param service_availability_timeout Time in seconds to wait for a service while building a node.
+ * @param service_response_timeout Time in seconds to wait for a service response.
+ */
+inline void RegisterBehaviorTree(
+  BT::BehaviorTreeFactory & factory, const rclcpp::Node::SharedPtr & node,
+  const std::string & bt_project_path, const std::vector<std::string> & plugin_libs,
+  const std::vector<std::string> & ros_plugin_libs, const double service_availability_timeout,
+  const double service_response_timeout)
+{
+  BT::RosNodeParams params;
+  params.nh = node;
+  params.wait_for_server_timeout = std::chrono::duration_cast<std::chrono::milliseconds>(
+    std::chrono::duration<double>(service_availability_timeout));
+  params.server_timeout = std::chrono::duration_cast<std::chrono::milliseconds>(
+    std::chrono::duration<double>(service_response_timeout));
+
+  RegisterBehaviorTree(factory, bt_project_path, plugin_libs, params, ros_plugin_libs);
+
+  RCLCPP_INFO_STREAM(
+    node->get_logger(), "BehaviorTree registered from path '" << bt_project_path << "'");
+}
+
+/**
  * @brief Creates RosNodeParams from the blackboard contained in the NodeConfig.
  *
  * @param conf The NodeConfig containing the blackboard.
@@ -88,6 +122,29 @@ inline void RegisterBehaviorTree(
  * @throw std::runtime_error Throws when the blackboard is nullptr or the node
  * (rclcpp::Node::SharedPtr) is not found or is nullptr.
  */
+/**
+ * @brief Whether any node of the tree reads the blackboard entry: in a precondition, a
+ * postcondition or an input port.
+ */
+inline bool TreeReadsEntry(const BT::Tree & tree, const std::string & key)
+{
+  const std::regex word("(^|[^A-Za-z0-9_])" + key + "([^A-Za-z0-9_]|$)");
+  bool reads = false;
+  tree.applyVisitor([&](const BT::TreeNode * node) {
+    const auto & config = node->config();
+    for (const auto & [_, script] : config.pre_conditions) {
+      reads = reads || std::regex_search(script, word);
+    }
+    for (const auto & [_, script] : config.post_conditions) {
+      reads = reads || std::regex_search(script, word);
+    }
+    for (const auto & [_, value] : config.input_ports) {
+      reads = reads || std::regex_search(value, word);
+    }
+  });
+  return reads;
+}
+
 inline BT::RosNodeParams CreateRosNodeParamsFromBlackboard(const BT::NodeConfig & conf)
 {
   auto blackboard = conf.blackboard;

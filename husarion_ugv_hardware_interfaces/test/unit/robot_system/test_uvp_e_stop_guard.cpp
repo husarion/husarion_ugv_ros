@@ -342,7 +342,7 @@ TEST_F(TestUvpEStopGuard, FailedWindowEndTriggerIsRetriedThoughTheEStopReadsLatc
 
 TEST_F(TestUvpEStopGuard, DriveWindowFromTheTopicIsBounded)
 {
-  constexpr std::int64_t kDefault = 60'000'000'000;
+  constexpr std::int64_t kDefault = 120'000'000'000;
   constexpr std::int64_t kMax = 300'000'000'000;
   EXPECT_EQ(kDefault, UvpEStopGuard::DriveWindowNs(std::numeric_limits<float>::quiet_NaN()));
   EXPECT_EQ(kDefault, UvpEStopGuard::DriveWindowNs(std::numeric_limits<float>::infinity()));
@@ -361,7 +361,7 @@ TEST_F(TestUvpEStopGuard, NanDriveWindowOpensTheDefaultWindow)
   latched_ = false;
   const auto released_ns = now_ns_;
   Tick(input);
-  EXPECT_EQ(released_ns + 60'000'000'000, guard_->GetWindowEndNs());
+  EXPECT_EQ(released_ns + 120'000'000'000, guard_->GetWindowEndNs());
   Tick(input);
   EXPECT_EQ(1, triggers_);
 }
@@ -370,4 +370,81 @@ int main(int argc, char ** argv)
 {
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
+}
+
+TEST_F(TestUvpEStopGuard, ReleaseAfterTheLastWindowIsLatchedAtOnce)
+{
+  auto input = Uvp();
+  input.drive_windows = 2;
+  Tick(input);
+  ASSERT_TRUE(latched_);
+
+  for (int window = 1; window <= 2; ++window) {
+    latched_ = false;
+    Tick(input);
+    EXPECT_NE(0, guard_->GetWindowEndNs());
+    EXPECT_EQ(window, guard_->GetWindowsUsed());
+    for (int i = 0; i < 10 && !latched_; ++i) {
+      Tick(input);
+    }
+    ASSERT_TRUE(latched_);
+  }
+  const int triggers_before = triggers_;
+
+  latched_ = false;
+  Tick(input);
+  EXPECT_TRUE(latched_);
+  EXPECT_EQ(0, guard_->GetWindowEndNs());
+  EXPECT_EQ(2, guard_->GetWindowsUsed());
+  EXPECT_EQ(triggers_before + 1, triggers_);
+}
+
+TEST_F(TestUvpEStopGuard, FailedTriggerAfterTheLastWindowIsRetried)
+{
+  auto input = Uvp();
+  input.drive_windows = 1;
+  Tick(input);
+  latched_ = false;
+  Tick(input);
+  for (int i = 0; i < 10 && !latched_; ++i) {
+    Tick(input);
+  }
+  ASSERT_TRUE(latched_);
+
+  latched_ = false;
+  trigger_fails_ = true;
+  Tick(input);
+  Tick(input);
+  EXPECT_FALSE(latched_);
+  trigger_fails_ = false;
+  Tick(input);
+  EXPECT_TRUE(latched_);
+}
+
+TEST_F(TestUvpEStopGuard, NewTripGivesNewWindows)
+{
+  auto input = Uvp();
+  input.drive_windows = 1;
+  Tick(input);
+  latched_ = false;
+  Tick(input);
+  EXPECT_EQ(1, guard_->GetWindowsUsed());
+
+  auto next = Uvp(2, 200);
+  next.drive_windows = 1;
+  Tick(next);
+  EXPECT_TRUE(latched_);
+  EXPECT_EQ(0, guard_->GetWindowsUsed());
+  latched_ = false;
+  Tick(next);
+  EXPECT_NE(0, guard_->GetWindowEndNs());
+  EXPECT_EQ(1, guard_->GetWindowsUsed());
+}
+
+TEST_F(TestUvpEStopGuard, UntrustedWindowCount)
+{
+  EXPECT_EQ(3, UvpEStopGuard::DriveWindows(0));
+  EXPECT_EQ(1, UvpEStopGuard::DriveWindows(1));
+  EXPECT_EQ(10, UvpEStopGuard::DriveWindows(10));
+  EXPECT_EQ(10, UvpEStopGuard::DriveWindows(255));
 }

@@ -69,7 +69,8 @@ launch:
       name: localization_config_path
       default: >-
         $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
-        'husarion_ugv_localization', 'config/local_localization.yaml')"
+        'husarion_ugv_localization', 'config/local_localization.yaml',
+        legacy=['config/relative_localization.yaml', 'config/enu_localization.yaml'])"
         "husarion_ugv_utils,husarion_ugv_utils.config_file")
       description: Path to the local filter (odom -> base_link) configuration file.
 
@@ -77,7 +78,8 @@ launch:
       name: global_localization_config_path
       default: >-
         $(eval "husarion_ugv_utils.config_file.resolve('$(var common_dir_path)',
-        'husarion_ugv_localization', 'config/global_localization.yaml')"
+        'husarion_ugv_localization', 'config/global_localization.yaml',
+        legacy=['config/relative_localization_with_gps.yaml', 'config/enu_localization_with_gps.yaml'])"
         "husarion_ugv_utils,husarion_ugv_utils.config_file")
       description: Path to the global filter and gps_localization configuration file.
 

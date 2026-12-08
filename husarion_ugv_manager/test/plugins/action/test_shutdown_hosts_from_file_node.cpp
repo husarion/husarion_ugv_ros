@@ -181,6 +181,22 @@ TEST(TestShutdownHostsFromFileTimeout, OverrideCapsEachHost)
   EXPECT_FLOAT_EQ(3.0f, timeouts[2]);
 }
 
+TEST(TestShutdownHostsFromFileTimeout, InvalidHostIsSkipped)
+{
+  const auto timeouts = HostTimeouts(
+    "hosts:\n"
+    "  - ip: \"10.15.20.3; touch /tmp/shutdown_hosts_pwned\"\n"
+    "    timeout: 1.0\n"
+    "  - ip: 10.15.20.4\n"
+    "    port: \"3003 -o /tmp/x\"\n"
+    "    timeout: 2.0\n"
+    "  - ip: 10.15.20.5\n"
+    "    timeout: 3.0\n",
+    std::nullopt);
+  ASSERT_EQ(1u, timeouts.size());
+  EXPECT_FLOAT_EQ(3.0f, timeouts[0]);
+}
+
 int main(int argc, char ** argv)
 {
   testing::InitGoogleTest(&argc, argv);

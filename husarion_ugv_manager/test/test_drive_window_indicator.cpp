@@ -193,11 +193,11 @@ TEST_F(TestDriveWindowIndicator, NewTripClosesTheWindow)
 
 TEST_F(TestDriveWindowIndicator, ClampsDriveWindow)
 {
-  EXPECT_DOUBLE_EQ(60.0, DriveWindowIndicator::ClampDriveWindow(0.0f));
-  EXPECT_DOUBLE_EQ(60.0, DriveWindowIndicator::ClampDriveWindow(-5.0f));
-  EXPECT_DOUBLE_EQ(60.0, DriveWindowIndicator::ClampDriveWindow(std::nanf("")));
+  EXPECT_DOUBLE_EQ(120.0, DriveWindowIndicator::ClampDriveWindow(0.0f));
+  EXPECT_DOUBLE_EQ(120.0, DriveWindowIndicator::ClampDriveWindow(-5.0f));
+  EXPECT_DOUBLE_EQ(120.0, DriveWindowIndicator::ClampDriveWindow(std::nanf("")));
   EXPECT_DOUBLE_EQ(
-    60.0, DriveWindowIndicator::ClampDriveWindow(std::numeric_limits<float>::infinity()));
+    120.0, DriveWindowIndicator::ClampDriveWindow(std::numeric_limits<float>::infinity()));
   EXPECT_DOUBLE_EQ(300.0, DriveWindowIndicator::ClampDriveWindow(1000.0f));
   EXPECT_DOUBLE_EQ(10.0, DriveWindowIndicator::ClampDriveWindow(10.0f));
   EXPECT_DOUBLE_EQ(300.0, DriveWindowIndicator::ClampDriveWindow(300.0f));

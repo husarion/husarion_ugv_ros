@@ -29,7 +29,7 @@ launch:
 
   - arg:
       name: use_groot
-      default: 'True'
+      default: 'False'
       description: Start the Groot2 publishers of the manager behavior trees.
       choice:
         - value: 'True'

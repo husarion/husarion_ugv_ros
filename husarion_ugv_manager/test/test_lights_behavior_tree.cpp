@@ -76,7 +76,6 @@ protected:
     const std::chrono::milliseconds & timeout = std::chrono::milliseconds(3000));
 
   static constexpr float kLowBatteryAnimPeriod = 1.0;
-  static constexpr float kCriticalBatteryAnimPeriod = 0.5;
   static constexpr float kBatteryMaxPercent = 1.0;
   static constexpr float kBatteryLowPercent = 0.29;
   static constexpr float kBatteryCriticalPercent = 0.09;
@@ -148,7 +147,6 @@ std::vector<rclcpp::Parameter> TestLightsBehaviorTree::CreateTestParameters() co
   params.push_back(rclcpp::Parameter("plugin_libs", plugin_libs));
   params.push_back(rclcpp::Parameter("ros_plugin_libs", ros_plugin_libs));
   params.push_back(rclcpp::Parameter("battery.anim_period.low", kLowBatteryAnimPeriod));
-  params.push_back(rclcpp::Parameter("battery.anim_period.critical", kCriticalBatteryAnimPeriod));
 
   return params;
 }
@@ -295,9 +293,6 @@ TEST_F(TestLightsBehaviorTree, CriticalBattery)
     BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD,
     kBatteryCriticalPercent);
 
-  // Wait for the critical battery animation period to pass, then spin
-  std::this_thread::sleep_for(
-    std::chrono::milliseconds(static_cast<unsigned>(kCriticalBatteryAnimPeriod * 1000)));
   ASSERT_TRUE(SpinWhileRunning());
   EXPECT_EQ(current_battery_anim_id, LEDAnimationMsg::CRITICAL_BATTERY);
 }

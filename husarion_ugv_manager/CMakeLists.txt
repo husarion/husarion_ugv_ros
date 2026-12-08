@@ -193,6 +193,10 @@ if(BUILD_TESTING)
     src/plugins/action/signal_shutdown_node.cpp)
   list(APPEND plugin_tests ${PROJECT_NAME}_test_signal_shutdown_node)
 
+  ament_add_gtest(${PROJECT_NAME}_test_command_handler
+                  test/plugins/test_command_handler.cpp)
+  list(APPEND plugin_tests ${PROJECT_NAME}_test_command_handler)
+
   ament_add_gtest(${PROJECT_NAME}_test_shutdown_host
                   test/plugins/test_shutdown_host.cpp)
   list(APPEND plugin_tests ${PROJECT_NAME}_test_shutdown_host)

@@ -1,6 +1,6 @@
 # husarion_ugv_hardware_interfaces
 
-Package that implements SystemInterface from ros2_control for Husarion UGV.
+Package that implements SystemInterface from ros2_control for Husarion UGV. Where it sits in the whole driver is shown in [Architecture](../docs/ARCHITECTURE.md).
 
 ## ROS Nodes
 
@@ -42,31 +42,105 @@ Earlier versions named the tasks `system errors` and `system status`, keyed the 
 - `hardware/led_control_enable` [*std_srvs/SetBool*]: Enables or disables SBC (Single Board Computer) control over the LEDs.
 - `hardware/motor_torque_enable` [*std_srvs/SetBool*]: Allows to enable/disable motor torque when the E-Stop is triggered.
 
+#### E-stop
+
+The e-stop stops the motors and keeps them stopped until it is reset. The `hardware/e_stop` topic is `true` while it is latched.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Latched : driver starts
+  Latched --> Checking : hardware/e_stop_reset
+  state Checking <<choice>>
+  Checking --> Latched : any reset check fails
+  Checking --> Released : all reset checks pass
+  Released --> Latched : software trigger
+  Released --> Latched : hardware line drops
+  Released --> Latched : UVP trip or drive window end
+```
+
+The robot always starts latched, because the safety board powers up latched. What latches it, as shown by the "E-stop" diagnostic task:
+
+| Source | What latches it |
+| ------ | --------------- |
+| Startup | The driver started and the e-stop was not reset yet. |
+| Software | `hardware/e_stop_trigger`; a CAN error or a missing heartbeat of a motor controller; velocity commands not written `max_write_pdo_cmds_errors_count` times in a row; deactivating, shutting down or an error of the hardware interface. |
+| Hardware | The hardware line dropped with no software trigger: an e-stop button, a Roboteq fault, or the safety board watchdog. The watchdog fires when the driver process stops, or when the control loop did not call `read()` for `control_loop_watchdog_timeout_ms`. |
+| UVP | The battery undervoltage protection, at the trip and at the end of each drive window. Only with `uvp_enable`. |
+
+`hardware/e_stop_reset` releases the e-stop only when all of these hold, otherwise the call fails with the reason, which the "E-stop" diagnostic task also shows:
+
+1. The hardware interface is active and not shutting down.
+2. The robot is not connected to a charger (the `CHRG_SENSE` line), and the charger state can be read, unless `e_stop_reset_while_charging` is true.
+3. The last velocity commands are zero. Stop sending commands, or send zeros, before the reset.
+4. No trigger came in while the reset was running.
+
+A refused reset latches the motor controllers' e-stop again, so their torque stays off. The battery undervoltage protection does not block a reset: a release while UVP is latched opens a drive window of `uvp.drive_window_s`, after which the e-stop latches again. See [Battery undervoltage protection](../docs/ARCHITECTURE.md#battery-undervoltage-protection-uvp).
+
+#### Control cycle
+
+What happens in each cycle of the `controller_manager` loop.
+
+```mermaid
+sequenceDiagram
+  participant CM as controller_manager
+  participant S as UGVSystem
+  participant D as Motor controllers (CAN)
+  participant E as E-stop and GPIO
+
+  CM->>S: read()
+  S->>E: kick the GPIO watchdog
+  S->>D: take the latest motor states, check their age
+  S-->>CM: wheel positions, velocities, efforts
+  opt every 1 / driver_states_update_frequency
+    S->>D: take the driver state: faults, temperatures, voltages
+    S-->>S: publish hardware/robot_driver_state
+  end
+  S->>E: latch on a CAN error or heartbeat timeout, read the e-stop, run the UVP guard
+  S-->>S: publish hardware/e_stop when it changed
+  CM->>S: write()
+  alt hardware interface active and e-stop released
+    S->>D: send the wheel speeds
+    opt not written max_write_pdo_cmds_errors_count times in a row
+      S->>E: latch the e-stop
+    end
+  end
+```
+
+Motor states that arrive later than `pdo_motor_states_timeout_ms`, or a driver state later than `pdo_driver_state_timeout_ms`, are counted by the error filter and reported in the "System errors" diagnostic task; they do not latch the e-stop on their own (but see [CANopen resync watchdog](#canopen-resync-watchdog)).
+
 #### Parameters
 
-Required parameters are defined when including the interface in the URDF (you can check out [panther_macro.urdf.xacro](../husarion_ugv_description/urdf/panther/panther_macro.urdf.xacro) or [lynx_macro.urdf.xacro](../husarion_ugv_description/urdf/lynx/lynx_macro.urdf.xacro)).
+All parameters are set when including the interface in the URDF (you can check out [panther_macro.urdf.xacro](../husarion_ugv_description/urdf/panther/panther_macro.urdf.xacro) or [lynx_macro.urdf.xacro](../husarion_ugv_description/urdf/lynx/lynx_macro.urdf.xacro)). A parameter marked *required* has no default in the code: without it the hardware interface does not start. The value given is the one the robot description sets. The other parameters are optional, and their default applies when the robot description does not set them.
+
+##### What you may want to change
+
+- `e_stop_reset_while_charging`, through the launch argument of the same name: allow an e-stop reset while the robot is connected to a charger. See [E-stop](#e-stop).
+
+Everything below is set by the robot description for the robot's hardware and is not a launch argument. Most of it decides whether the robot stops in time, so change it only when you know why.
+
+##### Internals
 
 Physical properties
 
-- `encoder_resolution` [*int*, default: **1600**]: Property of the encoder used, shouldn't be changed.
-- `gear_ratio` [*float*, default: **30.08**]: Property of the gearbox used, shouldn't be changed.
-- `motor_torque_constant` [*float*, default: **0.11**]: Same as set in the Roboteq driver (TNM parameter), also shouldn't be changed, as it is measured property of the motor.
-- `max_rpm_motor_speed` [*float*, default: **3600.0**]: Max RPM speed set in the Roboteq driver (MXRPM parameter).
-- `gearbox_efficiency` [*float*, default: **0.75**]: Measured efficiency, used for converting read current to torque, can vary depending on different factors such as temperature and wear.
+- `encoder_resolution` [*int*, required, robot description: **1600**]: Property of the encoder used, shouldn't be changed.
+- `gear_ratio` [*float*, required, robot description: **30.08**]: Property of the gearbox used, shouldn't be changed.
+- `motor_torque_constant` [*float*, required, robot description: **0.11**]: Same as set in the Roboteq driver (TNM parameter), also shouldn't be changed, as it is measured property of the motor.
+- `max_rpm_motor_speed` [*float*, required, robot description: **3600.0**]: Max RPM speed set in the Roboteq driver (MXRPM parameter).
+- `gearbox_efficiency` [*float*, required, robot description: **0.75**]: Measured efficiency, used for converting read current to torque, can vary depending on different factors such as temperature and wear.
 
 CAN settings
 
-- `can_interface_name` [*string*, default: **robot_can**]: Name of the CAN interface.
-- `master_can_id` [*int*, default: **3**]: CAN ID of the master device (set as in [canopen_configuration.yaml](./config/canopen_configuration.yaml)).
-- `sdo_operation_timeout_ms` [*int*, default: **100**]: Timeout of the SDO operations, currently no SDO operation is required in RT operation, so this timeout can be set to a higher value.
-- `pdo_motor_states_timeout_ms` [*int*, default: **15**]: Depends on the frequency at which Roboteq is configured to send motor states (PDO 1 and 2) data. By default, there should be 10 **[ms]** between received data, if it takes more than `pdo_motor_states_timeout_ms`, a motor states read error is triggered. The default value is set to be expected period +50% margin. The robot description sets **25**; it is not a launch argument.
-- `pdo_driver_state_timeout_ms` [*int*, default: **75**]: Depends on the frequency at which Roboteq is configured to send driver state (PDO 3 and 4) data. By default, there should be 50 **[ms]** between received data, if it takes more than `pdo_driver_state_timeout_ms`, a driver state read error is triggered. The default value is set to be expected period +50% margin. The robot description sets **75** on Lynx and **150** on Panther; it is not a launch argument.
-- `driver_states_update_frequency` [*float*, default: **20.0**]: As by default, the driver state is published with lower frequency, it also shouldn't be updated with every controller loop iteration. The exact frequency at which driver state is published won't match this value - it will also depend on the frequency of the controller (the exact value of the period can be calculated with the following formula `controller_frequency / ceil(controller_frequency / driver_states_update_frequency)`).
-- `max_roboteq_initialization_attempts` [*int*, default: **5**]: In some cases, an SDO error can happen during initialization, it is possible to configure more attempts, before escalating to a general error.
-- `max_roboteq_activation_attempts` [*int*, default: **5**]: Similar to initialization, it is possible to allow some SDO errors before escalating to error.
-- `max_write_pdo_cmds_errors_count` [*int*, default: **2**]: How many consecutive errors can happen before escalating to general error.
-- `max_read_pdo_motor_states_errors_count` [*int*, default: **2**]: How many consecutive errors can happen before escalating to general error.
-- `max_read_pdo_driver_state_errors_count` [*int*, default: **2**]: How many consecutive errors can happen before escalating to general error.
+- `can_interface_name` [*string*, required, robot description: **robot_can**]: Name of the CAN interface.
+- `master_can_id` [*int*, required, robot description: **3**]: CAN ID of the master device (set as in [canopen_configuration.yaml](./config/canopen_configuration.yaml)).
+- `sdo_operation_timeout_ms` [*int*, required, robot description: **100**]: Timeout of the SDO operations, currently no SDO operation is required in RT operation, so this timeout can be set to a higher value.
+- `pdo_motor_states_timeout_ms` [*int*, required]: Depends on the frequency at which Roboteq is configured to send motor states (PDO 1 and 2) data. By default, there should be 10 **[ms]** between received data, if it takes more than `pdo_motor_states_timeout_ms`, a motor states read error is triggered. The robot description sets **25**; it is not a launch argument.
+- `pdo_driver_state_timeout_ms` [*int*, required]: Depends on the frequency at which Roboteq is configured to send driver state (PDO 3 and 4) data. By default, there should be 50 **[ms]** between received data, if it takes more than `pdo_driver_state_timeout_ms`, a driver state read error is triggered. The robot description sets **75** on Lynx and **150** on Panther; it is not a launch argument.
+- `driver_states_update_frequency` [*float*, required, robot description: **20.0**]: As by default, the driver state is published with lower frequency, it also shouldn't be updated with every controller loop iteration. The exact frequency at which driver state is published won't match this value - it will also depend on the frequency of the controller (the exact value of the period can be calculated with the following formula `controller_frequency / ceil(controller_frequency / driver_states_update_frequency)`).
+- `max_roboteq_initialization_attempts` [*int*, required, robot description: **5**]: In some cases, an SDO error can happen during initialization, it is possible to configure more attempts, before escalating to a general error.
+- `max_roboteq_activation_attempts` [*int*, required, robot description: **5**]: Similar to initialization, it is possible to allow some SDO errors before escalating to error.
+- `max_write_pdo_cmds_errors_count` [*int*, required, robot description: **2**]: How many consecutive errors can happen before escalating to general error.
+- `max_read_pdo_motor_states_errors_count` [*int*, required, robot description: **2**]: How many consecutive errors can happen before escalating to general error.
+- `max_read_pdo_driver_state_errors_count` [*int*, required, robot description: **2**]: How many consecutive errors can happen before escalating to general error.
 - `limit_tpdo_rates` [*bool*, default: **false**]: Use the master configuration from [limited_tpdo_rates](./config/limited_tpdo_rates/canopen_configuration.yaml), which writes TPDO inhibit and event timers into the Roboteq on every boot: motor states at 200-250 Hz, battery and temperatures at 20-25 Hz. The robot description turns it on; it is not a launch argument. The Roboteq keeps the timers in RAM until it is power cycled, so turning the parameter off again takes a power cycle of the motor controllers. The driver writes a copy of that master configuration to the temporary directory (`/tmp` unless `TMPDIR` is set) at configure, so it needs a writable one.
 - `canopen_resync_watchdog` [*bool*, default: **false**]: Exit the process when the CANopen master stops working, see [CANopen resync watchdog](#canopen-resync-watchdog). The robot description turns it on, so the driver needs a restart-always policy; it is not a launch argument.
 - `canopen_resync_watchdog_timeout_s` [*int*, default: **30**]: Seconds of continuous motor state PDO timeout after which `canopen_resync_watchdog` exits. The robot description sets it, not a launch argument.
@@ -101,20 +175,20 @@ Loss of motor control. A motor controller keeps its last velocity command until 
 
 E-stop
 
-- `uvp_enable` [*bool*, default: **false**]: The e-stop guard of the battery undervoltage protection. The robot description sets it to true; it is not a launch argument. In `STOP` mode the system latches the e-stop at a UVP trip reported on `battery/protection`, and after any release of the e-stop while UVP is latched it latches it again when the drive window ends, logging the window at the trigger and at the release. It never releases the e-stop itself. The "E-stop" diagnostic task shows UVP as the cause, the drive window left and an ERROR when the protection data is stale. See [Battery undervoltage protection](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp).
+- `uvp_enable` [*bool*, default: **false**]: The e-stop guard of the battery undervoltage protection. The robot description sets it to true; it is not a launch argument. In `STOP` mode the system latches the e-stop at a UVP trip reported on `battery/protection`, and after any release of the e-stop while UVP is latched it latches it again when the drive window ends, logging the window at the trigger and at the release. Only the first `drive_windows` releases of one trip open a window; a later release is latched again at once. It never releases the e-stop itself. The "E-stop" diagnostic task shows UVP as the cause, the drive window left, the windows used and an ERROR when the protection data is stale. See [Battery undervoltage protection](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp).
 - `e_stop_reset_while_charging` [*bool*, default: **false**]: Allow an e-stop reset while the robot is connected to a charger. From the `e_stop_reset_while_charging` launch argument. With false a reset is refused while the `CHRG_SENSE` line reports a charger, and also when its state cannot be read; the refusal is in the "E-stop" diagnostic task.
 
 PantherSystem additional CAN settings
 
-- `front_driver_can_id` [*int*, default: **1**]: CAN ID defined in the properties of Roboteq (set as in [canopen_configuration.yaml](./config/canopen_configuration.yaml)).
-- `rear_driver_can_id` [*int*, default: **2**, **Required only for PantherSystem**]: CAN ID defined in the properties of Roboteq (set as in [canopen_configuration.yaml](./config/canopen_configuration.yaml)).
+- `front_driver_can_id` [*int*, required, robot description: **1**]: CAN ID defined in the properties of Roboteq (set as in [canopen_configuration.yaml](./config/canopen_configuration.yaml)).
+- `rear_driver_can_id` [*int*, required, robot description: **2**]: CAN ID defined in the properties of Roboteq (set as in [canopen_configuration.yaml](./config/canopen_configuration.yaml)).
 
 LynxSystem additional CAN settings
 
-- `driver_can_id` [*int*, default: **1**]: CAN ID defined in the properties of Roboteq (set as in [canopen_configuration.yaml](./config/canopen_configuration.yaml)).
+- `driver_can_id` [*int*, required, robot description: **1**]: CAN ID defined in the properties of Roboteq (set as in [canopen_configuration.yaml](./config/canopen_configuration.yaml)).
 
 > [!CAUTION]
-> `max_write_pdo_cmds_errors_count`, `max_read_pdo_motor_states_errors_count`, `max_read_pdo_driver_state_errors_count`, `sdo_operation_timeout`, `pdo_motor_states_timeout_ms` and `pdo_driver_state_timeout_ms` are safety-critical parameters, they should be changed only in very specific cases, be sure that you know how they work and be really cautious when changing them.
+> `max_write_pdo_cmds_errors_count`, `max_read_pdo_motor_states_errors_count`, `max_read_pdo_driver_state_errors_count`, `sdo_operation_timeout_ms`, `pdo_motor_states_timeout_ms` and `pdo_driver_state_timeout_ms` are safety-critical parameters, they should be changed only in very specific cases, be sure that you know how they work and be really cautious when changing them.
 
 ### PhidgetImuSensor
 

@@ -7,12 +7,6 @@ lights_manager:
       validation: { gt<>: 0.0 }
 
     anim_period:
-      critical:
-        type: double
-        default_value: 15.0
-        description: Time in seconds to wait before repeating animation, indicating a critical battery state.
-        validation: { gt<>: 0.0 }
-
       low:
         type: double
         default_value: 30.0
@@ -30,7 +24,7 @@ lights_manager:
         critical:
           type: double
           default_value: 0.1
-          description: If the battery percentage drops below this value, an animation indicating a critical battery state will start being displayed.
+          description: If the battery percentage drops below this value, an animation indicating a critical battery state will start being displayed. Used only while the battery protection does not govern the battery lights (uvp_enable false, no fresh battery/protection data, or its reactions off); otherwise CRITICAL_BATTERY follows the protection's warning and UVP states.
           validation: { bounds<>: [0.0, 1.0] }
 
         low:
@@ -46,7 +40,7 @@ lights_manager:
 
   use_groot:
     type: bool
-    default_value: true
+    default_value: false
     description: Start the Groot2 publisher for the behavior trees. Turn it off when nothing attaches Groot2.
 
   bt_server_port:
@@ -92,7 +86,7 @@ lights_manager:
   uvp_enable:
     type: bool
     default_value: true
-    description: Show the CRITICAL_BATTERY animation while the battery undervoltage protection on battery/protection asks to charge, and the UVP_DRIVE_WINDOW countdown during its drive window.
+    description: Show the CRITICAL_BATTERY animation from the battery undervoltage protection on battery/protection (its warning and UVP states, instead of the percentage threshold while it governs), and the UVP_DRIVE_WINDOW countdown during its drive window.
 
   timer_frequency:
     type: double

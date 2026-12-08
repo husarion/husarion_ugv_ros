@@ -32,7 +32,8 @@ struct UvpProtectionInput
   std::uint8_t state = 0;
   std::uint8_t mode = 0;
   bool reactions_enabled = false;
-  float drive_window_s = 60.0f;
+  float drive_window_s = 120.0f;
+  std::uint8_t drive_windows = 3;
   std::uint32_t trip_id = 0;
   std::int64_t trip_stamp_ns = 0;
 
@@ -47,7 +48,8 @@ struct UvpProtectionInput
  *
  * Triggers the e-stop once per trip. While the trip lasts, any release of the e-stop - a reset
  * service call or whatever else released it - opens a drive window, and the e-stop is triggered
- * again when the window ends. Releasing it again opens a new window. The guard only ever triggers
+ * again when the window ends. Releasing it again opens a new window, up to drive_windows windows
+ * per trip; a release after the last window is latched again at once. The guard only ever triggers
  * the e-stop: releasing it stays with the reset service and its checks.
  *
  * Run from the control loop, which reads the e-stop every cycle and so sees every release. All
@@ -58,10 +60,14 @@ class UvpEStopGuard
 public:
   // The battery driver's bounds for uvp.drive_window_s. The topic is not trusted: a window that is
   // not a finite positive number falls back to the default, and a longer one is capped.
-  static constexpr double kDefaultDriveWindowS = 60.0;
+  static constexpr double kDefaultDriveWindowS = 120.0;
   static constexpr double kMaxDriveWindowS = 300.0;
+  // The same for uvp.drive_windows: zero means the default, more than the maximum the maximum.
+  static constexpr std::uint8_t kDefaultDriveWindows = 3;
+  static constexpr std::uint8_t kMaxDriveWindows = 10;
 
   static std::int64_t DriveWindowNs(const float drive_window_s);
+  static std::uint8_t DriveWindows(const std::uint8_t drive_windows);
 
   /**
    * @param trigger_e_stop Triggers the e-stop, returns false when that failed so the guard tries
@@ -76,6 +82,9 @@ public:
   std::int64_t GetWindowEndNs() const { return window_end_ns_.load(); }
   std::uint32_t GetHandledTripId() const { return handled_trip_id_.load(); }
   std::uint64_t GetTriggerCount() const { return trigger_count_.load(); }
+  // Drive windows opened in the handled trip.
+  std::uint8_t GetWindowsUsed() const { return windows_used_.load(); }
+  std::uint8_t GetWindowsAllowed() const { return windows_allowed_.load(); }
 
 private:
   bool Trigger(const std::function<bool()> & trigger_e_stop);
@@ -88,11 +97,15 @@ private:
   // A window-end trigger failed. The e-stop may read as latched while the safety board line is
   // still released, so the read-back is not trusted until a trigger goes through.
   bool window_end_trigger_pending_ = false;
+  // A release after the last window, not latched again yet.
+  bool exhausted_trigger_pending_ = false;
 
   std::atomic_bool active_{false};
   std::atomic<std::int64_t> window_end_ns_{0};
   std::atomic<std::uint32_t> handled_trip_id_{0};
   std::atomic<std::uint64_t> trigger_count_{0};
+  std::atomic<std::uint8_t> windows_used_{0};
+  std::atomic<std::uint8_t> windows_allowed_{kDefaultDriveWindows};
 };
 
 }  // namespace husarion_ugv_hardware_interfaces

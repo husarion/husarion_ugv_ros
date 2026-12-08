@@ -14,6 +14,7 @@
 
 #include "husarion_ugv_diagnostics/cmd_vel_source_tracker.hpp"
 
+#include <algorithm>
 #include <iterator>
 #include <limits>
 
@@ -28,7 +29,9 @@ void CmdVelSourceTracker::Add(
   auto & publishers = topics_[topic];
   // Every rosbridge client (each open Cockpit tab) is a new publisher; forget the ones gone silent.
   for (auto old = publishers.begin(); old != publishers.end();) {
-    old = stamp - old->second.last_stamp > kForgetAfterS ? publishers.erase(old) : std::next(old);
+    old = stamp - old->second.last_stamp > std::max(kForgetAfterS, window_s_)
+            ? publishers.erase(old)
+            : std::next(old);
   }
   auto it = publishers
               .try_emplace(publisher, Activity{stamp, -std::numeric_limits<double>::infinity()})

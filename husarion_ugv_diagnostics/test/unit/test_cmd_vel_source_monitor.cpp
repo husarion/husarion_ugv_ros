@@ -82,6 +82,14 @@ TEST(CmdVelSourceTracker, MotionOlderThanTheWindowCountsAsZeros)
   EXPECT_TRUE(tracker.Conflicts(1.6).empty());
 }
 
+TEST(CmdVelSourceTracker, WindowLongerThanTheForgetTimeKeepsPublishers)
+{
+  CmdVelSourceTracker tracker(120.0);
+  tracker.Add("manual/cmd_vel", "webui", 0.0, true);
+  tracker.Add("manual/cmd_vel", "pad", 61.0, false);
+  EXPECT_EQ(tracker.Conflicts(61.0).size(), 1u);
+}
+
 TEST(CmdVelSourceMonitorNode, IsMoving)
 {
   geometry_msgs::msg::Twist twist;

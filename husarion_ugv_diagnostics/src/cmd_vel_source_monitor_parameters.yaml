@@ -1,11 +1,13 @@
 cmd_vel_source_monitor:
   topics:
     type: string_array
+    read_only: true
     default_value: ["manual/cmd_vel", "autonomous/cmd_vel", "cmd_vel"]
     description: Velocity inputs of twist_mux_controller (geometry_msgs/TwistStamped) to watch.
     validation: { not_empty<>: [] }
   window_s:
     type: double
+    read_only: true
     default_value: 1.0
     description: A publisher counts as active, and as moving, if it sent such a command within this time [s].
     validation: { gt<>: [0.0] }

@@ -40,6 +40,14 @@ launch:
         - value: 'False'
         - value: 'false'
 
+  # Same name as the argument Husarion OS passes to bringup.
+  - arg:
+      name: lights_frame_keepalive_period
+      default: '0.0'
+      description: >-
+        Time in seconds after which the lights controller publishes an unchanged frame again,
+        at most 5. 0 publishes every frame.
+
   - arg:
       name: animations_config_path
       default: >-
@@ -98,6 +106,8 @@ launch:
               value: $(var animations_config_path)
             - name: user_led_animations_path
               value: $(var user_led_animations_path)
+            - name: frame_keepalive_period
+              value: $(eval "float('$(var lights_frame_keepalive_period)')")
           extra_arg:
             - name: use_intra_process_comms
               value: 'True'

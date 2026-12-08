@@ -278,6 +278,32 @@ TEST(TestWaitForServices, ServiceStartsLater)
   rclcpp::shutdown();
 }
 
+namespace
+{
+bool ReadsChargeAsap(const std::string & body)
+{
+  BT::BehaviorTreeFactory factory;
+  const auto tree = factory.createTreeFromText(
+    "<root BTCPP_format=\"4\"><BehaviorTree ID=\"Main\">" + body + "</BehaviorTree></root>");
+  return husarion_ugv_manager::behavior_tree_utils::TreeReadsEntry(tree, "charge_asap");
+}
+}  // namespace
+
+TEST(TestTreeReadsEntry, FindsTheEntryInConditionsAndPorts)
+{
+  EXPECT_TRUE(ReadsChargeAsap("<AlwaysSuccess _skipIf=\"charge_asap\"/>"));
+  EXPECT_TRUE(ReadsChargeAsap("<AlwaysSuccess _skipIf=\"a &gt; b || !charge_asap\"/>"));
+  EXPECT_TRUE(ReadsChargeAsap("<AlwaysSuccess _onSuccess=\"x := charge_asap\"/>"));
+  EXPECT_TRUE(ReadsChargeAsap("<Script code=\"x := charge_asap\"/>"));
+}
+
+TEST(TestTreeReadsEntry, IgnoresOtherEntries)
+{
+  EXPECT_FALSE(ReadsChargeAsap("<AlwaysSuccess/>"));
+  EXPECT_FALSE(ReadsChargeAsap("<AlwaysSuccess _skipIf=\"charge_asap_old\"/>"));
+  EXPECT_FALSE(ReadsChargeAsap("<AlwaysSuccess _skipIf=\"no_charge_asap\"/>"));
+}
+
 int main(int argc, char ** argv)
 {
   testing::InitGoogleTest(&argc, argv);

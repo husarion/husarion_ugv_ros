@@ -9,7 +9,7 @@
           threshold:
             low: 0.3
             critical: 0.1
-        animation_period:
+        anim_period:
           low: 30.0
         charging_anim_step: 0.05
       ros_communication_timeout:

@@ -2,18 +2,44 @@
 
 Package used to control the Husarion UGV robot's lights.
 
+## How a frame reaches the LEDs
+
+```mermaid
+flowchart LR
+  manager["lights_manager<br/>(behavior tree)"]
+  user["Your software"]
+  controller["lights_controller<br/>one animation per layer,<br/>layers blended into a frame"]
+  driver["lights_driver<br/>checks frame age,<br/>applies brightness"]
+  hw["hardware_controller"]
+  leds[["Front and rear<br/>bumper LEDs (APA102)"]]
+  sim[["Gazebo LED strips<br/>(simulation)"]]
+
+  manager -- "lights/set_animation" --> controller
+  user -- "lights/set_animation" --> controller
+  controller -- "lights/channel_1_frame<br/>lights/channel_2_frame" --> driver
+  controller -. "same topics, through<br/>the ROS-Gazebo bridge" .-> sim
+  driver -- "hardware/led_control_enable<br/>(at startup)" --> hw
+  driver -- "SPI" --> leds
+```
+
+An animation is requested by its ID with `lights/set_animation`, from the lights manager or from your own software. `lights_controller` takes the animation definitions from `{robot_model}_animations.yaml` and `user_led_animations_path`, keeps one animation per layer (priority) on each segment, blends the layers and publishes one image per LED channel, updated at `controller_frequency` (see `frame_keepalive_period` for when unchanged frames are sent). `lights_driver` asks the hardware controller once for control over the LEDs, drops frames older than `frame_timeout`, applies the global brightness and writes the frames to the strips over SPI, unless the output is switched off with `lights/enable`. In simulation `lights_driver` does not run and the Gazebo LED strips show the frames. Layers, segments and animation types are described in [CONFIGURATION.md](./CONFIGURATION.md), the whole driver in [Architecture](../docs/ARCHITECTURE.md#power-safety-and-lights).
+
 ## Launch files
 
 This package contains:
 
 - `lights.launch.yaml`: Responsible for launching the nodes required to control the robot's lights.
 
+### Launch arguments
+
+- `lights_frame_keepalive_period` [*float*, default: **0.0**]: Passed to the `frame_keepalive_period` parameter of `LightsControllerNode`. It only skips the driver's SPI write of an unchanged frame; on a Lynx most of the lights CPU is the controller's 50 Hz tick, which it does not reduce. `bringup.launch.yaml` forwards it.
+
 ## Configuration Files
 
 - [`{robot_model}_animations.yaml`](./config): Defines and describes the appearance and parameters of the animations for specific robot.
 - [`{robot_model}_driver.yaml`](./config): Defines and describes specific hardware configuration for specific robot.
-- [`lights_controller_parameters.yaml`](./config/lights_controller_parameters.yaml): Defines parameters for `lights_controller_node`.
-- [`lights_driver_parameters.yaml`](./config/lights_driver_parameters.yaml): Defines parameters for `lights_driver_node`.
+- [`lights_controller_parameters.yaml`](./src/lights_controller_parameters.yaml): Defines parameters for `lights_controller_node`.
+- [`lights_driver_parameters.yaml`](./src/lights_driver_parameters.yaml): Defines parameters for `lights_driver_node`.
 
 ## ROS Nodes
 
@@ -36,7 +62,7 @@ With `frame_keepalive_period` above 0 a frame is published when it changes and a
 
 - `animations_config_path` [*string*, default: **$(find husarion_ugv_lights)/husarion_ugv_lights/config/{robot_model}_animations.yaml**]: Path to a YAML file with a description of led configuration. This file includes definition of robot panels, virtual segments and default animations.
 - `controller_frequency` [*float*, default: **50.0**]: Frequency [Hz] at which the lights controller node will process animations.
-- `frame_keepalive_period` [*float*, default: **0.0**]: Time [s] after which an unchanged frame is published again, between **0.0** and **5.0**. Above 0 frames are otherwise published only when they change. **0** publishes every frame.
+- `frame_keepalive_period` [*float*, default: **0.0**]: Time [s] after which an unchanged frame is published again, between **0.0** and **5.0**. Above 0 frames are otherwise published only when they change. **0** publishes every frame. Set by the `lights_frame_keepalive_period` launch argument.
 - `user_led_animations_path` [*string*, default: **None**]: Path to a YAML file with a description of the user defined animations.
 
 ### LightsDriverNode

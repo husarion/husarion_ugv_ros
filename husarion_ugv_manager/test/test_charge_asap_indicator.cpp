@@ -78,3 +78,16 @@ int main(int argc, char ** argv)
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }
+
+TEST(TestChargeAsapIndicator, GovernsWithFreshDataAndReactions)
+{
+  ChargeAsapIndicator indicator;
+  EXPECT_FALSE(indicator.Governs(0));
+
+  indicator.SetProtection(kStateOk, true, 0);
+  EXPECT_TRUE(indicator.Governs(10 * kMs));
+  EXPECT_FALSE(indicator.Governs(ChargeAsapIndicator::kStaleNs + 1));
+
+  indicator.SetProtection(kStateOk, false, 0);
+  EXPECT_FALSE(indicator.Governs(10 * kMs));
+}

@@ -14,9 +14,15 @@
 
 #include "husarion_ugv_diagnostics/system_monitor_node.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <exception>
+#include <limits>
+#include <optional>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -36,6 +42,52 @@
 namespace husarion_ugv_diagnostics
 {
 
+std::vector<CpuTimes> ParseProcStat(const std::string & proc_stat)
+{
+  // Fields: user nice system idle iowait irq softirq steal guest guest_nice. guest and guest_nice
+  // are already included in user and nice, so they are not summed.
+  constexpr std::size_t kIdleField = 3;
+  constexpr std::size_t kSummedFields = 8;
+
+  std::vector<CpuTimes> cores;
+  std::istringstream stream(proc_stat);
+  std::string line;
+  while (std::getline(stream, line)) {
+    if (
+      line.rfind("cpu", 0) != 0 || line.size() < 4 ||
+      !std::isdigit(static_cast<unsigned char>(line[3]))) {
+      continue;
+    }
+
+    std::istringstream fields(line.substr(line.find(' ') + 1));
+    CpuTimes times{0, 0};
+    std::uint64_t value;
+    for (std::size_t i = 0; i < kSummedFields && fields >> value; ++i) {
+      if (i == kIdleField) {
+        times.idle = value;
+      }
+      times.total += value;
+    }
+    cores.push_back(times);
+  }
+
+  return cores;
+}
+
+std::optional<float> ComputeCoreUsage(const CpuTimes & previous, const CpuTimes & current)
+{
+  // iowait may decrease (proc_stat(5)), so the total can go backwards too.
+  if (current.total <= previous.total) {
+    return std::nullopt;
+  }
+
+  const auto total_delta = current.total - previous.total;
+  const auto idle_delta = std::min(
+    current.idle > previous.idle ? current.idle - previous.idle : 0, total_delta);
+
+  return 100.0f * static_cast<float>(total_delta - idle_delta) / static_cast<float>(total_delta);
+}
+
 SystemMonitorNode::SystemMonitorNode(
   const std::string & node_name, FilesystemInterface::SharedPtr filesystem,
   const rclcpp::NodeOptions & options)
@@ -49,6 +101,8 @@ SystemMonitorNode::SystemMonitorNode(
 
   system_status_publisher_ = this->create_publisher<husarion_ugv_msgs::msg::SystemStatus>(
     "system_status", 10);
+
+  last_status_ = GetSystemStatus();
 
   const auto timer_interval_ms = static_cast<long long>(1000.0 / params_.publish_frequency);
 
@@ -64,13 +118,13 @@ SystemMonitorNode::SystemMonitorNode(
 
 void SystemMonitorNode::TimerCallback()
 {
-  const auto status = GetSystemStatus();
-  auto message = SystemStatusToMessage(status);
+  last_status_ = GetSystemStatus();
+  auto message = SystemStatusToMessage(last_status_);
 
   system_status_publisher_->publish(message);
 }
 
-SystemStatus SystemMonitorNode::GetSystemStatus() const
+SystemStatus SystemMonitorNode::GetSystemStatus()
 {
   SystemStatus status;
 
@@ -83,11 +137,33 @@ SystemStatus SystemMonitorNode::GetSystemStatus() const
   return status;
 }
 
-std::vector<float> SystemMonitorNode::GetCoresUsages() const
+std::vector<float> SystemMonitorNode::GetCoresUsages()
 {
-  std::vector<float> loads = uprofile::getInstantCpuUsage();
+  std::vector<CpuTimes> cpu_times;
+  try {
+    cpu_times = ParseProcStat(filesystem_->ReadFile(kProcStatPath));
+  } catch (const std::exception & e) {
+    RCLCPP_ERROR_STREAM_THROTTLE(
+      this->get_logger(), *this->get_clock(), 5000,
+      "An exception occurred while reading CPU usage: " << e.what());
+    return {};
+  }
 
-  return loads;
+  // The first sample, or a core going on/offline, restarts from the counters since boot.
+  if (cpu_times.size() != last_cpu_times_.size()) {
+    last_cpu_times_.assign(cpu_times.size(), CpuTimes{0, 0});
+    last_core_usages_.assign(cpu_times.size(), 0.0f);
+  }
+
+  for (std::size_t i = 0; i < cpu_times.size(); ++i) {
+    const auto usage = ComputeCoreUsage(last_cpu_times_[i], cpu_times[i]);
+    if (usage) {
+      last_core_usages_[i] = husarion_ugv_utils::common_utilities::SetPrecision(*usage, 2);
+    }
+    last_cpu_times_[i] = cpu_times[i];
+  }
+
+  return last_core_usages_;
 }
 
 float SystemMonitorNode::GetCPUMeanUsage(const std::vector<float> & usages) const
@@ -96,14 +172,16 @@ float SystemMonitorNode::GetCPUMeanUsage(const std::vector<float> & usages) cons
     return std::numeric_limits<float>::quiet_NaN();
   }
 
-  std::for_each(usages.begin(), usages.end(), [](const float & usage) {
-    if (usage < 0.0 || usage > 100.0) {
-      throw std::invalid_argument{
-        "At least one CPU core exceeds the valid usage range [0.0, 100.0]."};
-    };
-  });
+  double sum = 0.0;
+  for (const auto usage : usages) {
+    if (usage < 0.0f || usage > 100.0f) {
+      RCLCPP_WARN_STREAM_THROTTLE(
+        this->get_logger(), *this->get_clock(), 5000,
+        "CPU core usage " << usage << " is outside [0.0, 100.0], clamping.");
+    }
+    sum += std::clamp(usage, 0.0f, 100.0f);
+  }
 
-  auto sum = std::accumulate(usages.begin(), usages.end(), 0.0);
   auto mean_usage = husarion_ugv_utils::common_utilities::SetPrecision(sum / usages.size(), 2);
 
   return mean_usage;
@@ -127,11 +205,18 @@ float SystemMonitorNode::GetCPUTemperature() const
 
 float SystemMonitorNode::GetRAMUsage() const
 {
-  int total = 0, free = 0, available = 0;
-  uprofile::getSystemMemory(total, available, free);
+  float ram_usage = std::numeric_limits<float>::quiet_NaN();
 
-  const auto ram_usage = husarion_ugv_utils::common_utilities::CountPercentage(
-    total - available, total);
+  try {
+    int total = 0, free = 0, available = 0;
+    uprofile::getSystemMemory(total, available, free);
+    ram_usage = husarion_ugv_utils::common_utilities::CountPercentage(total - available, total);
+  } catch (const std::exception & e) {
+    RCLCPP_ERROR_STREAM_THROTTLE(
+      this->get_logger(), *this->get_clock(), 5000,
+      "An exception occurred while reading RAM usage: " << e.what());
+  }
+
   return ram_usage;
 }
 
@@ -170,7 +255,7 @@ husarion_ugv_msgs::msg::SystemStatus SystemMonitorNode::SystemStatusToMessage(
 void SystemMonitorNode::DiagnoseSystem(diagnostic_updater::DiagnosticStatusWrapper & status)
 {
   params_ = param_listener_->get_params();
-  DiagnoseSystemStatus(GetSystemStatus(), status);
+  DiagnoseSystemStatus(last_status_, status);
 }
 
 void SystemMonitorNode::DiagnoseSystemStatus(

@@ -15,6 +15,7 @@
 #ifndef HUSARION_UGV_DIAGNOSTICS_HUSARION_UGV_DIAGNOSTICS_TYPES_HPP_
 #define HUSARION_UGV_DIAGNOSTICS_HUSARION_UGV_DIAGNOSTICS_TYPES_HPP_
 
+#include <cstdint>
 #include <vector>
 
 namespace husarion_ugv_diagnostics
@@ -33,6 +34,15 @@ struct SystemStatus
   float cpu_temperature;
   float ram_usage;
   float disk_usage;
+};
+
+/**
+ * @brief Cumulative time of a single CPU core read from /proc/stat, in USER_HZ ticks.
+ */
+struct CpuTimes
+{
+  std::uint64_t idle;
+  std::uint64_t total;
 };
 
 }  // namespace husarion_ugv_diagnostics

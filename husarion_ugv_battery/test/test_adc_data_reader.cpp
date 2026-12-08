@@ -88,9 +88,10 @@ TEST_F(TestADCDataReader, TestGetADCMeasurement)
   data = data_reader_->GetADCMeasurement(0, 100);
   EXPECT_FLOAT_EQ(0.1, data);
 
+  // The scale is cached after the first read.
   WriteNumberToFile<float>(0.5, scale_file_path_);
   data = data_reader_->GetADCMeasurement(0, 0);
-  EXPECT_FLOAT_EQ(0.1, data);
+  EXPECT_FLOAT_EQ(0.2, data);
 }
 
 // The battery publisher's warning shows these messages.
@@ -204,6 +205,35 @@ TEST_F(TestADCDataReader, ReadRetriedOnlyOnce)
   const auto error = GetADCMeasurementError(reader);
   EXPECT_NE(std::string::npos, error.find("Failed to read from file")) << error;
   EXPECT_EQ(2, read.calls);
+}
+
+TEST_F(TestADCDataReader, ScaleReadOnce)
+{
+  WriteNumberToFile<int>(1420, data_file_path_);
+  FailingRead read(0, EIO);
+  husarion_ugv_battery::ADCDataReader reader(testing::TempDir(), read.Function());
+
+  EXPECT_FLOAT_EQ(1.42, reader.GetADCMeasurement(0, 0));
+  EXPECT_FLOAT_EQ(1.42, reader.GetADCMeasurement(0, 0));
+  EXPECT_FLOAT_EQ(1.42, reader.GetADCMeasurement(0, 0));
+  // One scale read and three raw reads.
+  EXPECT_EQ(4, read.calls);
+}
+
+TEST_F(TestADCDataReader, ScaleReadAgainAfterReadError)
+{
+  WriteNumberToFile<int>(1420, data_file_path_);
+  // Call 3 is the raw read of the second measurement; ETIMEDOUT is not retried.
+  FailingRead read(1, ETIMEDOUT, 3);
+  husarion_ugv_battery::ADCDataReader reader(testing::TempDir(), read.Function());
+
+  EXPECT_FLOAT_EQ(1.42, reader.GetADCMeasurement(0, 0));
+  WriteNumberToFile<float>(0.5, scale_file_path_);
+  EXPECT_THROW(reader.GetADCMeasurement(0, 0), std::runtime_error);
+  EXPECT_EQ(3, read.calls);
+
+  EXPECT_FLOAT_EQ(0.71, reader.GetADCMeasurement(0, 0));
+  EXPECT_EQ(5, read.calls);
 }
 
 int main(int argc, char ** argv)

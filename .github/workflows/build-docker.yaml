@@ -14,7 +14,7 @@ on:
         type: string
         default: ''
       ros_distros:
-        description: JSON list of ROS distributions to build docker images for
+        description: JSON list of ROS distributions to build docker images for (development builds only)
         type: string
         default: '["jazzy", "lyrical"]'
       target_distro:
@@ -47,7 +47,7 @@ on:
         type: string
         default: ''
       ros_distros:
-        description: JSON list of ROS distributions to build docker images for
+        description: JSON list of ROS distributions to build docker images for (development builds only)
         type: string
         default: '["jazzy", "lyrical"]'
       target_distro:
@@ -75,7 +75,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ros_distro: ${{ fromJSON(inputs.ros_distros) }}
+        # A stable release promotes only target_distro.
+        ros_distro: ${{ fromJSON(inputs.build_type == 'stable' && format('["{0}"]', inputs.target_distro)
+          || inputs.ros_distros) }}
     runs-on: ubuntu-24.04-arm64
 
     steps:
@@ -106,7 +108,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ros_distro: ${{ fromJSON(inputs.ros_distros) }}
+        # A stable release promotes only target_distro.
+        ros_distro: ${{ fromJSON(inputs.build_type == 'stable' && format('["{0}"]', inputs.target_distro)
+          || inputs.ros_distros) }}
     runs-on: ubuntu-24.04
 
     steps:

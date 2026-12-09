@@ -178,6 +178,25 @@ def test_namespace_is_pushed_with_tf():
         assert "__ns:=/robot" in cmd, cmd
         assert "/tf:=tf" in cmd, cmd
         assert "/tf_static:=tf_static" in cmd, cmd
+    # tf_mode defaults to namespaced: no copy on the global /tf.
+    with pytest.raises(AssertionError):
+        find_node(commands, "tf_namespace_bridge")
+
+
+def test_prefixed_tf_mode_starts_bridge_outside_the_tf_remap():
+    commands = run_bringup({"namespace": "robot", "tf_mode": "prefixed"})
+    cmd = find_node(commands, "tf_namespace_bridge")
+    assert "__ns:=/robot" in cmd, cmd
+    # With the remap the bridge would publish its prefixed copy back on /robot/tf.
+    assert "/tf:=tf" not in cmd, cmd
+    assert "/tf_static:=tf_static" not in cmd, cmd
+    assert "/tf:=tf" in find_node(commands, "robot_state_publisher")
+
+
+def test_prefixed_tf_mode_without_namespace_starts_no_bridge():
+    commands = run_bringup({"tf_mode": "prefixed"})
+    with pytest.raises(AssertionError):
+        find_node(commands, "tf_namespace_bridge")
 
 
 if __name__ == "__main__":

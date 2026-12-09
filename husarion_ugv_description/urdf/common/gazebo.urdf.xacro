@@ -182,7 +182,7 @@
         <robot_base_frame>base_link</robot_base_frame>
         <odom_topic>${ns}odometry/ground_truth</odom_topic>
         <odom_covariance_topic>${ns}odometry/ground_truth_covariance</odom_covariance_topic>
-        <tf_topic>tf_gt</tf_topic>
+        <tf_topic>${ns}tf_gt</tf_topic>
         <odom_publish_frequency>50.0</odom_publish_frequency>
       </plugin>
     </gazebo>

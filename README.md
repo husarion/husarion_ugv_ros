@@ -83,7 +83,7 @@ ros2 launch husarion_ugv_gazebo simulation.launch.yaml
 - `namespaced` (default): only `/<namespace>/tf` and `/<namespace>/tf_static`. This is the layout Nav2 expects for several robots.
 - `prefixed`: in addition, [tf_namespace_bridge](https://github.com/husarion/tf_namespace_bridge) republishes them on the global `/tf` and `/tf_static` with `<namespace>/` prefixed frames, e.g. for one RViz over several robots. Only TF is prefixed: `frame_id` in sensor and odometry messages stays unprefixed. In simulation, `add_world_transform:=True` then connects the robots' trees in `world`.
 
-Without a namespace both modes are the same. On Panther and Lynx the driver runs without a namespace behind [ros2_airlock](https://github.com/husarion/ros2-airlock-release), which adds the robot namespace at its boundary: `tf.namespaced` gives `/<namespace>/tf` with these frames, `tf.merged` gives the global `/tf` with `<namespace>/` prefixed frames and also rewrites sensor headers, for one RViz over a fleet.
+Without a namespace both modes are the same. Only `bringup.launch.yaml` and `spawn_robot.launch.yaml` take `namespace`: the launch files of single packages (battery, lights, manager, localization, system monitor, teleop, controller) run in the namespace pushed by their caller, so started on their own they run without one. On Panther and Lynx the driver runs without a namespace behind [ros2_airlock](https://github.com/husarion/ros2-airlock-release), which adds the robot namespace at its boundary: `tf.namespaced` gives `/<namespace>/tf` with these frames, `tf.merged` gives the global `/tf` with `<namespace>/` prefixed frames and also rewrites sensor headers, for one RViz over a fleet.
 
 ### Launch Arguments
 

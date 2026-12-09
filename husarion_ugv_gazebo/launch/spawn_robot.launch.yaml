@@ -204,9 +204,6 @@ launch:
             file: $(find-pkg-share husarion_ugv_localization)/launch/localization.launch.yaml
 
         - include:
-            file: $(find-pkg-share husarion_components_gazebo)/launch/gz_components.launch.py
-
-        - include:
             file: $(find-pkg-share husarion_ugv_teleop)/launch/teleop.launch.yaml
 
         - include:
@@ -215,6 +212,20 @@ launch:
             arg:
               - name: namespace
                 value: ''
+
+  # Outside the pushed namespace: gz_components.launch.py puts its nodes in the robot namespace
+  # itself, and the manipulator launch files take it as relative, so a pushed namespace would be
+  # doubled (/<namespace>/<namespace>).
+  - group:
+      children:
+        - set_remap:
+            from: /tf
+            to: tf
+        - set_remap:
+            from: /tf_static
+            to: tf_static
+        - include:
+            file: $(find-pkg-share husarion_components_gazebo)/launch/gz_components.launch.py
 
   # Outside the /tf -> tf remap above: the bridge reads the namespaced tf and publishes on
   # the global /tf, which that remap would turn back into the namespaced tf.

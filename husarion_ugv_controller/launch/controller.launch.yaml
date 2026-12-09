@@ -192,6 +192,8 @@ launch:
         --param-file $(var controller_params_file)
         --param-file $(var controller_overlay_params_file)
         --controller-ros-args '-r /diagnostics:=diagnostics'
+        --controller-ros-args '-r /tf:=tf'
+        --controller-ros-args '-r /tf_static:=tf_static'
         --controller-ros-args '-r drive_controller/cmd_vel:=cmd_vel'
         --controller-ros-args '-r drive_controller/odom:=odometry/wheels'
         --controller-ros-args '-r drive_controller/transition_event:=drive_controller/_transition_event'
@@ -217,6 +219,8 @@ launch:
         --activate-as-group
         --param-file $(var controller_params_file)
         --controller-ros-args '-r /diagnostics:=diagnostics'
+        --controller-ros-args '-r /tf:=tf'
+        --controller-ros-args '-r /tf_static:=tf_static'
         --controller-ros-args '-r drive_controller/cmd_vel:=cmd_vel'
         --controller-ros-args '-r drive_controller/odom:=odometry/wheels'
         --controller-ros-args '-r drive_controller/transition_event:=drive_controller/_transition_event'

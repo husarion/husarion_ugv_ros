@@ -161,7 +161,7 @@ def test_common_dir_file_overrides_only_its_default(tmp_path):
         pathlib.Path(share, "config", "WH01_controller.yaml").read_text() + f"\n{marker}\n"
     )
     commands = run_bringup({"common_dir_path": str(common_dir)})
-    # ReplaceString hands ros2_control_node a namespaced copy, so the content tells the file.
+    # ros2_control_node gets a rendered copy, so the content tells the file.
     files = params_files(find_node(commands, "ros2_control_node"))
     assert any(marker in pathlib.Path(file).read_text() for file in files), files
     for cmd in commands:

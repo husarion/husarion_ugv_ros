@@ -4,6 +4,14 @@ Changelog for package husarion_ugv
 
 Forthcoming
 -----------
+* launch: ``bringup.launch.yaml`` and ``spawn_robot.launch.yaml`` push the robot namespace once and
+  remap ``/tf`` and ``/tf_static`` into it. Frames are no longer prefixed (``tf_prefix`` and
+  ``frame_prefix`` are gone, also from ``gps_localization`` and ``zero_velocity_detector``), the
+  launch files of single packages no longer take ``namespace``, and ``tf_gt`` moved into the robot
+  namespace. New ``tf_mode:=prefixed`` adds a copy of the TF on the global ``/tf`` with
+  ``<namespace>/`` prefixed frames (``tf_namespace_bridge``)
+* simulation: ``simulate_robot.launch.yaml`` is merged into ``spawn_robot.launch.yaml``, which starts
+  the robot's driver stack, RViz and teleoperation
 * driver config is read from the image, and a file in ``common_dir_path`` (``/config`` in the
   hardware image) overrides only the default it replaces. A missing file no longer stops the
   launch, and deleting an override restores the default

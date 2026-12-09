@@ -36,7 +36,6 @@
 #include "husarion_ugv_lights/led_components/led_segment.hpp"
 #include "husarion_ugv_lights/led_components/segment_converter.hpp"
 #include "husarion_ugv_lights/lights_controller_parameters.hpp"
-#include "husarion_ugv_utils/ros_utils.hpp"
 #include "husarion_ugv_utils/yaml_utils.hpp"
 
 namespace husarion_ugv_lights
@@ -277,8 +276,7 @@ void LightsControllerNode::PublishPanelFrame(const std::size_t channel)
   }
 
   ImageMsg::UniquePtr image(new ImageMsg);
-  image->header.frame_id = husarion_ugv_utils::ros::AddNamespaceToFrameID(
-    "lights_channel_" + std::to_string(channel) + "_link", std::string(this->get_namespace()));
+  image->header.frame_id = "lights_channel_" + std::to_string(channel) + "_link";
   image->header.stamp = now;
   image->encoding = "rgba8";
   image->height = 1;

@@ -89,9 +89,7 @@ void ZeroVelocityDetectorNode::TimerCallback()
 
   geometry_msgs::msg::TwistWithCovarianceStamped zero;
   zero.header.stamp = stamp;
-  zero.header.frame_id = params_.tf_prefix.empty()
-                           ? params_.base_link_frame
-                           : params_.tf_prefix + "/" + params_.base_link_frame;
+  zero.header.frame_id = params_.base_link_frame;
   for (const std::size_t i : {0, 7, 14, 21, 28, 35}) {
     zero.twist.covariance[i] = params_.zero_velocity_variance;
   }

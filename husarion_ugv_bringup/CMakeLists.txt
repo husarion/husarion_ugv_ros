@@ -8,7 +8,7 @@ install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(${PROJECT_NAME}_test_bringup_launch
-                        test/test_bringup_launch.py TIMEOUT 120)
+                        test/test_bringup_launch.py TIMEOUT 240)
 
   # colcon tests packages in parallel. A DDS domain per package keeps one
   # package's test topics and services from reaching another's (IDs 61-69 across

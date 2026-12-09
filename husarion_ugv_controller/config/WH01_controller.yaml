@@ -16,7 +16,7 @@
   imu_broadcaster:
     ros__parameters:
       sensor_name: <namespace>/imu
-      frame_id: <namespace>/imu_link
+      frame_id: imu_link
       # orientation_stddev: 4.3e-2 rad determined experimentally
       static_covariance_orientation: <static_covariance_orientation>
       # angular_velocity_stdev: 0.59 deg/s (0.01 rad/s) gyroscope white noise sigma, according to the manual
@@ -41,6 +41,7 @@
 
       publish_rate: 100.0
       odom_frame_id: odom
+      tf_frame_prefix_enable: false
       base_frame_id: base_link
       twist_covariance_diagonal: [5.4e-5, 5.4e-5, 0.0, 0.0, 0.0, 1.9e-4] # Values measured experimentally
 

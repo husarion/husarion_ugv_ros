@@ -13,11 +13,6 @@ launch:
         - value: FATAL
 
   - arg:
-      name: namespace
-      default: $(env ROBOT_NAMESPACE '')
-      description: Add namespace to all launched nodes
-
-  - arg:
       name: system_monitor_config_path
       default: $(find-pkg-share husarion_ugv_diagnostics)/config/system_monitor.yaml
       description: Specify the path to the system monitor configuration file.
@@ -31,7 +26,6 @@ launch:
       exec: system_monitor_node
       # No name: a launch name renames every node in the process, and it also runs
       # cmd_vel_source_monitor.
-      namespace: $(var namespace)
       param:
         - from: $(var system_monitor_config_path)
       remap:

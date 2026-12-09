@@ -19,3 +19,7 @@ repositories:
     type: git
     url: https://github.com/husarion/joy2twist.git
     version: 22322ff8c4b5b5483a3c5b444327a856a5ddf4be
+  tf_namespace_bridge:
+    type: git
+    url: https://github.com/husarion/tf_namespace_bridge.git
+    version: 24fb9d1631152240cd323f8a483db188500078dc

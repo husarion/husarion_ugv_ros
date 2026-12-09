@@ -50,6 +50,16 @@ launch:
             from: /tf_static
             to: tf_static
 
+        - include:
+            file: $(find-pkg-share husarion_ugv_description)/launch/load_urdf.launch.yaml
+
+        - include:
+            file: $(find-pkg-share husarion_ugv_description)/launch/rviz.launch.yaml
+            arg:
+              - name: namespace
+                value: ''
+
+        # After load_urdf, which sets use_sim_time for the nodes that follow.
         - node:
             pkg: joint_state_publisher
             exec: joint_state_publisher
@@ -59,12 +69,3 @@ launch:
             pkg: joint_state_publisher_gui
             exec: joint_state_publisher_gui
             if: $(var use_joint_state_publisher_gui)
-
-        - include:
-            file: $(find-pkg-share husarion_ugv_description)/launch/load_urdf.launch.yaml
-
-        - include:
-            file: $(find-pkg-share husarion_ugv_description)/launch/rviz.launch.yaml
-            arg:
-              - name: namespace
-                value: ''

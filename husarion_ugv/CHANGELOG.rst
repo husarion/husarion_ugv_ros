@@ -16,7 +16,10 @@ Forthcoming
   messages stays unprefixed (ros2_airlock ``tf.merged`` also rewrites them). Further breaking
   changes: ros2_control hardware names lose the namespace (``panther_system``, ``imu``), RViz no
   longer renders ``<namespace>`` in a user ``rviz_config``, and a ``namespace:=`` passed to the
-  launch files of single packages is ignored
+  launch files of single packages is ignored. Exceptions: ``controller.launch.yaml`` and
+  ``load_urdf.launch.yaml`` still take ``namespace`` to render the URDF and configs, and
+  ``rviz.launch.yaml``, ``nmea_navsat.launch.yaml`` and ``visualize_fake_robot.launch.yaml`` still
+  take and push it
 * simulation: ``simulate_robot.launch.yaml`` is merged into ``spawn_robot.launch.yaml``, which starts
   the robot's driver stack, RViz and teleoperation
 * driver config is read from the image, and a file in ``common_dir_path`` (``/config`` in the

@@ -69,7 +69,6 @@ private:
     robot_localization::srv::ToLL::Response::SharedPtr response);
   void DiagnoseHeading(diagnostic_updater::DiagnosticStatusWrapper & status);
   std::optional<Point2> LeverArm(const std::string & fix_frame);
-  std::string Prefixed(const std::string & frame) const;
 
   std::shared_ptr<gps_localization::ParamListener> param_listener_;
   gps_localization::Params params_;

@@ -100,6 +100,8 @@ def test_spawner_passes_remappings_to_controllers():
     ros_args = spawner_args(commands, "--controller-ros-args")
     assert "-r drive_controller/odom:=odometry/wheels" in ros_args
     assert "-r imu_broadcaster/imu:=imu/data" in ros_args
+    assert "-r /tf:=tf" in ros_args
+    assert "-r /tf_static:=tf_static" in ros_args
 
 
 def test_overlay_is_loaded_after_the_controller_config(tmp_path):
@@ -111,7 +113,7 @@ def test_overlay_is_loaded_after_the_controller_config(tmp_path):
         "      thread_priority: 60\n"
         "  imu_broadcaster:\n"
         "    ros__parameters:\n"
-        "      frame_id: <namespace>/imu_link\n"
+        "      sensor_name: <namespace>/imu\n"
     )
     return_code, commands = run_controller_launch(
         {"controller_overlay_config_path": str(overlay), "namespace": "robot"}
@@ -122,10 +124,10 @@ def test_overlay_is_loaded_after_the_controller_config(tmp_path):
     assert "drive_controller:" in read(params_files[0])
     loaded_overlay = read(params_files[1])
     assert "thread_priority: 60" in loaded_overlay
-    assert "frame_id: robot/imu_link" in loaded_overlay
+    assert "sensor_name: robot/imu" in loaded_overlay
     spawner_params_files = spawner_args(commands, "--param-file")
     assert len(spawner_params_files) == 2, spawner_params_files
-    assert "frame_id: robot/imu_link" in read(spawner_params_files[1])
+    assert "sensor_name: robot/imu" in read(spawner_params_files[1])
 
 
 def test_overlay_nested_under_the_namespace_reaches_the_spawner(tmp_path):
@@ -134,7 +136,7 @@ def test_overlay_nested_under_the_namespace_reaches_the_spawner(tmp_path):
         "/robot:\n"
         "  imu_broadcaster:\n"
         "    ros__parameters:\n"
-        "      frame_id: <namespace>/imu_link\n"
+        "      sensor_name: <namespace>/imu\n"
     )
     return_code, commands = run_controller_launch(
         {"controller_overlay_config_path": str(overlay), "namespace": "robot"}
@@ -144,7 +146,7 @@ def test_overlay_nested_under_the_namespace_reaches_the_spawner(tmp_path):
     assert len(spawner_params_files) == 2, spawner_params_files
     loaded_overlay = read(spawner_params_files[1])
     assert "/robot/imu_broadcaster:" in loaded_overlay
-    assert "frame_id: robot/imu_link" in loaded_overlay
+    assert "sensor_name: robot/imu" in loaded_overlay
     assert control_node_params_files(commands)[1] == spawner_params_files[1]
 
 

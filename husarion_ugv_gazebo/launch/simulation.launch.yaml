@@ -18,17 +18,7 @@ launch:
   - arg:
       name: namespace
       default: $(env ROBOT_NAMESPACE '')
-      description: Add namespace to all launched nodes.
-
-  - arg:
-      name: use_rviz
-      default: 'True'
-      description: Run RViz simultaneously.
-      choice:
-        - value: 'True'
-        - value: 'true'
-        - value: 'False'
-        - value: 'false'
+      description: Robot namespace, also substituted for {namespace} in the gz GUI config.
 
   - set_use_sim_time:
       value: true
@@ -52,11 +42,4 @@ launch:
           value: $(var gz_bridge_config_path)
 
   - include:
-      file: $(find-pkg-share husarion_ugv_gazebo)/launch/simulate_robot.launch.yaml
-
-  - include:
-      file: $(find-pkg-share husarion_ugv_description)/launch/rviz.launch.yaml
-      if: $(var use_rviz)
-
-  - include:
-      file: $(find-pkg-share husarion_ugv_teleop)/launch/teleop.launch.yaml
+      file: $(find-pkg-share husarion_ugv_gazebo)/launch/spawn_robot.launch.yaml

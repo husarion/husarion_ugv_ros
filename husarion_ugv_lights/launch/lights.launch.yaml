@@ -18,11 +18,6 @@ launch:
         - value: FATAL
 
   - arg:
-      name: namespace
-      default: $(env ROBOT_NAMESPACE '')
-      description: Add namespace to all launched nodes.
-
-  - arg:
       name: robot_model
       default: $(env ROBOT_MODEL_NAME panther)
       description: Specify robot model.
@@ -76,7 +71,7 @@ launch:
       pkg: rclcpp_components
       exec: component_container
       name: lights_container
-      namespace: $(var namespace)
+      namespace: ''
       on_exit: shutdown
       args: >
         --ros-args
@@ -87,7 +82,6 @@ launch:
         - pkg: husarion_ugv_lights
           plugin: husarion_ugv_lights::LightsDriverNode
           name: lights_driver
-          namespace: $(var namespace)
           unless: $(var use_sim)
           remap:
             - from: /diagnostics
@@ -100,7 +94,6 @@ launch:
         - pkg: husarion_ugv_lights
           plugin: husarion_ugv_lights::LightsControllerNode
           name: lights_controller
-          namespace: $(var namespace)
           param:
             - name: animations_config_path
               value: $(var animations_config_path)

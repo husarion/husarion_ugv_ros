@@ -45,6 +45,8 @@
           <remapping>imu_broadcaster/transition_event:=imu_broadcaster/_transition_event</remapping>
           <remapping>joint_state_broadcaster/transition_event:=joint_state_broadcaster/_transition_event</remapping>
           <remapping>twist_mux_controller/transition_event:=twist_mux_controller/_transition_event</remapping>
+          <remapping>/tf:=tf</remapping>
+          <remapping>/tf_static:=tf_static</remapping>
         </ros>
       </plugin>
     </gazebo>
@@ -177,10 +179,10 @@
         filename="gz-sim-odometry-publisher-system"
         name="gz::sim::systems::OdometryPublisher">
         <odom_frame>world</odom_frame>
-        <robot_base_frame>${ns}base_link</robot_base_frame>
+        <robot_base_frame>base_link</robot_base_frame>
         <odom_topic>${ns}odometry/ground_truth</odom_topic>
         <odom_covariance_topic>${ns}odometry/ground_truth_covariance</odom_covariance_topic>
-        <tf_topic>tf_gt</tf_topic>
+        <tf_topic>${ns}tf_gt</tf_topic>
         <odom_publish_frequency>50.0</odom_publish_frequency>
       </plugin>
     </gazebo>

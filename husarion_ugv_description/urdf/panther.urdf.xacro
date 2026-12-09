@@ -39,6 +39,7 @@
       components_config_path="${components_config_path_property}"
       namespace="$(arg namespace)"
       use_sim="$(arg use_sim)"
+      use_tf_prefix="false"
     />
   </xacro:unless>
 </robot>

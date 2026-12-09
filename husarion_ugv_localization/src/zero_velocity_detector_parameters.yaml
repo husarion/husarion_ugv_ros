@@ -3,7 +3,7 @@ zero_velocity_detector:
     type: string
     read_only: true
     default_value: base_link
-    description: Frame of the published zero twist, without the namespace prefix.
+    description: Frame of the published zero twist.
   data_timeout_s:
     type: double
     read_only: true
@@ -40,11 +40,6 @@ zero_velocity_detector:
     default_value: 50.0
     description: Rate of localization/zero_velocity while stationary [Hz].
     validation: {gt<>: [0.0]}
-  tf_prefix:
-    type: string
-    read_only: true
-    default_value: ''
-    description: Namespace prepended to base_link_frame, matching the filters' tf_prefix.
   zero_velocity_variance:
     type: double
     read_only: true

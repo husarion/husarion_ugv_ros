@@ -161,7 +161,7 @@ def test_common_dir_file_overrides_only_its_default(tmp_path):
         pathlib.Path(share, "config", "WH01_controller.yaml").read_text() + f"\n{marker}\n"
     )
     commands = run_bringup({"common_dir_path": str(common_dir)})
-    # ReplaceString hands ros2_control_node a namespaced copy, so the content tells the file.
+    # ros2_control_node gets a rendered copy, so the content tells the file.
     files = params_files(find_node(commands, "ros2_control_node"))
     assert any(marker in pathlib.Path(file).read_text() for file in files), files
     for cmd in commands:
@@ -169,6 +169,34 @@ def test_common_dir_file_overrides_only_its_default(tmp_path):
             str(common_dir) in arg and arg != str(override) and str(override) not in arg
             for arg in cmd
         ), cmd
+
+
+def test_namespace_is_pushed_with_tf():
+    commands = run_bringup({"namespace": "robot"})
+    for name in ["robot_state_publisher", "ros2_control_node", "battery_driver", "ekf_filter"]:
+        cmd = find_node(commands, name)
+        assert "__ns:=/robot" in cmd, cmd
+        assert "/tf:=tf" in cmd, cmd
+        assert "/tf_static:=tf_static" in cmd, cmd
+    # tf_mode defaults to namespaced: no copy on the global /tf.
+    with pytest.raises(AssertionError):
+        find_node(commands, "tf_namespace_bridge")
+
+
+def test_prefixed_tf_mode_starts_bridge_outside_the_tf_remap():
+    commands = run_bringup({"namespace": "robot", "tf_mode": "prefixed"})
+    cmd = find_node(commands, "tf_namespace_bridge")
+    assert "__ns:=/robot" in cmd, cmd
+    # With the remap the bridge would publish its prefixed copy back on /robot/tf.
+    assert "/tf:=tf" not in cmd, cmd
+    assert "/tf_static:=tf_static" not in cmd, cmd
+    assert "/tf:=tf" in find_node(commands, "robot_state_publisher")
+
+
+def test_prefixed_tf_mode_without_namespace_starts_no_bridge():
+    commands = run_bringup({"tf_mode": "prefixed"})
+    with pytest.raises(AssertionError):
+        find_node(commands, "tf_namespace_bridge")
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@
   <exec_depend>husarion_ugv_utils</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>tf_namespace_bridge</exec_depend>
 
   <test_depend>ament_cmake_pytest</test_depend>
   <test_depend>launch</test_depend>

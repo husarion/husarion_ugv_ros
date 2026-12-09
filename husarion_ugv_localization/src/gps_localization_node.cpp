@@ -127,7 +127,7 @@ void GpsLocalizationNode::GlobalOdomCallback(const nav_msgs::msg::Odometry::Shar
 
   sensor_msgs::msg::NavSatFix fix;
   fix.header.stamp = odom->header.stamp;
-  fix.header.frame_id = Prefixed(params_.base_link_frame);
+  fix.header.frame_id = params_.base_link_frame;
   fix.status.status = sensor_msgs::msg::NavSatStatus::STATUS_FIX;
   fix.status.service = sensor_msgs::msg::NavSatStatus::SERVICE_GPS;
   geo_frame_->ToLatLon(
@@ -255,7 +255,7 @@ geometry_msgs::msg::PoseWithCovarianceStamped GpsLocalizationNode::CurrentGlobal
 
   geometry_msgs::msg::PoseWithCovarianceStamped pose;
   pose.header.stamp = now();
-  pose.header.frame_id = Prefixed(params_.map_frame);
+  pose.header.frame_id = params_.map_frame;
   pose.pose.pose.position.x = map_pose.x;
   pose.pose.pose.position.y = map_pose.y;
   pose.pose.pose.orientation.z = std::sin(map_pose.yaw / 2.0);
@@ -302,8 +302,8 @@ void GpsLocalizationNode::PublishGpsOdometry(
 
   nav_msgs::msg::Odometry odom;
   odom.header.stamp = fix.header.stamp;
-  odom.header.frame_id = Prefixed(params_.map_frame);
-  odom.child_frame_id = Prefixed(params_.base_link_frame);
+  odom.header.frame_id = params_.map_frame;
+  odom.child_frame_id = params_.base_link_frame;
   odom.pose.pose.position.x = antenna.x - lever_map.x;
   odom.pose.pose.position.y = antenna.y - lever_map.y;
   odom.pose.pose.orientation.w = 1.0;
@@ -325,7 +325,7 @@ void GpsLocalizationNode::PublishGpsOdometry(
 
 std::optional<Point2> GpsLocalizationNode::LeverArm(const std::string & fix_frame)
 {
-  const std::string base_link = Prefixed(params_.base_link_frame);
+  const std::string base_link = params_.base_link_frame;
   if (fix_frame.empty() || fix_frame == base_link) {
     return Point2{0.0, 0.0};
   }
@@ -390,11 +390,6 @@ void GpsLocalizationNode::DiagnoseHeading(diagnostic_updater::DiagnosticStatusWr
   status.add("baseline_m", last_result_.baseline);
   status.add("residual_rms_m", last_result_.residual_rms);
   status.add("yaw_stddev_deg", last_result_.rotation_stddev * kRadToDeg);
-}
-
-std::string GpsLocalizationNode::Prefixed(const std::string & frame) const
-{
-  return params_.tf_prefix.empty() ? frame : params_.tf_prefix + "/" + frame;
 }
 
 }  // namespace husarion_ugv_localization

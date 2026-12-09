@@ -10,6 +10,13 @@ Forthcoming
   launch files of single packages no longer take ``namespace``, and ``tf_gt`` moved into the robot
   namespace. New ``tf_mode:=prefixed`` adds a copy of the TF on the global ``/tf`` with
   ``<namespace>/`` prefixed frames (``tf_namespace_bridge``)
+* migration for robots with a namespace: by default nothing is published on the global ``/tf``
+  anymore, so tools and configs that use ``<namespace>/base_link`` on ``/tf`` get no transforms.
+  ``tf_mode:=prefixed`` restores the prefixed global TF only; ``frame_id`` in sensor and odometry
+  messages stays unprefixed (ros2_airlock ``tf.merged`` also rewrites them). Further breaking
+  changes: ros2_control hardware names lose the namespace (``panther_system``, ``imu``), RViz no
+  longer renders ``<namespace>`` in a user ``rviz_config``, and a ``namespace:=`` passed to the
+  launch files of single packages is ignored
 * simulation: ``simulate_robot.launch.yaml`` is merged into ``spawn_robot.launch.yaml``, which starts
   the robot's driver stack, RViz and teleoperation
 * driver config is read from the image, and a file in ``common_dir_path`` (``/config`` in the

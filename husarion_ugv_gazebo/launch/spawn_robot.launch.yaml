@@ -129,7 +129,7 @@ launch:
 
   - let:
       name: ns_slash
-      value: $(eval "'$(var namespace)' + '/' if '$(var namespace)' else ''")
+      value: $(eval "'$(var namespace)'.strip('/') + '/' if '$(var namespace)'.strip('/') else ''")
 
   # gz topic names are not affected by push_ros_namespace, so the bridge config keeps full names.
   - let:

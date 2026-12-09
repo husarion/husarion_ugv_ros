@@ -62,7 +62,7 @@ launch:
 
   - let:
       name: use_tf_namespace_bridge
-      value: $(eval "'$(var tf_mode)' == 'prefixed' and '$(var namespace)' != '' and '$(var hw_config_correct)'.lower() == 'true'")
+      value: $(eval "'$(var tf_mode)' == 'prefixed' and '$(var namespace)' != '' and '$(var hw_config_correct)'.lower() in ('true', '1')")
 
   - let:
       name: system_build_version

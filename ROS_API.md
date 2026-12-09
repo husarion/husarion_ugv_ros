@@ -21,7 +21,7 @@ The graph below represents Husarion UVG ROS system. Some topics and services hav
 
 Below is information about the physical robot API. For the simulation, topics and services are identical to the physical robot, but due to certain limitations, not all interfaces are present in the simulation.
 
-All nodes, topics and services live in the robot namespace (`namespace` launch argument, `ROBOT_NAMESPACE` by default), including `tf` and `tf_static`. TF frame names are not prefixed (`base_link`, `odom`). A global `/tf` with prefixed frames for several robots comes from the airlock's `tf.merged` mode, not from the driver.
+All nodes, topics and services live in the robot namespace (`namespace` launch argument, `ROBOT_NAMESPACE` by default), including `tf` and `tf_static`. TF frame names are not prefixed (`base_link`, `odom`). With `tf_mode:=prefixed` and a namespace, `/tf` and `/tf_static` also carry a copy with `<namespace>/` prefixed frames (TF only, sensor headers are not rewritten); the airlock's `tf.merged` mode does the same and also rewrites sensor headers.
 
 | Symbol | Meaning                         |
 | ------ | ------------------------------- |

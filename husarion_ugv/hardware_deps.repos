@@ -19,3 +19,7 @@ repositories:
     type: git
     url: https://github.com/pal-robotics/pal_statistics
     version: 2.8.2
+  tf_namespace_bridge:
+    type: git
+    url: https://github.com/husarion/tf_namespace_bridge.git
+    version: 41881734bfa63443e5d0e4c0e2b3d8459bfb713f

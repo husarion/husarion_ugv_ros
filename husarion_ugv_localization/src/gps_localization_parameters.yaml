@@ -2,7 +2,7 @@ gps_localization:
   base_link_frame:
     type: string
     default_value: base_link
-    description: Robot frame, without the namespace prefix. The antenna lever arm is read from TF base_link -> fix frame_id.
+    description: Robot frame. The antenna lever arm is read from TF base_link -> fix frame_id.
   filtered_gps_period_s:
     type: double
     default_value: 0.2
@@ -20,7 +20,7 @@ gps_localization:
   map_frame:
     type: string
     default_value: map
-    description: Frame of the global filter, without the namespace prefix.
+    description: Frame of the global filter.
   max_fix_stddev_m:
     type: double
     default_value: 10.0
@@ -46,7 +46,3 @@ gps_localization:
     default_value: 20.0
     description: Distance the robot must travel inside the window before the heading is set [m].
     validation: {gt<>: [0.0]}
-  tf_prefix:
-    type: string
-    default_value: ''
-    description: Namespace prepended to base_link_frame and map_frame, matching the filters' tf_prefix.

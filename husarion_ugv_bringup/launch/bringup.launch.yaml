@@ -45,9 +45,24 @@ launch:
       default: $(env ROBOT_NAMESPACE '')
       description: Namespace of all launched nodes and of their tf and tf_static topics.
 
+  - arg:
+      name: tf_mode
+      default: namespaced
+      description: |
+        Form of the robot's TF. Frame names are never prefixed in the robot's own topics.
+        - 'namespaced' tf and tf_static in the robot namespace, frames without a prefix.
+        - 'prefixed' the same, plus a copy on the global /tf and /tf_static with frames prefixed by the namespace (tf_namespace_bridge), e.g. for one RViz over several robots. Only TF is prefixed, frame_id in sensor messages is not. Has no effect without a namespace.
+      choice:
+        - value: namespaced
+        - value: prefixed
+
   - let:
       name: hw_config_correct
       value: $(env ROBOT_HW_CONFIG_CORRECT false)
+
+  - let:
+      name: use_tf_namespace_bridge
+      value: $(eval "'$(var tf_mode)' == 'prefixed' and '$(var namespace)' != '' and '$(var hw_config_correct)'.lower() == 'true'")
 
   - let:
       name: system_build_version
@@ -115,3 +130,15 @@ launch:
                   unless: $(var disable_manager)
               - include:
                   file: $(find-pkg-share husarion_ugv_localization)/launch/localization.launch.yaml
+
+  # Outside the /tf -> tf remap above: the bridge reads the namespaced tf and publishes on
+  # the global /tf, which that remap would turn back into the namespaced tf.
+  - group:
+      if: $(var use_tf_namespace_bridge)
+      children:
+        - push_ros_namespace:
+            namespace: $(var namespace)
+        - node:
+            pkg: tf_namespace_bridge
+            exec: tf_namespace_bridge
+            name: tf_namespace_bridge

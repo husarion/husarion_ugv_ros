@@ -4,8 +4,8 @@ launch:
   - arg:
       name: add_world_transform
       default: 'False'
-      description: Adds a world frame that connects the tf trees of individual robots (useful
-        when running multiple robots).
+      description: Add world -> odom at the spawn pose. With tf_mode:=prefixed it connects the
+        prefixed TF trees of several robots on the global /tf.
       choice:
         - value: 'True'
         - value: 'true'
@@ -54,6 +54,21 @@ launch:
       name: namespace
       default: $(env ROBOT_NAMESPACE '')
       description: Robot namespace, pushed for every node of this robot.
+
+  - arg:
+      name: tf_mode
+      default: namespaced
+      description: |
+        Form of the robot's TF. Frame names are never prefixed in the robot's own topics.
+        - 'namespaced' tf and tf_static in the robot namespace, frames without a prefix.
+        - 'prefixed' the same, plus a copy on the global /tf and /tf_static with frames prefixed by the namespace (tf_namespace_bridge), e.g. for one RViz over several robots. Only TF is prefixed, frame_id in sensor messages is not. Has no effect without a namespace.
+      choice:
+        - value: namespaced
+        - value: prefixed
+
+  - let:
+      name: use_tf_namespace_bridge
+      value: $(eval "'$(var tf_mode)' == 'prefixed' and '$(var namespace)' != ''")
 
   - arg:
       name: robot_model
@@ -201,17 +216,66 @@ launch:
               - name: namespace
                 value: ''
 
-  - node:
-      pkg: tf2_ros
-      exec: static_transform_publisher
-      name: static_tf_publisher
-      if: $(var add_world_transform)
-      args: >
-        --x $(var x)
-        --y $(var y)
-        --z $(var z)
-        --roll $(var roll)
-        --pitch $(var pitch)
-        --yaw $(var yaw)
-        --frame-id world
-        --child-frame-id $(var ns_slash)odom
+  # Outside the /tf -> tf remap above: the bridge reads the namespaced tf and publishes on
+  # the global /tf, which that remap would turn back into the namespaced tf.
+  - group:
+      if: $(var use_tf_namespace_bridge)
+      children:
+        - push_ros_namespace:
+            namespace: $(var namespace)
+        - node:
+            pkg: tf_namespace_bridge
+            exec: tf_namespace_bridge
+            name: tf_namespace_bridge
+
+  # world -> odom places the robot's TF tree at its spawn pose. With the namespaced TF it goes to
+  # the robot's own tf_static, with the prefixed TF to the global one, where it joins the robots'
+  # prefixed trees.
+  - let:
+      name: world_tf_namespaced
+      value: $(eval "'$(var add_world_transform)' in ('True', 'true') and not $(var use_tf_namespace_bridge)")
+  - let:
+      name: world_tf_prefixed
+      value: $(eval "'$(var add_world_transform)' in ('True', 'true') and $(var use_tf_namespace_bridge)")
+
+  - group:
+      if: $(var world_tf_namespaced)
+      children:
+        - push_ros_namespace:
+            namespace: $(var namespace)
+        - set_remap:
+            from: /tf_static
+            to: tf_static
+        - node:
+            pkg: tf2_ros
+            exec: static_transform_publisher
+            name: static_tf_publisher
+            args: >
+              --x $(var x)
+              --y $(var y)
+              --z $(var z)
+              --roll $(var roll)
+              --pitch $(var pitch)
+              --yaw $(var yaw)
+              --frame-id world
+              --child-frame-id odom
+
+  - group:
+      if: $(var world_tf_prefixed)
+      children:
+        # No /tf_static remap: this transform goes to the global tf_static.
+        - push_ros_namespace:
+            namespace: $(var namespace)
+        - node:
+            pkg: tf2_ros
+            exec: static_transform_publisher
+            name: static_tf_publisher
+            args: >
+              --x $(var x)
+              --y $(var y)
+              --z $(var z)
+              --roll $(var roll)
+              --pitch $(var pitch)
+              --yaw $(var yaw)
+              --frame-id world
+              --child-frame-id $(var ns_slash)odom

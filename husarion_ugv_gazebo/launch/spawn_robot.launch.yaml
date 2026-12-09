@@ -68,7 +68,7 @@ launch:
 
   - let:
       name: use_tf_namespace_bridge
-      value: $(eval "'$(var tf_mode)' == 'prefixed' and '$(var namespace)' != ''")
+      value: $(eval "'$(var tf_mode)' == 'prefixed' and '$(var namespace)'.strip('/') != ''")
 
   - arg:
       name: robot_model

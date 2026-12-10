@@ -122,9 +122,10 @@ SystemROSInterface::SystemROSInterface(
 
 SystemROSInterface::~SystemROSInterface()
 {
+  // Stop first: a shutdown between removing the callback and stopping would not stop the executor.
+  StopExecutor();
   node_->get_node_base_interface()->get_context()->remove_pre_shutdown_callback(
     pre_shutdown_callback_handle_);
-  StopExecutor();
   executor_.reset();
 
   realtime_driver_state_publisher_.reset();

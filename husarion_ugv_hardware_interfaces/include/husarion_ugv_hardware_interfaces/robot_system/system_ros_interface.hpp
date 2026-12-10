@@ -20,8 +20,10 @@
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <future>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -327,6 +329,9 @@ public:
   }
 
 protected:
+  // Cancels the executor and joins its thread. Safe to call more than once and from two threads.
+  void StopExecutor();
+
   /**
    * @brief Updates the IOState message and indicates whether its state has changed.
    *
@@ -371,6 +376,9 @@ protected:
   std::unordered_map<unsigned, rclcpp::CallbackGroup::SharedPtr> callback_groups_;
   rclcpp::executors::MultiThreadedExecutor::UniquePtr executor_;
   std::thread executor_thread_;
+  std::future<void> executor_stopped_;
+  std::mutex executor_stop_mutex_;
+  rclcpp::PreShutdownCallbackHandle pre_shutdown_callback_handle_;
 
   rclcpp::Publisher<RobotDriverStateMsg>::SharedPtr driver_state_publisher_;
   std::unique_ptr<realtime_tools::RealtimePublisher<RobotDriverStateMsg>>

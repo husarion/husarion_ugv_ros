@@ -14,6 +14,8 @@
 
 #include "husarion_ugv_hardware_interfaces/robot_system/system_ros_interface.hpp"
 
+#include <chrono>
+#include <future>
 #include <memory>
 #include <string>
 #include <thread>
@@ -82,7 +84,20 @@ SystemROSInterface::SystemROSInterface(
   executor_ = std::make_unique<rclcpp::executors::MultiThreadedExecutor>();
   executor_->add_node(node_);
 
-  executor_thread_ = std::thread([this]() { executor_->spin(); });
+  std::promise<void> executor_stopped;
+  executor_stopped_ = executor_stopped.get_future();
+  executor_thread_ = std::thread([this, stopped = std::move(executor_stopped)]() mutable {
+    executor_->spin();
+    stopped.set_value();
+  });
+
+  // Stop the executor before rclcpp::shutdown() invalidates the context. The executor creates the
+  // callback groups' guard conditions when it collects the node's entities, and doing that on a
+  // shut down context throws in the executor thread, which terminates the process. Ctrl+C right
+  // after start hit this, and so did the tests, which shut down right after configuring.
+  pre_shutdown_callback_handle_ =
+    node_->get_node_base_interface()->get_context()->add_pre_shutdown_callback(
+      [this]() { StopExecutor(); });
 
   driver_state_publisher_ = node_->create_publisher<RobotDriverStateMsg>(
     "hardware/robot_driver_state", 5);
@@ -107,15 +122,10 @@ SystemROSInterface::SystemROSInterface(
 
 SystemROSInterface::~SystemROSInterface()
 {
-  if (executor_) {
-    executor_->cancel();
-
-    if (executor_thread_.joinable()) {
-      executor_thread_.join();
-    }
-
-    executor_.reset();
-  }
+  node_->get_node_base_interface()->get_context()->remove_pre_shutdown_callback(
+    pre_shutdown_callback_handle_);
+  StopExecutor();
+  executor_.reset();
 
   realtime_driver_state_publisher_.reset();
   driver_state_publisher_.reset();
@@ -143,6 +153,21 @@ void SystemROSInterface::UpdateMsgErrorFlags(const DriverNames name, const Drive
     data.GetRuntimeError(RoboteqDriver::kChannel1).GetMessage();
   driver_state_named.state.channel_2_motor_runtime_error =
     data.GetRuntimeError(RoboteqDriver::kChannel2).GetMessage();
+}
+
+void SystemROSInterface::StopExecutor()
+{
+  // Called from rclcpp::shutdown() and from the destructor, possibly at the same time.
+  std::lock_guard<std::mutex> lock(executor_stop_mutex_);
+  if (!executor_thread_.joinable()) {
+    return;
+  }
+  // A cancel() that comes before the thread enters spin() is lost, and spin() then never returns.
+  // Under load the thread can start late, so cancel until it has stopped.
+  do {
+    executor_->cancel();
+  } while (executor_stopped_.wait_for(std::chrono::milliseconds(10)) != std::future_status::ready);
+  executor_thread_.join();
 }
 
 void SystemROSInterface::UpdateMsgDriversStates(

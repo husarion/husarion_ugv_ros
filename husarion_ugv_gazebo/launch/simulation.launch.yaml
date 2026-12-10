@@ -11,9 +11,9 @@ launch:
       description: Run simulation with specific GUI layout.
 
   - arg:
-      name: gz_bridge_config_path
+      name: gz_sim_bridge_config_path
       default: $(find-pkg-share husarion_ugv_gazebo)/config/gz_bridge.yaml
-      description: Path to the parameter_bridge configuration file (world bridge).
+      description: Path to the parameter_bridge configuration file of the world (clock).
 
   - arg:
       name: namespace
@@ -36,10 +36,10 @@ launch:
   - node:
       pkg: ros_gz_bridge
       exec: parameter_bridge
-      name: gz_bridge
+      name: gz_sim_bridge
       param:
         - name: config_file
-          value: $(var gz_bridge_config_path)
+          value: $(var gz_sim_bridge_config_path)
 
   - include:
       file: $(find-pkg-share husarion_ugv_gazebo)/launch/spawn_robot.launch.yaml

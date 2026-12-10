@@ -13,8 +13,13 @@ on:
         description: Branch name to checkout to. Will default to workflow ref name if not provided.
         type: string
         default: ''
+      ros_distros:
+        description: JSON list of ROS distributions to build docker images for (development builds only)
+        type: string
+        default: '["jazzy", "lyrical"]'
       target_distro:
-        description: ROS distribution to build docker image for (eg. jazzy)
+        description: In case of "stable" release specify the ROS distro of the existing docker image (eg.
+          jazzy)
         type: string
         default: jazzy
       target_release:
@@ -41,6 +46,10 @@ on:
         description: Branch name to checkout to. Will default to workflow ref name if not provided.
         type: string
         default: ''
+      ros_distros:
+        description: JSON list of ROS distributions to build docker images for (development builds only)
+        type: string
+        default: '["jazzy", "lyrical"]'
       target_distro:
         description: In case of "stable" release specify the ROS distro of the existing docker image (eg.
           jazzy)
@@ -62,6 +71,13 @@ env:
 
 jobs:
   build-husarion-ugv:
+    name: husarion-ugv (${{ matrix.ros_distro }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # A stable release promotes only target_distro.
+        ros_distro: ${{ fromJSON(inputs.build_type == 'stable' && format('["{0}"]', inputs.target_distro)
+          || inputs.ros_distros) }}
     runs-on: ubuntu-24.04-arm64
 
     steps:
@@ -80,7 +96,7 @@ jobs:
           dockerfile: ./docker/Dockerfile.hardware
           repo_name: husarion-ugv
           build_type: ${{ inputs.build_type }}
-          ros_distro: ${{ inputs.target_distro }}
+          ros_distro: ${{ matrix.ros_distro }}
           platforms: linux/arm64
           # variables important only for stable release
           target_distro: ${{ inputs.target_distro }}
@@ -88,6 +104,13 @@ jobs:
           target_date: ${{ inputs.target_date }}
 
   build-husarion-ugv-gazebo:
+    name: husarion-ugv-gazebo (${{ matrix.ros_distro }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # A stable release promotes only target_distro.
+        ros_distro: ${{ fromJSON(inputs.build_type == 'stable' && format('["{0}"]', inputs.target_distro)
+          || inputs.ros_distros) }}
     runs-on: ubuntu-24.04
 
     steps:
@@ -106,7 +129,7 @@ jobs:
           dockerfile: ./docker/Dockerfile.simulation
           repo_name: husarion-ugv-gazebo
           build_type: ${{ inputs.build_type }}
-          ros_distro: ${{ inputs.target_distro }}
+          ros_distro: ${{ matrix.ros_distro }}
           platforms: linux/amd64
           # variables important only for stable release
           target_distro: ${{ inputs.target_distro }}

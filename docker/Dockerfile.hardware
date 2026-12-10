@@ -1,9 +1,13 @@
+# Selects the base below: jazzy or lyrical.
+ARG ROS_DISTRO=jazzy
+
 # husarion/ros ships the held patched Fast DDS and the RMWs. Pinned by digest so the driver shares
-# its layers with the other images on the robot.
-ARG ROS_BASE=husarion/ros:jazzy-ros-core-20261128@sha256:1770b75142a8e996e1bb54e02bfae12e0a22cda7f734248f441adbb2b61272bd
+# its layers with the other images on the robot. BuildKit pulls only the base of the chosen distro.
+FROM husarion/ros:jazzy-ros-core-20261128@sha256:1770b75142a8e996e1bb54e02bfae12e0a22cda7f734248f441adbb2b61272bd AS base-jazzy
+FROM husarion/ros:lyrical-ros-core-20261128@sha256:2318ee71c1225fc439087b0b5ac5101c4b0867940a4b208b8a660009e3f71e8c AS base-lyrical
 
 # BuildKit is needed for the RUN --mount below (buildx, or Docker 23 and newer).
-FROM ${ROS_BASE} AS base
+FROM base-${ROS_DISTRO} AS base
 
 SHELL ["/bin/bash", "-c"]
 
@@ -134,7 +138,9 @@ RUN entrypoint=$(ls /*_entrypoint.sh) && \
         { previous = $0 } \
         END { exit !marker || bad }' "${entrypoint}" && \
     # A package installed by this Dockerfile must not have replaced the base's patched Fast DDS.
-    apt-mark showhold | grep -qx "ros-${ROS_DISTRO}-fastrtps" && \
-    dpkg-query -W -f='${Version}' "ros-${ROS_DISTRO}-fastrtps" | grep -q '+husarion' && \
-    dpkg --verify "ros-${ROS_DISTRO}-fastrtps" && \
+    # Jazzy ships it as ros-jazzy-fastrtps, later distros as ros-<distro>-fastdds.
+    fastdds=$(apt-mark showhold | grep -xE "ros-${ROS_DISTRO}-fast(rtps|dds)") && \
+    test "$(echo "${fastdds}" | wc -l)" = 1 && \
+    dpkg-query -W -f='${Version}' "${fastdds}" | grep -q '+husarion' && \
+    dpkg --verify "${fastdds}" && \
     test "$(find / -xdev \( -name 'libfastrtps.so*' -o -name 'libfastdds.so*' \) -type f -not -path "/opt/ros/${ROS_DISTRO}/lib/*" | wc -l)" = 0

@@ -1,6 +1,7 @@
 ARG ROS_DISTRO=jazzy
 
-FROM husarnet/ros:${ROS_DISTRO}-ros-core
+# husarnet/ros has no lyrical image, husarion/ros has both distros.
+FROM husarion/ros:${ROS_DISTRO}-ros-core
 
 ARG BUILD_TEST=OFF
 
@@ -34,3 +35,6 @@ RUN apt-get update  && \
     apt-get autoremove -y && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
+
+# Replaces the base's entrypoint, which only sources /opt/ros.
+COPY --chmod=755 docker/utils/simulation_entrypoint.sh /ros_entrypoint.sh

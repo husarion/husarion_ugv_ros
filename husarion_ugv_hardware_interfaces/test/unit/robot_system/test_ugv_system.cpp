@@ -12,9 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <unistd.h>
+
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <future>
 #include <memory>
@@ -107,6 +111,8 @@ public:
   {
     return mock_e_stop_;
   }
+
+  void CallResetEStop() { ResetEStop(); }
 
   bool HasSystemROSInterface() const { return system_ros_interface_ != nullptr; }
   bool HasEStop() const { return e_stop_ != nullptr; }
@@ -921,6 +927,126 @@ TEST_F(TestUGVSystem, DiagnoseEStopLatchedByUVP)
   EXPECT_THAT(status.message, ::testing::HasSubstr("undervoltage"));
 
   rclcpp::shutdown();
+}
+
+class TestUGVSystemEStopResetFlags : public TestUGVSystem
+{
+protected:
+  void SetUp() override
+  {
+    std::string pattern = (std::filesystem::temp_directory_path() / "estop_flags_XXXXXX").string();
+    ASSERT_NE(mkdtemp(pattern.data()), nullptr);
+    dir_ = pattern;
+    hardware_info_.hardware_parameters["e_stop_reset_flags_dir"] = dir_.string();
+  }
+
+  void TearDown() override { std::filesystem::remove_all(dir_); }
+
+  void Write(const std::string & name, const std::string & content)
+  {
+    std::ofstream file(dir_ / name);
+    file << content;
+  }
+
+  void ConfigureActive()
+  {
+    ASSERT_EQ(ugv_system_->on_init(hardware_info_), hardware_interface::CallbackReturn::SUCCESS);
+    ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+    ugv_system_->set_lifecycle_state(
+      rclcpp_lifecycle::State(lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, "test_active"));
+  }
+
+  std::filesystem::path dir_;
+};
+
+TEST_F(TestUGVSystemEStopResetFlags, InhibitRefusesBeforeTouchingTheEStop)
+{
+  rclcpp::init(0, nullptr);
+  ConfigureActive();
+  Write("estop-reset-inhibit", "robot is being serviced\n");
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(0);
+  try {
+    ugv_system_->CallResetEStop();
+    ADD_FAILURE() << "the reset was not refused";
+  } catch (const std::runtime_error & e) {
+    EXPECT_STREQ(e.what(), "E-stop reset refused: robot is being serviced");
+  }
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystemEStopResetFlags, InhibitIsCheckedBeforeTheLifecycleState)
+{
+  ASSERT_EQ(ugv_system_->on_init(hardware_info_), hardware_interface::CallbackReturn::SUCCESS);
+  Write("estop-reset-inhibit", "locked\n");
+
+  try {
+    ugv_system_->CallResetEStop();
+    ADD_FAILURE() << "the reset was not refused";
+  } catch (const std::runtime_error & e) {
+    EXPECT_STREQ(e.what(), "E-stop reset refused: locked");
+  }
+}
+
+TEST_F(TestUGVSystemEStopResetFlags, RequiredPermission)
+{
+  rclcpp::init(0, nullptr);
+  hardware_info_.hardware_parameters["e_stop_reset_require_allow_file"] = "true";
+  ConfigureActive();
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(0);
+  EXPECT_THROW(ugv_system_->CallResetEStop(), std::runtime_error);
+  ::testing::Mock::VerifyAndClearExpectations(ugv_system_->GetMockEStop().get());
+
+  Write("estop-reset-allowed", "");
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(1);
+  EXPECT_NO_THROW(ugv_system_->CallResetEStop());
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystemEStopResetFlags, NoFilesWithoutRequireResets)
+{
+  rclcpp::init(0, nullptr);
+  ConfigureActive();
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(1);
+  EXPECT_NO_THROW(ugv_system_->CallResetEStop());
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, EStopResetFlagsOffByDefault)
+{
+  rclcpp::init(0, nullptr);
+  ASSERT_EQ(ugv_system_->on_init(hardware_info_), hardware_interface::CallbackReturn::SUCCESS);
+  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  ugv_system_->set_lifecycle_state(
+    rclcpp_lifecycle::State(lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, "test_active"));
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(1);
+  EXPECT_NO_THROW(ugv_system_->CallResetEStop());
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, EStopResetRequireAllowFileNeedsADirectory)
+{
+  auto hardware_info = hardware_info_;
+  hardware_info.hardware_parameters["e_stop_reset_require_allow_file"] = "true";
+  EXPECT_EQ(ugv_system_->on_init(hardware_info), hardware_interface::CallbackReturn::ERROR);
+
+  hardware_info.hardware_parameters["e_stop_reset_flags_dir"] = "";
+  EXPECT_EQ(ugv_system_->on_init(hardware_info), hardware_interface::CallbackReturn::ERROR);
+}
+
+TEST_F(TestUGVSystem, EStopResetRequireAllowFileRejectsOtherValues)
+{
+  auto hardware_info = hardware_info_;
+  hardware_info.hardware_parameters["e_stop_reset_flags_dir"] = "/tmp";
+  hardware_info.hardware_parameters["e_stop_reset_require_allow_file"] = "yes";
+  EXPECT_EQ(ugv_system_->on_init(hardware_info), hardware_interface::CallbackReturn::ERROR);
 }
 
 TEST_F(TestUGVSystem, CANopenOptInsOffByDefault)

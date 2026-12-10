@@ -26,7 +26,9 @@
             limit_tpdo_rates:=false
             canopen_resync_watchdog:=false
             canopen_resync_watchdog_timeout_s:=30
-            uvp_enable:=false">
+            uvp_enable:=false
+            e_stop_reset_flags_dir:=''
+            e_stop_reset_require_allow_file:=false">
 
     <xacro:if value="${use_sim}">
       <xacro:property name="imu_xyz" value="-0.195 0.010 0.085" />
@@ -142,6 +144,12 @@
           <param name="gpio_monitor_cpu">${gpio_monitor_cpu}</param>
           <xacro:if value="${uvp_enable}">
             <param name="uvp_enable">true</param>
+          </xacro:if>
+          <xacro:if value="${e_stop_reset_flags_dir != ''}">
+            <param name="e_stop_reset_flags_dir">${e_stop_reset_flags_dir}</param>
+          </xacro:if>
+          <xacro:if value="${e_stop_reset_require_allow_file}">
+            <param name="e_stop_reset_require_allow_file">true</param>
           </xacro:if>
         </xacro:unless>
       </hardware>

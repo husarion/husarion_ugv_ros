@@ -36,7 +36,7 @@ Earlier versions named the tasks `system errors` and `system status`, keyed the 
 - `hardware/aux_power_enable` [*std_srvs/SetBool*]: Enables or disables AUX power.
 - `hardware/charger_enable` [*std_srvs/SetBool*]: Enables or disables charger.
 - `hardware/digital_power_enable` [*std_srvs/SetBool*]: Enables or disables digital power.
-- `hardware/e_stop_reset` [*std_srvs/Trigger*]: Resets E-stop.
+- `hardware/e_stop_reset` [*std_srvs/Trigger*]: Resets E-stop. With `e_stop_reset_flags_dir` the reset can be refused, see [E-stop reset flags](#e-stop-reset-flags).
 - `hardware/e_stop_trigger` [*std_srvs/Trigger*]: Triggers E-stop.
 - `hardware/fan_enable` [*std_srvs/SetBool*]: Enables or disables fan.
 - `hardware/led_control_enable` [*std_srvs/SetBool*]: Enables or disables SBC (Single Board Computer) control over the LEDs.
@@ -98,6 +98,11 @@ Battery undervoltage protection
 
 - `uvp_enable` [*bool*, default: **unset**]: Present only when the protection is enabled (the `uvp_enable` launch argument), so the robot description is unchanged without it. In `STOP` mode the system then latches the e-stop at a UVP trip reported on `battery/protection`, and after any release of the e-stop while UVP is latched it latches it again when the drive window ends. It never releases the e-stop itself. The "E-stop" diagnostic task shows UVP as the cause, the drive window and an ERROR when the protection data is stale. See [Battery Undervoltage Protection](../husarion_ugv_manager/CONFIGURATION.md#battery-undervoltage-protection-uvp).
 
+E-stop reset flags
+
+- `e_stop_reset_flags_dir` [*string*, default: **unset**]: Directory of files, written by the host, that can inhibit or permit the software e-stop reset, see [E-stop reset flags](#e-stop-reset-flags). Present only when set (the `e_stop_reset_flags_dir` launch argument), so the robot description is unchanged without it.
+- `e_stop_reset_require_allow_file` [*bool*, default: **false**]: Refuse the reset unless the permission file exists. Needs `e_stop_reset_flags_dir`, the system fails to initialize without it. Set it with the launch argument of the same name.
+
 PantherSystem additional CAN settings
 
 - `front_driver_can_id` [*int*, default: **1**]: CAN ID defined in the properties of Roboteq (set as in [canopen_configuration.yaml](./config/canopen_configuration.yaml)).
@@ -109,6 +114,16 @@ LynxSystem additional CAN settings
 
 > [!CAUTION]
 > `max_write_pdo_cmds_errors_count`, `max_read_pdo_motor_states_errors_count`, `max_read_pdo_driver_state_errors_count`, `sdo_operation_timeout`, `pdo_motor_states_timeout_ms` and `pdo_driver_state_timeout_ms` are safety-critical parameters, they should be changed only in very specific cases, be sure that you know how they work and be really cautious when changing them.
+
+#### E-stop reset flags
+
+A host can block the software e-stop reset, for example while it changes something on the robot, without stopping the driver. Set `e_stop_reset_flags_dir` to a directory the host writes. Every `hardware/e_stop_reset` call then checks the files in it before it does anything else:
+
+- `estop-reset-inhibit` exists: the reset is refused. The first line of the file is the reason, returned in the service response message after `E-stop reset refused: `, without control characters and cut to 200 bytes. An empty first line gives a generic reason. The inhibit wins over the permission file.
+- `e_stop_reset_require_allow_file` is set and `estop-reset-allowed` does not exist: the reset is refused. A host that never wrote the directory then keeps the e-stop latched.
+- Otherwise the reset goes on as without the directory.
+
+The files are read on every call, so the host can create and remove them while the driver runs. A file that exists but cannot be read still refuses the reset, and so does a directory that cannot be checked. Without `e_stop_reset_require_allow_file` a missing directory allows the reset. Only the software reset is checked: the flags never trigger the e-stop, and an e-stop that is already released stays released.
 
 ### PhidgetImuSensor
 

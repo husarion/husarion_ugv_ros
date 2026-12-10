@@ -215,6 +215,30 @@ def generate_launch_description():
         choices=["True", "true", "False", "false"],
     )
 
+    e_stop_reset_flags_dir = LaunchConfiguration("e_stop_reset_flags_dir")
+    declare_e_stop_reset_flags_dir_arg = DeclareLaunchArgument(
+        "e_stop_reset_flags_dir",
+        default_value="",
+        description=(
+            "Directory of files, written by the host, that can inhibit or permit the software"
+            " e-stop reset: estop-reset-inhibit refuses it with its first line as the reason,"
+            " estop-reset-allowed permits it when e_stop_reset_require_allow_file is set. Empty"
+            " turns the check off"
+        ),
+    )
+
+    e_stop_reset_require_allow_file = LaunchConfiguration("e_stop_reset_require_allow_file")
+    declare_e_stop_reset_require_allow_file_arg = DeclareLaunchArgument(
+        "e_stop_reset_require_allow_file",
+        default_value="False",
+        description=(
+            "Refuse the software e-stop reset unless estop-reset-allowed exists in"
+            " e_stop_reset_flags_dir, so a host that never wrote the directory keeps the e-stop"
+            " latched"
+        ),
+        choices=["True", "true", "False", "false"],
+    )
+
     wheel_type = LaunchConfiguration("wheel_type")
     controller_config_path = LaunchConfiguration("controller_config_path")
     declare_controller_config_path_arg = DeclareLaunchArgument(
@@ -305,6 +329,8 @@ def generate_launch_description():
             "canopen_resync_watchdog": canopen_resync_watchdog,
             "canopen_resync_watchdog_timeout_s": canopen_resync_watchdog_timeout_s,
             "uvp_enable": uvp_enable,
+            "e_stop_reset_flags_dir": e_stop_reset_flags_dir,
+            "e_stop_reset_require_allow_file": e_stop_reset_require_allow_file,
         }.items(),
     )
 
@@ -445,6 +471,8 @@ def generate_launch_description():
         declare_canopen_resync_watchdog_arg,
         declare_canopen_resync_watchdog_timeout_s_arg,
         declare_uvp_enable_arg,
+        declare_e_stop_reset_flags_dir_arg,
+        declare_e_stop_reset_require_allow_file_arg,
         declare_wheel_type_arg,  # wheel_type is used by controller_config_path
         declare_controller_config_path_arg,
         declare_controller_params_overlay_path_arg,

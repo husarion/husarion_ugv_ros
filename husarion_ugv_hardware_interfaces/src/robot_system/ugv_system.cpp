@@ -37,6 +37,7 @@
 #include <hardware_interface/types/hardware_interface_type_values.hpp>
 #include <rclcpp/logging.hpp>
 
+#include "husarion_ugv_hardware_interfaces/robot_system/e_stop_reset_flags.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/panther_robot_driver.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/system_ros_interface.hpp"
 #include "husarion_ugv_hardware_interfaces/utils.hpp"
@@ -69,6 +70,7 @@ CallbackReturn UGVSystem::on_init(const hardware_interface::HardwareInfo & hardw
     ReadRTThreadPriorities();
     ReadInitializationActivationAttempts();
     ReadUVPSettings();
+    ReadEStopResetFlagsSettings();
     ReadParametersAndCreateRoboteqErrorFilter();
     ReadDriverStatesUpdateFrequency();
   } catch (const std::invalid_argument & e) {
@@ -674,6 +676,14 @@ void UGVSystem::TriggerEStopServiceCall()
 
 void UGVSystem::ResetEStop()
 {
+  // Checked first, so a refused reset never touches the e-stop or the torque state. The service
+  // wrapper logs the message and returns it to the caller.
+  const auto flags = CheckEStopResetFlags(
+    e_stop_reset_flags_dir_, e_stop_reset_require_allow_file_);
+  if (!flags.allowed) {
+    throw std::runtime_error(flags.reason);
+  }
+
   const auto lifecycle_state = this->get_lifecycle_state().id();
 
   if (lifecycle_state != lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
@@ -891,6 +901,38 @@ void UGVSystem::ReadUVPSettings()
   const auto it = info_.hardware_parameters.find("uvp_enable");
   uvp_enable_ = it != info_.hardware_parameters.end() &&
                 (it->second == "true" || it->second == "True" || it->second == "1");
+}
+
+void UGVSystem::ReadEStopResetFlagsSettings()
+{
+  // Both are absent from the robot description unless set, like uvp_enable.
+  const auto dir_it = info_.hardware_parameters.find("e_stop_reset_flags_dir");
+  e_stop_reset_flags_dir_ = dir_it != info_.hardware_parameters.end() ? dir_it->second : "";
+
+  e_stop_reset_require_allow_file_ = false;
+  const auto require_it = info_.hardware_parameters.find("e_stop_reset_require_allow_file");
+  if (require_it != info_.hardware_parameters.end()) {
+    const auto & value = require_it->second;
+    if (value == "true" || value == "True" || value == "1") {
+      e_stop_reset_require_allow_file_ = true;
+    } else if (value != "false" && value != "False" && value != "0") {
+      throw std::invalid_argument(
+        "e_stop_reset_require_allow_file must be true or false, got '" + value + "'");
+    }
+  }
+
+  if (e_stop_reset_require_allow_file_ && e_stop_reset_flags_dir_.empty()) {
+    throw std::invalid_argument(
+      "e_stop_reset_require_allow_file needs e_stop_reset_flags_dir, the directory that holds "
+      "the reset permission file");
+  }
+
+  if (!e_stop_reset_flags_dir_.empty()) {
+    RCLCPP_INFO_STREAM(
+      logger_, "E-stop reset checks the files in "
+                 << e_stop_reset_flags_dir_
+                 << (e_stop_reset_require_allow_file_ ? ", a permission file is required." : "."));
+  }
 }
 
 void UGVSystem::ConfigureUVP()

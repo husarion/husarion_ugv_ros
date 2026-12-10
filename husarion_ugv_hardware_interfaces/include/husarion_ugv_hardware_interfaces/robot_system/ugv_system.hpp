@@ -102,6 +102,7 @@ protected:
   virtual void ReadCANopenSettingsDriverCANIDs() = 0;
 
   void ReadUVPSettings();
+  void ReadEStopResetFlagsSettings();
   void ReadInitializationActivationAttempts();
   void ReadParametersAndCreateRoboteqErrorFilter();
   void ReadDriverStatesUpdateFrequency();
@@ -255,6 +256,10 @@ protected:
   rclcpp::Duration driver_states_update_period_{0, 0};
 
   bool uvp_enable_ = false;
+
+  // Files that inhibit or permit the e-stop reset, see CheckEStopResetFlags. Empty is no check.
+  std::string e_stop_reset_flags_dir_;
+  bool e_stop_reset_require_allow_file_ = false;
   std::unique_ptr<UvpEStopGuard> uvp_guard_;
   // Written by the protection subscription, read by the control loop without blocking it.
   realtime_tools::RealtimeBuffer<UvpProtectionInput> uvp_input_;

@@ -28,6 +28,8 @@
   <xacro:arg name="canopen_resync_watchdog" default="false" />
   <xacro:arg name="canopen_resync_watchdog_timeout_s" default="30" />
   <xacro:arg name="uvp_enable" default="false" />
+  <xacro:arg name="e_stop_reset_flags_dir" default="" />
+  <xacro:arg name="e_stop_reset_require_allow_file" default="false" />
 
   <xacro:include filename="$(find husarion_ugv_description)/urdf/panther/panther_macro.urdf.xacro" ns="husarion" />
   <xacro:husarion.panther_robot
@@ -54,7 +56,9 @@
     limit_tpdo_rates="$(arg limit_tpdo_rates)"
     canopen_resync_watchdog="$(arg canopen_resync_watchdog)"
     canopen_resync_watchdog_timeout_s="$(arg canopen_resync_watchdog_timeout_s)"
-    uvp_enable="$(arg uvp_enable)" />
+    uvp_enable="$(arg uvp_enable)"
+    e_stop_reset_flags_dir="$(arg e_stop_reset_flags_dir)"
+    e_stop_reset_require_allow_file="$(arg e_stop_reset_require_allow_file)" />
 
   <xacro:arg name="components_config_path" default="$(find husarion_ugv_description)/config/components.yaml" />
   <xacro:property name="components_config_path_property" value="$(arg components_config_path)" />

@@ -64,6 +64,7 @@ add_library(
   src/robot_system/robot_driver/roboteq_robot_driver.cpp
   src/robot_system/robot_driver/lynx_robot_driver.cpp
   src/robot_system/robot_driver/panther_robot_driver.cpp
+  src/robot_system/e_stop_reset_flags.cpp
   src/robot_system/system_e_stop.cpp
   src/robot_system/system_ros_interface.cpp
   src/robot_system/lynx_system.cpp
@@ -160,6 +161,11 @@ if(BUILD_TESTING)
     test/unit/robot_system/test_uvp_e_stop_guard.cpp
     src/robot_system/uvp_e_stop_guard.cpp)
 
+  ament_add_gtest(
+    ${PROJECT_NAME}_test_e_stop_reset_flags
+    test/unit/robot_system/test_e_stop_reset_flags.cpp
+    src/robot_system/e_stop_reset_flags.cpp)
+
   ament_add_gmock(
     ${PROJECT_NAME}_test_ugv_system
     test/unit/robot_system/test_ugv_system.cpp
@@ -170,6 +176,7 @@ if(BUILD_TESTING)
     src/robot_system/robot_driver/roboteq_error_filter.cpp
     src/robot_system/system_ros_interface.cpp
     src/robot_system/ugv_system.cpp
+    src/robot_system/e_stop_reset_flags.cpp
     src/robot_system/uvp_e_stop_guard.cpp
     src/utils.cpp)
   target_include_directories(
@@ -204,6 +211,7 @@ if(BUILD_TESTING)
     src/robot_system/system_ros_interface.cpp
     src/robot_system/lynx_system.cpp
     src/robot_system/ugv_system.cpp
+    src/robot_system/e_stop_reset_flags.cpp
     src/robot_system/uvp_e_stop_guard.cpp
     src/utils.cpp)
   set_tests_properties(${PROJECT_NAME}_test_lynx_system PROPERTIES TIMEOUT 120)
@@ -239,6 +247,7 @@ if(BUILD_TESTING)
     src/robot_system/system_ros_interface.cpp
     src/robot_system/panther_system.cpp
     src/robot_system/ugv_system.cpp
+    src/robot_system/e_stop_reset_flags.cpp
     src/robot_system/uvp_e_stop_guard.cpp
     src/utils.cpp)
   set_tests_properties(${PROJECT_NAME}_test_panther_system PROPERTIES TIMEOUT

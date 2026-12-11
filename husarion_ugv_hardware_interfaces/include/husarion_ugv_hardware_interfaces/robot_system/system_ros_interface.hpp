@@ -378,6 +378,7 @@ protected:
   std::thread executor_thread_;
   std::future<void> executor_stopped_;
   std::mutex executor_stop_mutex_;
+  bool executor_stop_requested_ = false;
   rclcpp::PreShutdownCallbackHandle pre_shutdown_callback_handle_;
 
   rclcpp::Publisher<RobotDriverStateMsg>::SharedPtr driver_state_publisher_;

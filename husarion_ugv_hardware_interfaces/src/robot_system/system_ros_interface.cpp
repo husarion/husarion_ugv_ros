@@ -84,20 +84,27 @@ SystemROSInterface::SystemROSInterface(
   executor_ = std::make_unique<rclcpp::executors::MultiThreadedExecutor>();
   executor_->add_node(node_);
 
-  std::promise<void> executor_stopped;
-  executor_stopped_ = executor_stopped.get_future();
-  executor_thread_ = std::thread([this, stopped = std::move(executor_stopped)]() mutable {
-    executor_->spin();
-    stopped.set_value();
-  });
-
   // Stop the executor before rclcpp::shutdown() invalidates the context. The executor creates the
   // callback groups' guard conditions when it collects the node's entities, and doing that on a
   // shut down context throws in the executor thread, which terminates the process. Ctrl+C right
   // after start hit this, and so did the tests, which shut down right after configuring.
+  // Registered before the thread starts, so a shutdown that begins meanwhile keeps it from
+  // starting.
   pre_shutdown_callback_handle_ =
     node_->get_node_base_interface()->get_context()->add_pre_shutdown_callback(
       [this]() { StopExecutor(); });
+
+  {
+    std::lock_guard<std::mutex> lock(executor_stop_mutex_);
+    if (!executor_stop_requested_) {
+      std::promise<void> executor_stopped;
+      executor_stopped_ = executor_stopped.get_future();
+      executor_thread_ = std::thread([this, stopped = std::move(executor_stopped)]() mutable {
+        executor_->spin();
+        stopped.set_value();
+      });
+    }
+  }
 
   driver_state_publisher_ = node_->create_publisher<RobotDriverStateMsg>(
     "hardware/robot_driver_state", 5);
@@ -160,6 +167,7 @@ void SystemROSInterface::StopExecutor()
 {
   // Called from rclcpp::shutdown() and from the destructor, possibly at the same time.
   std::lock_guard<std::mutex> lock(executor_stop_mutex_);
+  executor_stop_requested_ = true;
   if (!executor_thread_.joinable()) {
     return;
   }

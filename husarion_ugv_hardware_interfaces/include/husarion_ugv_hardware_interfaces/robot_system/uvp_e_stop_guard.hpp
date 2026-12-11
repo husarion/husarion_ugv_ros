@@ -32,8 +32,8 @@ struct UvpProtectionInput
   std::uint8_t state = 0;
   std::uint8_t mode = 0;
   bool reactions_enabled = false;
-  float drive_window_s = 120.0f;
-  std::uint8_t drive_windows = 3;
+  float drive_window_s = 300.0f;
+  std::uint8_t drive_windows = 1;
   std::uint32_t trip_id = 0;
   std::int64_t trip_stamp_ns = 0;
 
@@ -48,9 +48,9 @@ struct UvpProtectionInput
  *
  * Triggers the e-stop once per trip. While the trip lasts, any release of the e-stop - a reset
  * service call or whatever else released it - opens a drive window, and the e-stop is triggered
- * again when the window ends. Releasing it again opens a new window, up to drive_windows windows
- * per trip; a release after the last window is latched again at once. The guard only ever triggers
- * the e-stop: releasing it stays with the reset service and its checks.
+ * again when the window ends. Only the first drive_windows releases of a trip open a window
+ * (BatteryProtection.DRIVE_WINDOWS); a release after the last window is latched again at once. The
+ * guard only ever triggers the e-stop: releasing it stays with the reset service and its checks.
  *
  * Run from the control loop, which reads the e-stop every cycle and so sees every release. All
  * state the diagnostics read is atomic.
@@ -58,12 +58,12 @@ struct UvpProtectionInput
 class UvpEStopGuard
 {
 public:
-  // The battery driver's bounds for uvp.drive_window_s. The topic is not trusted: a window that is
-  // not a finite positive number falls back to the default, and a longer one is capped.
-  static constexpr double kDefaultDriveWindowS = 120.0;
+  // Copies of BatteryProtection DRIVE_WINDOW_S and DRIVE_WINDOWS, tied to them by static_asserts in
+  // ugv_system.cpp. An input window that is not a finite positive number falls back to the default
+  // and a longer one is capped; zero windows mean the default, more than the maximum the maximum.
+  static constexpr double kDefaultDriveWindowS = 300.0;
   static constexpr double kMaxDriveWindowS = 300.0;
-  // The same for uvp.drive_windows: zero means the default, more than the maximum the maximum.
-  static constexpr std::uint8_t kDefaultDriveWindows = 3;
+  static constexpr std::uint8_t kDefaultDriveWindows = 1;
   static constexpr std::uint8_t kMaxDriveWindows = 10;
 
   static std::int64_t DriveWindowNs(const float drive_window_s);

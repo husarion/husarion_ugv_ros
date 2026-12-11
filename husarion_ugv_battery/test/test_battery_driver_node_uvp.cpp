@@ -205,12 +205,9 @@ TEST_F(TestBatteryNodeUvpSingle, TripsOnLowReads)
   EXPECT_EQ(1u, battery_driver_node_->count_publishers("/test_battery/battery/protection"));
   EXPECT_TRUE(protection_->reactions_enabled);
   EXPECT_EQ(BatteryProtectionMsg::MODE_STOP, protection_->mode);
-  EXPECT_FLOAT_EQ(33.0f, protection_->uvp_threshold);
-  EXPECT_FLOAT_EQ(34.3f, protection_->charge_asap_threshold);
+  EXPECT_FLOAT_EQ(32.5f, protection_->uvp_threshold);
+  EXPECT_FLOAT_EQ(33.8f, protection_->charge_asap_threshold);
   EXPECT_EQ("default", protection_->threshold_source);
-  EXPECT_FLOAT_EQ(5.0f, protection_->stop_timeout_min);
-  EXPECT_FLOAT_EQ(120.0f, protection_->drive_window_s);
-  EXPECT_EQ(3u, protection_->drive_windows);
   EXPECT_FLOAT_EQ(10.0f, protection_->shutdown_hosts_timeout_s);
   ASSERT_EQ(1u, protection_->battery_states.size());
   EXPECT_EQ(0u, protection_->trip_id);
@@ -268,16 +265,15 @@ public:
   }
 };
 
-TEST_F(TestBatteryNodeUvpParam, OverrideAndReactionsOffWarn)
+TEST_F(TestBatteryNodeUvpParam, RemovedThresholdIgnoredAndLegacyReactionsOff)
 {
   Subscribe(battery_driver_node_);
-  // 35.06 V is above the overridden charge ASAP threshold of 33.5 V.
   ASSERT_TRUE(WaitForProtection(
     battery_driver_node_,
     [](const BatteryProtectionMsg & msg) { return msg.state == BatteryProtectionMsg::STATE_OK; },
     std::chrono::seconds(5)));
-  EXPECT_EQ("param", protection_->threshold_source);
-  EXPECT_FLOAT_EQ(33.0f, protection_->uvp_threshold);
+  EXPECT_EQ("default", protection_->threshold_source);
+  EXPECT_FLOAT_EQ(32.5f, protection_->uvp_threshold);
   EXPECT_FALSE(protection_->reactions_enabled);
   EXPECT_EQ("UVP reactions disabled by configuration", protection_->reactions_disabled_reason);
 
@@ -290,7 +286,7 @@ TEST_F(TestBatteryNodeUvpParam, OverrideAndReactionsOffWarn)
 
   WriteNumberToFile<int>(kRawVoltageOk, device1_path_ / "in_voltage0_raw");
   ASSERT_TRUE(WaitForDiagnostic(battery_driver_node_, std::chrono::seconds(3)));
-  EXPECT_EQ("param", ValueOf(*protection_status_, "Threshold source"));
+  EXPECT_EQ("default", ValueOf(*protection_status_, "Threshold source"));
   EXPECT_EQ("UVP reactions disabled by configuration", ValueOf(*protection_status_, "Reactions"));
 }
 
@@ -303,14 +299,13 @@ public:
   }
 };
 
-TEST_F(TestBatteryNodeUvpInvalidParam, InvalidParamIsAnErrorNotACrash)
+TEST_F(TestBatteryNodeUvpInvalidParam, RemovedParamIsAnErrorNotACrash)
 {
   Subscribe(battery_driver_node_);
   ASSERT_TRUE(WaitForProtection(
     battery_driver_node_,
     [](const BatteryProtectionMsg & msg) { return msg.state == BatteryProtectionMsg::STATE_OK; },
     std::chrono::seconds(5)));
-  EXPECT_FLOAT_EQ(120.0f, protection_->drive_window_s);
   EXPECT_TRUE(protection_->reactions_enabled);
 
   ASSERT_TRUE(WaitForDiagnostic(battery_driver_node_, std::chrono::seconds(3)));

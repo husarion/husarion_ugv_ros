@@ -30,8 +30,8 @@ struct UvpReactionInput
   std::uint8_t mode = 0;
   bool reactions_enabled = false;
   float stop_timeout_min = 5.0f;
-  float drive_window_s = 120.0f;
-  std::uint8_t drive_windows = 3;
+  float drive_window_s = 300.0f;
+  std::uint8_t drive_windows = 1;
   bool aux_off_at_trip = false;
   float shutdown_hosts_timeout_s = 10.0f;
   std::uint32_t trip_id = 0;
@@ -85,14 +85,15 @@ public:
   static constexpr float kDefaultShutdownHostsTimeoutS = 10.0f;
   static constexpr float kMaxShutdownHostsTimeoutS = 30.0f;
   // A charger that reads connected but never charges holds the shutdown for at most
-  // this long: twice the longest uvp.charging_debounce_s, so a real charger always gets to charge.
+  // this long: well above the battery driver's 5 s charging debounce, so a real charger always gets
+  // to charge.
   static constexpr std::int64_t kMaxChargerHoldNs = 60'000'000'000;
   // The battery driver publishes at least once a second.
   static constexpr double kDefaultStaleTimeoutS = 3.0;
   // The battery driver's bounds, the topic not trusted the same way as in the hardware system.
-  static constexpr double kDefaultDriveWindowS = 120.0;
+  static constexpr double kDefaultDriveWindowS = 300.0;
   static constexpr double kMaxDriveWindowS = 300.0;
-  static constexpr std::uint8_t kDefaultDriveWindows = 3;
+  static constexpr std::uint8_t kDefaultDriveWindows = 1;
   static constexpr std::uint8_t kMaxDriveWindows = 10;
 
   explicit UvpReaction(
@@ -142,6 +143,9 @@ private:
   bool latched_ = false;
   std::optional<std::uint64_t> e_stop_releases_seen_;
   std::uint8_t windows_used_ = 0;
+  std::uint8_t windows_allowed_ = kDefaultDriveWindows;
+  // Charging once the last window opened hands the shutdown over to T, restarted by the charge.
+  bool charged_on_last_window_ = false;
   std::optional<std::int64_t> window_end_ns_;
   bool shutdown_requested_ = false;
 };

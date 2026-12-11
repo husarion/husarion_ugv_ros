@@ -7,8 +7,13 @@ uint8 STATE_OK = 1
 uint8 STATE_CHARGE_ASAP = 2  # low battery warning: charge as soon as possible, latched until charging
 uint8 STATE_UVP = 3          # undervoltage protection tripped, latched
 
-uint8 MODE_STOP = 0          # e-stop at the trip, drive_windows drive windows, then shutdown
+uint8 MODE_STOP = 0          # e-stop at the trip, DRIVE_WINDOWS drive windows, then shutdown
 uint8 MODE_SHUTDOWN = 1      # shutdown once the robot has not charged for 10 s since the trip
+
+# Fixed limits, not configurable: they bound how long a robot drives and waits on an empty battery.
+float32 STOP_TIMEOUT_MIN = 5.0  # T, minutes without charging before the shutdown in MODE_STOP
+float32 DRIVE_WINDOW_S = 300.0  # Drive time after an e-stop reset while UVP is latched (s)
+uint8 DRIVE_WINDOWS = 1         # Drive windows per trip in MODE_STOP; the shutdown follows the last
 
 std_msgs/Header header
 uint8 state                       # Robot state, the most severe of the batteries
@@ -16,14 +21,11 @@ uint8[] battery_states            # State per battery (one entry, two on a dual 
 bool reactions_enabled            # False when the reactions are off, see reactions_disabled_reason
 string reactions_disabled_reason
 uint8 mode
-float32 stop_timeout_min          # T, minutes without charging before the shutdown in MODE_STOP
-float32 drive_window_s            # Drive time after an e-stop reset while UVP is latched (s)
-uint8 drive_windows               # Drive windows per trip in MODE_STOP; the shutdown follows the last
 bool aux_off_at_trip              # Turn the AUX power off at the trip
 float32 shutdown_hosts_timeout_s  # Upper bound of the per-host wait of the UVP shutdown (s)
 float32 uvp_threshold             # V
 float32 charge_asap_threshold     # V
-string threshold_source           # "param", "eeprom" or "default"
+string threshold_source           # "eeprom" or "default"
 uint32 trip_id                    # Increments on each UVP trip of the robot
 float32[] trip_voltage            # Raw voltage per battery at its UVP trip (V), NaN if none
 float32[] trip_current            # Discharge current per battery at its UVP trip (A), NaN if none

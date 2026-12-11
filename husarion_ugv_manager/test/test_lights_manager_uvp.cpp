@@ -48,6 +48,8 @@ public:
   {
     return this->lights_tree_manager_->GetBlackboard();
   }
+
+  void SetUvpDriveWindowS(const float drive_window_s) { uvp_drive_window_s_ = drive_window_s; }
 };
 
 class TestLightsManagerUVP : public testing::Test
@@ -172,7 +174,7 @@ TEST_F(TestLightsManagerUVP, DriveWindowCountdown)
   msg.state = BatteryProtectionMsg::STATE_UVP;
   msg.mode = BatteryProtectionMsg::MODE_STOP;
   msg.reactions_enabled = true;
-  msg.drive_window_s = 30.0f;
+  node_->SetUvpDriveWindowS(30.0f);
   std_msgs::msg::Bool e_stop;
 
   e_stop.data = true;

@@ -290,6 +290,9 @@ protected:
   UvpProtectionInput uvp_input_rt_;
   std::atomic<std::int64_t> uvp_last_msg_ns_{0};
   std::int64_t uvp_configured_ns_ = 0;
+  // BatteryProtection DRIVE_WINDOW_S and DRIVE_WINDOWS, fixed; a test may shorten them.
+  float uvp_drive_window_s_ = UvpEStopGuard::kDefaultDriveWindowS;
+  std::uint8_t uvp_drive_windows_ = UvpEStopGuard::kDefaultDriveWindows;
 
   // Callback groups of SystemROSInterface, 0 being the group of the other services.
   static constexpr unsigned kEStopTriggerCallbackGroup = 1;

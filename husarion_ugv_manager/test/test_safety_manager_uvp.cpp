@@ -149,6 +149,11 @@ public:
     }
   }
 
+  void SetUvpStopTimeoutMin(const float stop_timeout_min)
+  {
+    uvp_stop_timeout_min_ = stop_timeout_min;
+  }
+
   // Short SHUTDOWN mode confirm and stale times, so the tests need not wait 10 s.
   void SetUvpReactionTimes(
     const std::chrono::milliseconds confirm,
@@ -258,13 +263,14 @@ protected:
 
   void TearDown() override { std::filesystem::remove(bt_project_path_); }
 
-  static BatteryProtectionMsg Uvp(const std::uint8_t mode, const float stop_timeout_min)
+  // T is fixed in the node; the test shortens it there and sends the rest on the topic.
+  BatteryProtectionMsg Uvp(const std::uint8_t mode, const float stop_timeout_min)
   {
+    node_->SetUvpStopTimeoutMin(stop_timeout_min);
     BatteryProtectionMsg msg;
     msg.state = BatteryProtectionMsg::STATE_UVP;
     msg.mode = mode;
     msg.reactions_enabled = true;
-    msg.stop_timeout_min = stop_timeout_min;
     msg.shutdown_hosts_timeout_s = 3.0f;
     msg.trip_id = 1;
     msg.trip_stamp.sec = 1000;

@@ -57,7 +57,7 @@
                                       param=""
                                       repeating="false"
                                       service_name="lights/set_animation"
-                                      _skipIf="battery_percent &lt; LOW_BATTERY_THRESHOLD_PERCENT &#10;|| charge_asap &#10;|| current_battery_anim_id == BATTERY_NOMINAL_ANIM_ID"
+                                      _skipIf="battery_percent &lt; LOW_BATTERY_THRESHOLD_PERCENT &#10;|| battery_percent &lt; CRITICAL_BATTERY_THRESHOLD_PERCENT &#10;|| charge_asap &#10;|| current_battery_anim_id == BATTERY_NOMINAL_ANIM_ID"
                                       _onSuccess="current_battery_anim_id = BATTERY_NOMINAL_ANIM_ID"/>
         </Sequence>
       </Sequence>

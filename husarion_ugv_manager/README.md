@@ -43,7 +43,7 @@ Node responsible for managing Bumper Lights animation scheduling.
 - `battery.anim_period.low` [*float*, default: **30.0**]: Time in **[s]** to wait before repeating the animation, indicating a low Battery state.
 - `battery.charging_anim_step` [*float*, default: **0.1**]: This parameter defines the minimum change in battery percentage required to trigger an update in the battery charging animation.
 - `battery.percent.threshold.critical` [*float*, default: **0.1**]: If the Battery percentage drops below this value, an animation indicating a critical Battery state will start being displayed. Used only while the battery undervoltage protection does not govern the lights (`uvp_enable` off, its reactions off or its data stale); otherwise CRITICAL_BATTERY follows the protection state alone. A custom lights tree that does not read `charge_asap` keeps this threshold.
-- `battery.percent.threshold.low` [*float*, default: **0.3**]: If the Battery percentage drops below this value, the animation indicating a low Battery state will start being displayed.
+- `battery.percent.threshold.low` [*float*, default: **0.2**]: If the Battery percentage drops below this value, the animation indicating a low Battery state will start being displayed.
 - `battery.percent.window_len` [*int*, default: **6**]: Moving average window length used to smooth out Battery percentage readings.
 - `bt_project_path` [*string*, default: **""**]: Path to a BehaviorTree project. The launch file sets it to [`LightsBT.btproj`](./behavior_trees/LightsBT.btproj) (`lights_bt_project_path` launch argument).
 - `bt_server_port` [*int*, default: **5555**]: Port of the Groot2 publisher of the lights tree.

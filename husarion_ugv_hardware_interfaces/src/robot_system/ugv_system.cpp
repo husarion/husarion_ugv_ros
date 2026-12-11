@@ -997,6 +997,8 @@ void UGVSystem::UpdateEStopState()
 
 static_assert(UvpProtectionInput::kStateUvp == BatteryProtectionMsg::STATE_UVP);
 static_assert(UvpProtectionInput::kModeStop == BatteryProtectionMsg::MODE_STOP);
+static_assert(UvpEStopGuard::kDefaultDriveWindowS == BatteryProtectionMsg::DRIVE_WINDOW_S);
+static_assert(UvpEStopGuard::kDefaultDriveWindows == BatteryProtectionMsg::DRIVE_WINDOWS);
 
 void UGVSystem::ReadUVPSettings()
 {
@@ -1044,24 +1046,8 @@ void UGVSystem::ProtectionCB(const std::shared_ptr<const BatteryProtectionMsg> m
   input.state = msg->state;
   input.mode = msg->mode;
   input.reactions_enabled = msg->reactions_enabled;
-  input.drive_window_s = msg->drive_window_s;
-  if (
-    !std::isfinite(msg->drive_window_s) || msg->drive_window_s <= 0.0f ||
-    msg->drive_window_s > UvpEStopGuard::kMaxDriveWindowS) {
-    RCLCPP_WARN_STREAM_THROTTLE(
-      logger_, steady_clock_, 60000,
-      "Battery protection drive window " << msg->drive_window_s << " s is out of range, using "
-                                         << UvpEStopGuard::DriveWindowNs(msg->drive_window_s) / 1e9
-                                         << " s.");
-  }
-  input.drive_windows = msg->drive_windows;
-  if (msg->drive_windows == 0 || msg->drive_windows > UvpEStopGuard::kMaxDriveWindows) {
-    RCLCPP_WARN_STREAM_THROTTLE(
-      logger_, steady_clock_, 60000,
-      "Battery protection drive windows "
-        << static_cast<int>(msg->drive_windows) << " is out of range, using "
-        << static_cast<int>(UvpEStopGuard::DriveWindows(msg->drive_windows)) << ".");
-  }
+  input.drive_window_s = uvp_drive_window_s_;
+  input.drive_windows = uvp_drive_windows_;
   input.trip_id = msg->trip_id;
   // Only an identity of the trip, and rclcpp::Time throws on a negative stamp from the topic.
   input.trip_stamp_ns = static_cast<std::int64_t>(msg->trip_stamp.sec) * 1000000000LL +

@@ -83,10 +83,10 @@ sequenceDiagram
   B->>L: battery/protection: UVP
   H->>H: latch the e-stop
   S->>H: hardware/aux_power_enable false (only with uvp.aux_off_at_trip)
-  S->>S: start the stop timeout T (uvp.stop_timeout_min, 5 min)
+  S->>S: start the stop timeout T (STOP_TIMEOUT_MIN, 5 min)
   L->>L: CRITICAL_BATTERY animation
   O->>H: hardware/e_stop_reset (usual checks)
-  H->>H: release the e-stop, open drive window n of uvp.drive_windows (3), uvp.drive_window_s (120 s)
+  H->>H: release the e-stop, open the drive window (DRIVE_WINDOWS 1, DRIVE_WINDOW_S 300 s)
   L->>L: UVP_DRIVE_WINDOW countdown
   alt drive window ends, windows left
     H->>H: latch the e-stop again
@@ -96,13 +96,13 @@ sequenceDiagram
     S->>S: UVP shutdown: user computers, AUX power off, Shutdown tree
   else charger connected
     S->>S: hold the shutdown and cancel T
-    B->>B: clear UVP once charging and the voltage is above threshold + uvp.clear_hysteresis_v
+    B->>B: clear UVP once charging and the voltage is above threshold + 0.5 V
   else T runs out without charging, no window open
     S->>S: UVP shutdown: user computers, AUX power off, Shutdown tree
   end
 ```
 
-The protection never releases the e-stop by itself: each release goes through `hardware/e_stop_reset` and its [checks](../husarion_ugv_hardware_interfaces/README.md#e-stop), and each of the first `uvp.drive_windows` releases while UVP is latched opens a drive window. A window that is open at T runs to its end. A connected charger holds the shutdown from its first read. The CRITICAL_BATTERY animation already starts at the CHARGE_ASAP threshold, `uvp.charge_asap_offset_v` (1.3 V) above the UVP threshold (33.0 V by default), and gives way to the charging animation while the battery charges.
+The protection never releases the e-stop by itself: each release goes through `hardware/e_stop_reset` and its [checks](../husarion_ugv_hardware_interfaces/README.md#e-stop), and the first release while UVP is latched opens the drive window. T, the window and the number of windows are constants of `BatteryProtection.msg`, not parameters. A window that is open at T runs to its end. A connected charger holds the shutdown from its first read. The CRITICAL_BATTERY animation already starts at the CHARGE_ASAP threshold, `uvp.charge_asap_offset_v` (1.3 V) above the UVP threshold (32.5 V by default), and gives way to the charging animation while the battery charges.
 
 - **`SHUTDOWN` mode**: no e-stop and no drive window. `safety_manager` shuts the robot down once it has not charged for 10 s after the trip.
 - **`uvp.reactions_enabled: false`**: none of the reactions above happen. `battery/protection` is still published and the diagnostics show a permanent WARN.

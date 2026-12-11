@@ -23,15 +23,22 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
+#include <vector>
 
+#include "husarion_ugv_msgs/msg/battery_protection.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "yaml-cpp/yaml.h"
+
+#include "husarion_ugv_battery/battery/battery.hpp"
 
 namespace husarion_ugv_battery
 {
 
 namespace
 {
+
+using BatteryProtectionMsg = husarion_ugv_msgs::msg::BatteryProtection;
 
 std::string Trim(const std::string & text)
 {
@@ -119,10 +126,15 @@ public:
 
   rclcpp::Parameter Declare(const std::string & name, const rclcpp::ParameterValue & default_value)
   {
+    return DeclareFullName("uvp." + name, default_value);
+  }
+
+  rclcpp::Parameter DeclareFullName(
+    const std::string & full_name, const rclcpp::ParameterValue & default_value)
+  {
     rcl_interfaces::msg::ParameterDescriptor descriptor;
     descriptor.dynamic_typing = true;
     descriptor.read_only = true;
-    const auto full_name = "uvp." + name;
     if (!node_.has_parameter(full_name)) {
       node_.declare_parameter(full_name, default_value, descriptor);
     }
@@ -186,6 +198,23 @@ public:
     return parameter.as_string();
   }
 
+  // A removed parameter: the value, if one is set, else nothing.
+  std::optional<rclcpp::Parameter> ReadRemoved(const std::string & full_name)
+  {
+    const auto parameter = DeclareFullName(full_name, rclcpp::ParameterValue());
+    if (parameter.get_type() == rclcpp::ParameterType::PARAMETER_NOT_SET) {
+      return std::nullopt;
+    }
+    return parameter;
+  }
+
+  void RejectRemoved(const std::string & full_name, const std::string & fixed)
+  {
+    notes_.push_back(
+      {UvpNoteLevel::ERROR,
+       "Parameter " + full_name + " was removed and is ignored: " + fixed + "."});
+  }
+
   void Reject(const std::string & name, const std::string & error, const std::string & used)
   {
     notes_.push_back(
@@ -207,35 +236,9 @@ UvpParams DeclareUvpParameters(rclcpp::Node & node)
   params.enable = reader.ReadBool("enable", true);
   params.reactions_enabled = reader.ReadBool("reactions_enabled", true);
 
-  {
-    const auto parameter = reader.Declare(
-      "threshold_v", rclcpp::ParameterValue(std::numeric_limits<double>::quiet_NaN()));
-    std::string error;
-    const auto value = ToNumber(parameter, error);
-    if (!error.empty()) {
-      params.notes.push_back(
-        {UvpNoteLevel::ERROR, "Parameter uvp.threshold_v: " + error + ", ignored."});
-    } else if (value.has_value() && !std::isnan(value.value())) {
-      if (value.value() >= uvp::kMinThreshold && value.value() <= uvp::kMaxThreshold) {
-        params.threshold = static_cast<float>(value.value());
-      } else {
-        params.notes.push_back(
-          {UvpNoteLevel::ERROR, "Parameter uvp.threshold_v: " + FormatNumber(value.value()) +
-                                  " V is not in [" + FormatNumber(uvp::kMinThreshold) + ", " +
-                                  FormatNumber(uvp::kMaxThreshold) + "] V, ignored."});
-      }
-    }
-  }
-
   params.charge_asap_offset = static_cast<float>(reader.ReadNumber(
     "charge_asap_offset_v", uvp::kDefaultChargeAsapOffset, uvp::kMinChargeAsapOffset,
     uvp::kMaxChargeAsapOffset));
-  params.consecutive_samples = static_cast<int>(reader.ReadNumber(
-    "consecutive_samples", uvp::kDefaultConsecutiveSamples, uvp::kMinConsecutiveSamples,
-    uvp::kMaxConsecutiveSamples, true));
-  params.clear_hysteresis = static_cast<float>(reader.ReadNumber(
-    "clear_hysteresis_v", uvp::kDefaultClearHysteresis, uvp::kMinClearHysteresis,
-    uvp::kMaxClearHysteresis));
 
   {
     const auto parameter = reader.Declare("mode", rclcpp::ParameterValue(std::string("STOP")));
@@ -254,26 +257,46 @@ UvpParams DeclareUvpParameters(rclcpp::Node & node)
     }
   }
 
-  params.stop_timeout_min = static_cast<int>(reader.ReadNumber(
-    "stop_timeout_min", uvp::kDefaultStopTimeoutMin, uvp::kMinStopTimeoutMin,
-    uvp::kMaxStopTimeoutMin, true, {static_cast<double>(uvp::kLegacyReactionsOffStopTimeoutMin)}));
   params.aux_off_at_trip = reader.ReadBool("aux_off_at_trip", false);
-  params.drive_window_s = static_cast<float>(reader.ReadNumber(
-    "drive_window_s", uvp::kDefaultDriveWindow, uvp::kMinDriveWindow, uvp::kMaxDriveWindow));
-  params.drive_windows = static_cast<int>(reader.ReadNumber(
-    "drive_windows", uvp::kDefaultDriveWindows, uvp::kMinDriveWindows, uvp::kMaxDriveWindows,
-    true));
   params.shutdown_hosts_timeout_s = static_cast<float>(reader.ReadNumber(
     "shutdown_hosts_timeout_s", uvp::kDefaultShutdownHostsTimeout, uvp::kMinShutdownHostsTimeout,
     uvp::kMaxShutdownHostsTimeout));
-  params.charging_debounce_s = static_cast<float>(reader.ReadNumber(
-    "charging_debounce_s", uvp::kDefaultChargingDebounce, uvp::kMinChargingDebounce,
-    uvp::kMaxChargingDebounce));
   params.hat_eeprom_path = reader.ReadString("hat_eeprom_path", uvp::kDefaultHatEepromPath);
   if (params.hat_eeprom_path.empty()) {
     params.hat_eeprom_path = uvp::kDefaultHatEepromPath;
   }
   params.latch_path = reader.ReadString("latch_path", "");
+
+  if (const auto stop_timeout = reader.ReadRemoved("uvp.stop_timeout_min")) {
+    std::string error;
+    const auto value = ToNumber(stop_timeout.value(), error);
+    if (value.has_value() && value.value() == uvp::kLegacyReactionsOffStopTimeoutMin) {
+      params.legacy_reactions_off = true;
+      params.notes.push_back(
+        {UvpNoteLevel::WARN,
+         "Parameter uvp.stop_timeout_min 998 turns every reaction off; use uvp.reactions_enabled "
+         "false instead."});
+    } else {
+      reader.RejectRemoved(
+        "uvp.stop_timeout_min",
+        "T is fixed at " + FormatNumber(BatteryProtectionMsg::STOP_TIMEOUT_MIN) + " min");
+    }
+  }
+  const std::vector<std::pair<std::string, std::string>> removed = {
+    {"uvp.threshold_v", "the threshold comes from the HAT EEPROM or is " +
+                          FormatNumber(uvp::kDefaultThreshold) + " V"},
+    {"uvp.consecutive_samples", "fixed at " + FormatNumber(uvp::kConsecutiveSamples)},
+    {"uvp.clear_hysteresis_v", "fixed at " + FormatNumber(uvp::kClearHysteresis) + " V"},
+    {"uvp.drive_window_s", "fixed at " + FormatNumber(BatteryProtectionMsg::DRIVE_WINDOW_S) + " s"},
+    {"uvp.drive_windows", "fixed at " + FormatNumber(BatteryProtectionMsg::DRIVE_WINDOWS)},
+    {"uvp.charging_debounce_s", "fixed at " + FormatNumber(uvp::kChargingDebounce) + " s"},
+    {"dead_battery_v", "fixed at " + FormatNumber(Battery::kDefaultDeadBatteryVoltage) + " V"},
+  };
+  for (const auto & [name, fixed] : removed) {
+    if (reader.ReadRemoved(name)) {
+      reader.RejectRemoved(name, fixed);
+    }
+  }
 
   return params;
 }
@@ -293,18 +316,10 @@ std::optional<std::string> ReadTextFile(const std::string & path)
 }
 
 UvpThreshold ResolveUvpThreshold(
-  const std::optional<float> & param_threshold, const std::string & hat_eeprom_path,
+  const std::string & hat_eeprom_path,
   const std::function<std::optional<std::string>(const std::string &)> & read_file)
 {
   UvpThreshold threshold;
-
-  if (param_threshold.has_value()) {
-    threshold.value = param_threshold.value();
-    threshold.source = "param";
-    threshold.notes.push_back(
-      {UvpNoteLevel::WARN, "UVP threshold overridden by the uvp.threshold_v parameter."});
-    return threshold;
-  }
 
   const auto content = read_file(hat_eeprom_path);
   if (!content.has_value()) {

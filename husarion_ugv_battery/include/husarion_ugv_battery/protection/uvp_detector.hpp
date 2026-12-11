@@ -38,7 +38,7 @@ std::string UvpStateToString(const UvpState state);
 
 struct UvpDetectorConfig
 {
-  float uvp_threshold = 33.0f;
+  float uvp_threshold = 32.5f;
   float charge_asap_offset = 0.5f;
   unsigned consecutive_samples = 2;
   float clear_hysteresis = 0.5f;

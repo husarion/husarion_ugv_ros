@@ -74,7 +74,7 @@ The robot always starts latched, because the safety board powers up latched. Wha
 3. The last velocity commands are zero. Stop sending commands, or send zeros, before the reset.
 4. No trigger came in while the reset was running.
 
-A refused reset latches the motor controllers' e-stop again, so their torque stays off. The battery undervoltage protection does not block a reset: a release while UVP is latched opens a drive window of `uvp.drive_window_s`, after which the e-stop latches again. See [Battery undervoltage protection](../docs/ARCHITECTURE.md#battery-undervoltage-protection-uvp).
+A refused reset latches the motor controllers' e-stop again, so their torque stays off. The battery undervoltage protection does not block a reset: a release while UVP is latched opens the drive window, `BatteryProtection.DRIVE_WINDOW_S` (300 s, one per trip), after which the e-stop latches again. See [Battery undervoltage protection](../docs/ARCHITECTURE.md#battery-undervoltage-protection-uvp).
 
 #### Control cycle
 
@@ -175,7 +175,7 @@ Loss of motor control. A motor controller keeps its last velocity command until 
 
 E-stop
 
-- `uvp_enable` [*bool*, default: **false**]: The e-stop guard of the battery undervoltage protection. The robot description sets it to true; it is not a launch argument. In `STOP` mode the system latches the e-stop at a UVP trip reported on `battery/protection`, and after any release of the e-stop while UVP is latched it latches it again when the drive window ends, logging the window at the trigger and at the release. Only the first `drive_windows` releases of one trip open a window; a later release is latched again at once. It never releases the e-stop itself. The "E-stop" diagnostic task shows UVP as the cause, the drive window left, the windows used and an ERROR when the protection data is stale. See [Battery undervoltage protection](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp).
+- `uvp_enable` [*bool*, default: **false**]: The e-stop guard of the battery undervoltage protection. The robot description sets it to true; it is not a launch argument. In `STOP` mode the system latches the e-stop at a UVP trip reported on `battery/protection`, and after any release of the e-stop while UVP is latched it latches it again when the drive window ends, logging the window at the trigger and at the release. Only the first `BatteryProtection.DRIVE_WINDOWS` (1) release of one trip opens a window of `DRIVE_WINDOW_S` (300 s); a later release is latched again at once. It never releases the e-stop itself. The "E-stop" diagnostic task shows UVP as the cause, the drive window left, the windows used and an ERROR when the protection data is stale. See [Battery undervoltage protection](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp).
 - `e_stop_reset_while_charging` [*bool*, default: **false**]: Allow an e-stop reset while the robot is connected to a charger. From the `e_stop_reset_while_charging` launch argument. With false a reset is refused while the `CHRG_SENSE` line reports a charger, and also when its state cannot be read; the refusal is in the "E-stop" diagnostic task.
 
 PantherSystem additional CAN settings

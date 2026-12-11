@@ -89,9 +89,6 @@ void BatteryDriverNode::Initialize()
   if (battery_2_) {
     batteries.push_back(battery_2_);
   }
-  for (const auto & battery : batteries) {
-    battery->SetDeadBatteryVoltage(static_cast<float>(this->params_.dead_battery_v));
-  }
   try {
     InitializeProtection(batteries, adc_battery);
   } catch (const std::runtime_error & e) {
@@ -188,8 +185,7 @@ void BatteryDriverNode::InitializeProtection(
 
   ProtectionPublisher::Config config;
   config.params = uvp_params_;
-  config.threshold = ResolveUvpThreshold(
-    uvp_params_.threshold, uvp_params_.hat_eeprom_path, &ReadTextFile);
+  config.threshold = ResolveUvpThreshold(uvp_params_.hat_eeprom_path, &ReadTextFile);
   config.charging_detectable = charging_detectable;
   config.battery_timeout = params_.battery_timeout;
   config.boot_id = ProtectionPublisher::ReadBootId();

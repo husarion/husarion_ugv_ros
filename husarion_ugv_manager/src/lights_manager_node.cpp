@@ -41,6 +41,7 @@ static_assert(ChargeAsapIndicator::kStateChargeAsap == BatteryProtectionMsg::STA
 static_assert(ChargeAsapIndicator::kStateUvp == BatteryProtectionMsg::STATE_UVP);
 static_assert(DriveWindowIndicator::kStateUvp == BatteryProtectionMsg::STATE_UVP);
 static_assert(DriveWindowIndicator::kModeStop == BatteryProtectionMsg::MODE_STOP);
+static_assert(DriveWindowIndicator::kDefaultDriveWindowS == BatteryProtectionMsg::DRIVE_WINDOW_S);
 
 namespace
 {
@@ -227,7 +228,7 @@ void LightsManagerNode::ProtectionCB(const BatteryProtectionMsg::SharedPtr msg)
 {
   charge_asap_indicator_.SetProtection(msg->state, msg->reactions_enabled, SteadyNowNs());
   drive_window_indicator_.SetProtection(
-    msg->state, msg->mode, msg->reactions_enabled, msg->drive_window_s, msg->trip_id);
+    msg->state, msg->mode, msg->reactions_enabled, uvp_drive_window_s_, msg->trip_id);
 }
 
 void LightsManagerNode::DriveWindowTimerCB()

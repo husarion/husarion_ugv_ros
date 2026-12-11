@@ -447,7 +447,7 @@ TEST_F(TestUvpReactionWindows, TInsideAWindowWaitsForItsEnd)
   EXPECT_TRUE(Step(input, 1).shutdown);
 }
 
-TEST_F(TestUvpReactionWindows, ChargingHoldsTheShutdownAfterTheLastWindow)
+TEST_F(TestUvpReactionWindows, ChargingAfterTheLastWindowRestartsT)
 {
   auto input = Windowed(1);
   Step(input, 0);
@@ -457,7 +457,31 @@ TEST_F(TestUvpReactionWindows, ChargingHoldsTheShutdownAfterTheLastWindow)
   EXPECT_FALSE(Step(input, 600).shutdown);
   EXPECT_FALSE(Step(input, 10000).shutdown);
   input.charging = false;
-  EXPECT_TRUE(Step(input, 10).shutdown);
+  EXPECT_FALSE(Step(input, 10).shutdown);
+  EXPECT_FALSE(Step(input, 3749).shutdown);
+  const auto actions = Step(input, 1);
+  EXPECT_TRUE(actions.shutdown);
+  EXPECT_NE(std::string::npos, actions.reason.find("no charging within"));
+}
+
+TEST_F(TestUvpReactionWindows, CountdownEndsWithTheLastWindow)
+{
+  auto input = Windowed(1);
+  input.stop_timeout_min = 1.0f;
+  Step(input, 0);
+  input.e_stop_releases = 1;
+  Step(input, 10);
+  EXPECT_NEAR(0.5, reaction_.SecondsToShutdown(now_ns_).value(), 1e-6);
+}
+
+TEST_F(TestUvpReactionWindows, CountdownOfAnEarlierWindowIsT)
+{
+  auto input = Windowed(2);
+  input.stop_timeout_min = 1.0f;
+  Step(input, 0);
+  input.e_stop_releases = 1;
+  Step(input, 10);
+  EXPECT_NEAR(59.99, reaction_.SecondsToShutdown(now_ns_).value(), 1e-6);
 }
 
 TEST_F(TestUvpReactionWindows, ChargerAtTheEndOfTheLastWindowHoldsBeforeTheDebounce)
@@ -500,8 +524,8 @@ TEST_F(TestUvpReactionWindows, WithoutTheEStopTopicOnlyTShutsDown)
 
 TEST_F(TestUvpReactionWindows, UntrustedWindowSettings)
 {
-  EXPECT_EQ(3, UvpReaction::DriveWindows(0));
+  EXPECT_EQ(1, UvpReaction::DriveWindows(0));
   EXPECT_EQ(10, UvpReaction::DriveWindows(200));
-  EXPECT_EQ(120'000'000'000, UvpReaction::DriveWindowNs(std::nanf("")));
+  EXPECT_EQ(300'000'000'000, UvpReaction::DriveWindowNs(std::nanf("")));
   EXPECT_EQ(300'000'000'000, UvpReaction::DriveWindowNs(1000.0f));
 }

@@ -41,8 +41,8 @@ public:
   // BatteryProtection STATE_UVP and MODE_STOP.
   static constexpr std::uint8_t kStateUvp = 3;
   static constexpr std::uint8_t kModeStop = 0;
-  // The bounds the hardware e-stop guard applies to drive_window_s.
-  static constexpr double kDefaultDriveWindowS = 120.0;
+  // BatteryProtection DRIVE_WINDOW_S, and the bounds the hardware e-stop guard applies to a window.
+  static constexpr double kDefaultDriveWindowS = 300.0;
   static constexpr double kMaxDriveWindowS = 300.0;
   // A lights config without the animation fails every request, so retries are spaced out.
   static constexpr std::int64_t kRetryDelayNs = 1'000'000'000;

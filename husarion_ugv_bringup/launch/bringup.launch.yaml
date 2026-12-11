@@ -36,6 +36,17 @@ launch:
         - value: 'false'
 
   - arg:
+      name: asset_server
+      default: 'True'
+      description: Launch husarion_asset_server, which serves the robot's package:// meshes and URDF
+        resources on the get_asset service.
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - arg:
       name: common_dir_path
       default: ''
       description: Directory with configuration overrides, <common_dir_path>/<package>/<path>.
@@ -149,6 +160,12 @@ launch:
 
         - include:
             file: $(find-pkg-share husarion_ugv_teleop)/launch/teleop.launch.yaml
+
+        - node:
+            pkg: husarion_asset_server
+            exec: asset_server
+            name: husarion_asset_server
+            if: $(var asset_server)
 
         - timer:
             period: 10.0

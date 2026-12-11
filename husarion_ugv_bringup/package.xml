@@ -15,6 +15,7 @@
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
+  <exec_depend>husarion_asset_server</exec_depend>
   <exec_depend>husarion_ugv_battery</exec_depend>
   <exec_depend>husarion_ugv_controller</exec_depend>
   <exec_depend>husarion_ugv_diagnostics</exec_depend>

@@ -36,6 +36,7 @@ UvpReactionActions UvpReaction::Update(const UvpReactionInput & input, const std
     no_charge_since_ns_.reset();
     charger_only_since_ns_.reset();
     windows_used_ = 0;
+    charged_on_last_window_ = false;
     window_end_ns_.reset();
     e_stop_releases_seen_.reset();
     return actions;
@@ -53,6 +54,7 @@ UvpReactionActions UvpReaction::Update(const UvpReactionInput & input, const std
     deadline_ns_.reset();
     charger_only_since_ns_.reset();
     windows_used_ = 0;
+    charged_on_last_window_ = false;
     window_end_ns_.reset();
     // Releases before the trip are not windows of it.
     e_stop_releases_seen_.reset();
@@ -104,6 +106,11 @@ UvpReactionActions UvpReaction::Update(const UvpReactionInput & input, const std
     }
   }
   const bool window_open = window_end_ns_.has_value();
+  const auto windows = DriveWindows(input.drive_windows);
+  windows_allowed_ = windows;
+  if (charging && windows_used_ >= windows) {
+    charged_on_last_window_ = true;
+  }
 
   const double stop_timeout_min = StopTimeoutMin(input.stop_timeout_min);
   const auto stop_timeout_ns = static_cast<std::int64_t>(stop_timeout_min * 60.0 * 1e9);
@@ -124,8 +131,7 @@ UvpReactionActions UvpReaction::Update(const UvpReactionInput & input, const std
   if (window_open) {
     return actions;
   }
-  const auto windows = DriveWindows(input.drive_windows);
-  if (!hold && windows_used_ >= windows) {
+  if (!hold && windows_used_ >= windows && !charged_on_last_window_) {
     shutdown_requested_ = true;
     actions.shutdown = true;
     std::ostringstream reason;
@@ -206,10 +212,12 @@ std::optional<double> UvpReaction::SecondsToShutdown(const std::int64_t now_ns) 
   if (!deadline_ns_.has_value()) {
     return std::nullopt;
   }
-  // An open window holds a due shutdown until it ends.
-  const auto due_ns = window_end_ns_.has_value()
-                        ? std::max(deadline_ns_.value(), window_end_ns_.value())
-                        : deadline_ns_.value();
+  // An open window holds a due shutdown until it ends; the last one also ends in it.
+  auto due_ns = deadline_ns_.value();
+  if (window_end_ns_.has_value()) {
+    const bool last_window = windows_used_ >= windows_allowed_ && !charged_on_last_window_;
+    due_ns = last_window ? window_end_ns_.value() : std::max(due_ns, window_end_ns_.value());
+  }
   return std::max(0.0, static_cast<double>(due_ns - now_ns) / 1e9);
 }
 

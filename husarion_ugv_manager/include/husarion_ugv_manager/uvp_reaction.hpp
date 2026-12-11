@@ -142,6 +142,9 @@ private:
   bool latched_ = false;
   std::optional<std::uint64_t> e_stop_releases_seen_;
   std::uint8_t windows_used_ = 0;
+  std::uint8_t windows_allowed_ = kDefaultDriveWindows;
+  // Charging once the last window opened hands the shutdown over to T, restarted by the charge.
+  bool charged_on_last_window_ = false;
   std::optional<std::int64_t> window_end_ns_;
   bool shutdown_requested_ = false;
 };

@@ -73,6 +73,8 @@ protected:
   bool SystemReady();
 
   std::unique_ptr<BehaviorTreeManager> lights_tree_manager_;
+  // BatteryProtection DRIVE_WINDOW_S, fixed; a test may shorten it.
+  float uvp_drive_window_s_ = BatteryProtectionMsg::DRIVE_WINDOW_S;
 
 private:
   void BatteryCB(const BatteryStateMsg::SharedPtr battery);

@@ -103,6 +103,11 @@ public:
   std::vector<double> GetHwCommandVelocity() const { return hw_commands_velocities_; }
   bool AreVelocityCommandsNearZero() { return UGVSystem::AreVelocityCommandsNearZero(); }
   bool UpdateUVPGuard(const bool e_stop) { return UGVSystem::UpdateUVPGuard(e_stop); }
+  void SetUvpDriveWindows(const float drive_window_s, const std::uint8_t drive_windows)
+  {
+    uvp_drive_window_s_ = drive_window_s;
+    uvp_drive_windows_ = drive_windows;
+  }
   void SetHwStatePosition(const std::vector<double> & position) { hw_states_positions_ = position; }
   void SetHwStateVelocity(const std::vector<double> & velocity)
   {
@@ -1018,14 +1023,12 @@ TEST_F(TestUGVSystem, CANopenResyncWatchdogRestartsOnActivate)
 namespace
 {
 
-husarion_ugv_msgs::msg::BatteryProtection UVPMsg(const float drive_window_s)
+husarion_ugv_msgs::msg::BatteryProtection UVPMsg()
 {
   husarion_ugv_msgs::msg::BatteryProtection msg;
   msg.state = husarion_ugv_msgs::msg::BatteryProtection::STATE_UVP;
   msg.mode = husarion_ugv_msgs::msg::BatteryProtection::MODE_STOP;
   msg.reactions_enabled = true;
-  msg.drive_window_s = drive_window_s;
-  msg.drive_windows = 2;
   msg.trip_id = 1;
   msg.trip_stamp.sec = 1000;
   return msg;
@@ -1117,7 +1120,8 @@ TEST_F(TestUGVSystemUVP, DisabledAddsNothing)
   EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStop()).Times(0);
   EXPECT_CALL(*ugv_system_->GetMockEStop(), TriggerEStopFromUVP()).Times(0);
 
-  protection_pub_->publish(UVPMsg(0.1f));
+  ugv_system_->SetUvpDriveWindows(0.1f, 2);
+  protection_pub_->publish(UVPMsg());
   EXPECT_FALSE(ReadUntil([this]() { return triggers_ > 0; }, std::chrono::milliseconds(1000)));
   EXPECT_EQ(0u, probe_node_->count_subscribers("/battery/protection"));
   EXPECT_EQ("<missing>", ValueOf(DiagnoseEStop(), "UVP"));
@@ -1172,7 +1176,8 @@ TEST_F(TestUGVSystemUVP, TripsOnceAndReTriggersAfterTheDriveWindow)
   // The protection never releases the e-stop.
   EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(0);
 
-  protection_pub_->publish(UVPMsg(0.3f));
+  ugv_system_->SetUvpDriveWindows(0.3f, 2);
+  protection_pub_->publish(UVPMsg());
   ASSERT_TRUE(ReadUntil([this]() { return triggers_ > 0; }, std::chrono::milliseconds(3000)));
   EXPECT_EQ(1u, probe_node_->count_subscribers("/battery/protection"));
 
@@ -1281,7 +1286,8 @@ TEST_F(TestUGVSystemUVP, ReconfigureWithALatchedTripTriggersAgain)
 {
   husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
   Configure(true);
-  protection_pub_->publish(UVPMsg(60.0f));
+  ugv_system_->SetUvpDriveWindows(60.0f, 2);
+  protection_pub_->publish(UVPMsg());
   ASSERT_TRUE(ReadUntil([this]() { return triggers_ == 1; }, std::chrono::milliseconds(3000)));
 
   // No publisher across the reconfigure, so only the previous run's input could trigger.
@@ -1296,7 +1302,8 @@ TEST_F(TestUGVSystemUVP, ReconfigureWithALatchedTripTriggersAgain)
   // The battery driver's latched message arrives on the new subscription and stops the robot.
   protection_pub_ = probe_node_->create_publisher<husarion_ugv_msgs::msg::BatteryProtection>(
     "battery/protection", rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
-  protection_pub_->publish(UVPMsg(60.0f));
+  ugv_system_->SetUvpDriveWindows(60.0f, 2);
+  protection_pub_->publish(UVPMsg());
   ASSERT_TRUE(ReadUntil([this]() { return triggers_ == 2; }, std::chrono::milliseconds(3000)));
   EXPECT_NE("<missing>", ValueOf(DiagnoseEStop(), "UVP data age (s)"));
 
@@ -1308,7 +1315,8 @@ TEST_F(TestUGVSystemUVP, NegativeTripStampDoesNotThrow)
   husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
   Configure(true);
   // rclcpp::Time refuses a negative stamp; the callback must still take the message.
-  auto msg = UVPMsg(60.0f);
+  ugv_system_->SetUvpDriveWindows(60.0f, 2);
+  auto msg = UVPMsg();
   msg.trip_stamp.sec = -5;
   protection_pub_->publish(msg);
   ASSERT_TRUE(ReadUntil([this]() { return triggers_ == 1; }, std::chrono::milliseconds(3000)));
@@ -1321,7 +1329,8 @@ TEST_F(TestUGVSystemUVP, RefusedTriggerIsRetriedNextCycle)
   husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
   refuse_triggers_ = 2;
   Configure(true);
-  protection_pub_->publish(UVPMsg(60.0f));
+  ugv_system_->SetUvpDriveWindows(60.0f, 2);
+  protection_pub_->publish(UVPMsg());
   ASSERT_TRUE(ReadUntil([this]() { return triggers_ == 1; }, std::chrono::milliseconds(3000)));
   EXPECT_EQ(3, trigger_attempts_.load());
   EXPECT_TRUE(latched_);
@@ -1338,7 +1347,8 @@ TEST_F(TestUGVSystemUVP, ReactionsOffNeverTrigger)
 {
   husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
   Configure(true);
-  auto msg = UVPMsg(0.1f);
+  ugv_system_->SetUvpDriveWindows(0.1f, 2);
+  auto msg = UVPMsg();
   msg.reactions_enabled = false;
   protection_pub_->publish(msg);
   EXPECT_FALSE(ReadUntil([this]() { return triggers_ > 0; }, std::chrono::milliseconds(1000)));
@@ -1351,7 +1361,8 @@ TEST_F(TestUGVSystemUVP, StaleProtectionDataIsAnError)
 {
   husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
   Configure(true);
-  auto msg = UVPMsg(60.0f);
+  ugv_system_->SetUvpDriveWindows(60.0f, 2);
+  auto msg = UVPMsg();
   msg.state = husarion_ugv_msgs::msg::BatteryProtection::STATE_OK;
   protection_pub_->publish(msg);
   ASSERT_TRUE(ReadUntil(

@@ -114,6 +114,10 @@ protected:
   std::unique_ptr<BehaviorTreeManager> shutdown_tree_manager_;
   std::unique_ptr<BehaviorTreeManager> uvp_shutdown_tree_manager_;
   std::unique_ptr<UvpReaction> uvp_reaction_;
+  // Fixed BatteryProtection limits; a test may shorten them.
+  float uvp_stop_timeout_min_ = BatteryProtectionMsg::STOP_TIMEOUT_MIN;
+  float uvp_drive_window_s_ = BatteryProtectionMsg::DRIVE_WINDOW_S;
+  std::uint8_t uvp_drive_windows_ = BatteryProtectionMsg::DRIVE_WINDOWS;
 
 private:
   void BatteryCB(const BatteryStateMsg::SharedPtr battery);

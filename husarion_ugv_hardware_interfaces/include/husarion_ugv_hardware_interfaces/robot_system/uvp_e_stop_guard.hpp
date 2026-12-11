@@ -58,11 +58,11 @@ struct UvpProtectionInput
 class UvpEStopGuard
 {
 public:
-  // The battery driver's bounds for uvp.drive_window_s. The topic is not trusted: a window that is
-  // not a finite positive number falls back to the default, and a longer one is capped.
+  // Copies of BatteryProtection DRIVE_WINDOW_S and DRIVE_WINDOWS, tied to them by static_asserts in
+  // ugv_system.cpp. An input window that is not a finite positive number falls back to the default
+  // and a longer one is capped; zero windows mean the default, more than the maximum the maximum.
   static constexpr double kDefaultDriveWindowS = 300.0;
   static constexpr double kMaxDriveWindowS = 300.0;
-  // The same for uvp.drive_windows: zero means the default, more than the maximum the maximum.
   static constexpr std::uint8_t kDefaultDriveWindows = 1;
   static constexpr std::uint8_t kMaxDriveWindows = 10;
 

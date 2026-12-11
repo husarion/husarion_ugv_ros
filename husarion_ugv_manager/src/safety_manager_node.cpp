@@ -41,6 +41,9 @@ namespace husarion_ugv_manager
 static_assert(UvpReactionInput::kStateUvp == BatteryProtectionMsg::STATE_UVP);
 static_assert(UvpReactionInput::kModeStop == BatteryProtectionMsg::MODE_STOP);
 static_assert(UvpReactionInput::kModeShutdown == BatteryProtectionMsg::MODE_SHUTDOWN);
+static_assert(UvpReaction::kDefaultDriveWindowS == BatteryProtectionMsg::DRIVE_WINDOW_S);
+static_assert(UvpReaction::kDefaultDriveWindows == BatteryProtectionMsg::DRIVE_WINDOWS);
+static_assert(UvpReaction::kDefaultStopTimeoutMin == BatteryProtectionMsg::STOP_TIMEOUT_MIN);
 
 SafetyManagerNode::SafetyManagerNode(
   const std::string & node_name, const rclcpp::NodeOptions & options)
@@ -305,9 +308,9 @@ void SafetyManagerNode::ProtectionCB(const BatteryProtectionMsg::SharedPtr msg)
   uvp_input_.state = msg->state;
   uvp_input_.mode = msg->mode;
   uvp_input_.reactions_enabled = msg->reactions_enabled;
-  uvp_input_.stop_timeout_min = msg->stop_timeout_min;
-  uvp_input_.drive_window_s = msg->drive_window_s;
-  uvp_input_.drive_windows = msg->drive_windows;
+  uvp_input_.stop_timeout_min = uvp_stop_timeout_min_;
+  uvp_input_.drive_window_s = uvp_drive_window_s_;
+  uvp_input_.drive_windows = uvp_drive_windows_;
   uvp_input_.aux_off_at_trip = msg->aux_off_at_trip;
   uvp_input_.shutdown_hosts_timeout_s = msg->shutdown_hosts_timeout_s;
   uvp_input_.trip_id = msg->trip_id;

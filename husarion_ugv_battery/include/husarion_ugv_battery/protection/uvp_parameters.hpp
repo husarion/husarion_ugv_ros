@@ -33,6 +33,7 @@ namespace uvp
 // as an error in the diagnostics and replaced by the default - never a reason to stop the node,
 // which would also take the battery dead shutdown down with it.
 constexpr float kDefaultThreshold = 32.5f;
+// The range of a threshold read from the HAT EEPROM.
 constexpr float kMinThreshold = 28.0f;
 constexpr float kMaxThreshold = 36.0f;
 
@@ -40,27 +41,15 @@ constexpr float kDefaultChargeAsapOffset = 1.3f;
 constexpr float kMinChargeAsapOffset = 0.2f;
 constexpr float kMaxChargeAsapOffset = 3.0f;
 
-constexpr int kDefaultConsecutiveSamples = 10;
-constexpr int kMinConsecutiveSamples = 1;
-constexpr int kMaxConsecutiveSamples = 10;
+// Fixed, not parameters: each one changes how early the protection trips or how easily it clears.
+// The limits the other nodes act on are constants of BatteryProtection.msg.
+constexpr int kConsecutiveSamples = 10;
+constexpr float kClearHysteresis = 0.5f;
+constexpr float kChargingDebounce = 5.0f;
 
-constexpr float kDefaultClearHysteresis = 0.5f;
-constexpr float kMinClearHysteresis = 0.2f;
-constexpr float kMaxClearHysteresis = 2.0f;
-
-constexpr int kDefaultStopTimeoutMin = 5;
-constexpr int kMinStopTimeoutMin = 1;
-constexpr int kMaxStopTimeoutMin = 60;
-// An existing external value of uvp.stop_timeout_min that turns every reaction off.
+// The removed uvp.stop_timeout_min still turns every reaction off with this value, so a robot
+// configured that way does not get the reactions back on an update.
 constexpr int kLegacyReactionsOffStopTimeoutMin = 998;
-
-constexpr float kDefaultDriveWindow = 300.0f;
-constexpr float kMinDriveWindow = 10.0f;
-constexpr float kMaxDriveWindow = 300.0f;
-
-constexpr int kDefaultDriveWindows = 1;
-constexpr int kMinDriveWindows = 1;
-constexpr int kMaxDriveWindows = 10;
 
 constexpr float kDefaultShutdownHostsTimeout = 10.0f;
 constexpr float kMinShutdownHostsTimeout = 1.0f;
@@ -92,49 +81,45 @@ struct UvpParams
 {
   bool enable = false;
   bool reactions_enabled = true;
-  // Set and valid, else empty.
-  std::optional<float> threshold;
+  // uvp.stop_timeout_min set to its legacy value 998.
+  bool legacy_reactions_off = false;
   float charge_asap_offset = uvp::kDefaultChargeAsapOffset;
-  int consecutive_samples = uvp::kDefaultConsecutiveSamples;
-  float clear_hysteresis = uvp::kDefaultClearHysteresis;
+  int consecutive_samples = uvp::kConsecutiveSamples;
+  float clear_hysteresis = uvp::kClearHysteresis;
   uvp::Mode mode = uvp::Mode::STOP;
-  int stop_timeout_min = uvp::kDefaultStopTimeoutMin;
   bool aux_off_at_trip = false;
-  float drive_window_s = uvp::kDefaultDriveWindow;
-  int drive_windows = uvp::kDefaultDriveWindows;
   float shutdown_hosts_timeout_s = uvp::kDefaultShutdownHostsTimeout;
-  float charging_debounce_s = uvp::kDefaultChargingDebounce;
+  float charging_debounce_s = uvp::kChargingDebounce;
   std::string hat_eeprom_path = uvp::kDefaultHatEepromPath;
   std::string latch_path;
 
-  // Rejected values, each replaced by its default.
+  // Rejected values, each replaced by its default, and removed parameters that are set.
   std::vector<UvpNote> notes;
 
-  // uvp.reactions_enabled false, or its legacy alias uvp.stop_timeout_min 998.
-  bool ReactionsOffByConfig() const
-  {
-    return !reactions_enabled || stop_timeout_min == uvp::kLegacyReactionsOffStopTimeoutMin;
-  }
+  bool ReactionsOffByConfig() const { return !reactions_enabled || legacy_reactions_off; }
 };
 
 /**
  * @brief Declares the uvp.* parameters and reads them. Every parameter takes a bool, a number or a
  * string, so a value passed through a launch argument as text is read the same as a typed one. An
- * invalid value adds an error note and keeps the default.
+ * invalid value adds an error note and keeps the default. A removed safety parameter that is still
+ * set (uvp.threshold_v, uvp.consecutive_samples, uvp.clear_hysteresis_v, uvp.stop_timeout_min,
+ * uvp.drive_window_s, uvp.drive_windows, uvp.charging_debounce_s, dead_battery_v) adds an error
+ * note and is ignored, except uvp.stop_timeout_min 998, which still turns every reaction off.
  */
 UvpParams DeclareUvpParameters(rclcpp::Node & node);
 
 struct UvpThreshold
 {
   float value = uvp::kDefaultThreshold;
-  // "param", "eeprom" or "default".
+  // "eeprom" or "default".
   std::string source = "default";
   std::vector<UvpNote> notes;
 };
 
 /**
- * @brief Picks the UVP threshold: a valid parameter, else a valid key in the raw HAT EEPROM YAML,
- * else the built-in default.
+ * @brief Picks the UVP threshold: a valid key in the raw HAT EEPROM YAML, else the built-in
+ * default.
  *
  * The kernel exposes the HAT EEPROM's first custom data atom at /proc/device-tree/hat/custom_0.
  * It holds a YAML document written when the robot is provisioned, and the threshold is its
@@ -144,7 +129,7 @@ struct UvpThreshold
  * @param read_file Returns the file content, or nothing when the file cannot be read.
  */
 UvpThreshold ResolveUvpThreshold(
-  const std::optional<float> & param_threshold, const std::string & hat_eeprom_path,
+  const std::string & hat_eeprom_path,
   const std::function<std::optional<std::string>(const std::string &)> & read_file);
 
 std::optional<std::string> ReadTextFile(const std::string & path);

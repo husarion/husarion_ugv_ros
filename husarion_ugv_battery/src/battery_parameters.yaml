@@ -51,12 +51,6 @@ battery:
     description: "Timeout in seconds. If the node fails to read battery data exceeding this duration, the node will publish an unknown battery state."
     validation: { gt<>: 0.0 }
 
-  dead_battery_v:
-    type: double
-    default_value: 30.0
-    description: "Battery voltage in V (1 s average) below which, held for 2 s, the battery health reads DEAD and the safety manager shuts the robot down. Not part of the undervoltage protection: it stays active with the protection off."
-    validation: { bounds<>: [24.0, 31.0] }
-
   low_battery_percentage:
     type: double
     default_value: 0.2

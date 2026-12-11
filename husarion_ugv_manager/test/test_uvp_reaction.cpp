@@ -500,8 +500,8 @@ TEST_F(TestUvpReactionWindows, WithoutTheEStopTopicOnlyTShutsDown)
 
 TEST_F(TestUvpReactionWindows, UntrustedWindowSettings)
 {
-  EXPECT_EQ(3, UvpReaction::DriveWindows(0));
+  EXPECT_EQ(1, UvpReaction::DriveWindows(0));
   EXPECT_EQ(10, UvpReaction::DriveWindows(200));
-  EXPECT_EQ(120'000'000'000, UvpReaction::DriveWindowNs(std::nanf("")));
+  EXPECT_EQ(300'000'000'000, UvpReaction::DriveWindowNs(std::nanf("")));
   EXPECT_EQ(300'000'000'000, UvpReaction::DriveWindowNs(1000.0f));
 }

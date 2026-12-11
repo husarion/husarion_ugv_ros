@@ -342,7 +342,7 @@ TEST_F(TestUvpEStopGuard, FailedWindowEndTriggerIsRetriedThoughTheEStopReadsLatc
 
 TEST_F(TestUvpEStopGuard, DriveWindowFromTheTopicIsBounded)
 {
-  constexpr std::int64_t kDefault = 120'000'000'000;
+  constexpr std::int64_t kDefault = 300'000'000'000;
   constexpr std::int64_t kMax = 300'000'000'000;
   EXPECT_EQ(kDefault, UvpEStopGuard::DriveWindowNs(std::numeric_limits<float>::quiet_NaN()));
   EXPECT_EQ(kDefault, UvpEStopGuard::DriveWindowNs(std::numeric_limits<float>::infinity()));
@@ -361,7 +361,7 @@ TEST_F(TestUvpEStopGuard, NanDriveWindowOpensTheDefaultWindow)
   latched_ = false;
   const auto released_ns = now_ns_;
   Tick(input);
-  EXPECT_EQ(released_ns + 120'000'000'000, guard_->GetWindowEndNs());
+  EXPECT_EQ(released_ns + 300'000'000'000, guard_->GetWindowEndNs());
   Tick(input);
   EXPECT_EQ(1, triggers_);
 }
@@ -443,7 +443,7 @@ TEST_F(TestUvpEStopGuard, NewTripGivesNewWindows)
 
 TEST_F(TestUvpEStopGuard, UntrustedWindowCount)
 {
-  EXPECT_EQ(3, UvpEStopGuard::DriveWindows(0));
+  EXPECT_EQ(1, UvpEStopGuard::DriveWindows(0));
   EXPECT_EQ(1, UvpEStopGuard::DriveWindows(1));
   EXPECT_EQ(10, UvpEStopGuard::DriveWindows(10));
   EXPECT_EQ(10, UvpEStopGuard::DriveWindows(255));

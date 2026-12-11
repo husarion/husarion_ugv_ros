@@ -32,8 +32,8 @@ struct UvpProtectionInput
   std::uint8_t state = 0;
   std::uint8_t mode = 0;
   bool reactions_enabled = false;
-  float drive_window_s = 120.0f;
-  std::uint8_t drive_windows = 3;
+  float drive_window_s = 300.0f;
+  std::uint8_t drive_windows = 1;
   std::uint32_t trip_id = 0;
   std::int64_t trip_stamp_ns = 0;
 
@@ -60,10 +60,10 @@ class UvpEStopGuard
 public:
   // The battery driver's bounds for uvp.drive_window_s. The topic is not trusted: a window that is
   // not a finite positive number falls back to the default, and a longer one is capped.
-  static constexpr double kDefaultDriveWindowS = 120.0;
+  static constexpr double kDefaultDriveWindowS = 300.0;
   static constexpr double kMaxDriveWindowS = 300.0;
   // The same for uvp.drive_windows: zero means the default, more than the maximum the maximum.
-  static constexpr std::uint8_t kDefaultDriveWindows = 3;
+  static constexpr std::uint8_t kDefaultDriveWindows = 1;
   static constexpr std::uint8_t kMaxDriveWindows = 10;
 
   static std::int64_t DriveWindowNs(const float drive_window_s);

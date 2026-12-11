@@ -205,12 +205,12 @@ TEST_F(TestBatteryNodeUvpSingle, TripsOnLowReads)
   EXPECT_EQ(1u, battery_driver_node_->count_publishers("/test_battery/battery/protection"));
   EXPECT_TRUE(protection_->reactions_enabled);
   EXPECT_EQ(BatteryProtectionMsg::MODE_STOP, protection_->mode);
-  EXPECT_FLOAT_EQ(33.0f, protection_->uvp_threshold);
-  EXPECT_FLOAT_EQ(34.3f, protection_->charge_asap_threshold);
+  EXPECT_FLOAT_EQ(32.5f, protection_->uvp_threshold);
+  EXPECT_FLOAT_EQ(33.8f, protection_->charge_asap_threshold);
   EXPECT_EQ("default", protection_->threshold_source);
   EXPECT_FLOAT_EQ(5.0f, protection_->stop_timeout_min);
-  EXPECT_FLOAT_EQ(120.0f, protection_->drive_window_s);
-  EXPECT_EQ(3u, protection_->drive_windows);
+  EXPECT_FLOAT_EQ(300.0f, protection_->drive_window_s);
+  EXPECT_EQ(1u, protection_->drive_windows);
   EXPECT_FLOAT_EQ(10.0f, protection_->shutdown_hosts_timeout_s);
   ASSERT_EQ(1u, protection_->battery_states.size());
   EXPECT_EQ(0u, protection_->trip_id);
@@ -310,7 +310,7 @@ TEST_F(TestBatteryNodeUvpInvalidParam, InvalidParamIsAnErrorNotACrash)
     battery_driver_node_,
     [](const BatteryProtectionMsg & msg) { return msg.state == BatteryProtectionMsg::STATE_OK; },
     std::chrono::seconds(5)));
-  EXPECT_FLOAT_EQ(120.0f, protection_->drive_window_s);
+  EXPECT_FLOAT_EQ(300.0f, protection_->drive_window_s);
   EXPECT_TRUE(protection_->reactions_enabled);
 
   ASSERT_TRUE(WaitForDiagnostic(battery_driver_node_, std::chrono::seconds(3)));

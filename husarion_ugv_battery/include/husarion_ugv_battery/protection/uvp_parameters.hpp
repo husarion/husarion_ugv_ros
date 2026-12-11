@@ -32,7 +32,7 @@ namespace uvp
 // Ranges for the battery undervoltage protection parameters. A value outside its range is reported
 // as an error in the diagnostics and replaced by the default - never a reason to stop the node,
 // which would also take the battery dead shutdown down with it.
-constexpr float kDefaultThreshold = 33.0f;
+constexpr float kDefaultThreshold = 32.5f;
 constexpr float kMinThreshold = 28.0f;
 constexpr float kMaxThreshold = 36.0f;
 
@@ -54,11 +54,11 @@ constexpr int kMaxStopTimeoutMin = 60;
 // An existing external value of uvp.stop_timeout_min that turns every reaction off.
 constexpr int kLegacyReactionsOffStopTimeoutMin = 998;
 
-constexpr float kDefaultDriveWindow = 120.0f;
+constexpr float kDefaultDriveWindow = 300.0f;
 constexpr float kMinDriveWindow = 10.0f;
 constexpr float kMaxDriveWindow = 300.0f;
 
-constexpr int kDefaultDriveWindows = 3;
+constexpr int kDefaultDriveWindows = 1;
 constexpr int kMinDriveWindows = 1;
 constexpr int kMaxDriveWindows = 10;
 

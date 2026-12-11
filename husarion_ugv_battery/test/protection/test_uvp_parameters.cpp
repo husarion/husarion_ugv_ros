@@ -65,8 +65,8 @@ TEST_F(TestUvpParameters, Defaults)
   EXPECT_EQ(uvp::Mode::STOP, params.mode);
   EXPECT_EQ(5, params.stop_timeout_min);
   EXPECT_FALSE(params.aux_off_at_trip);
-  EXPECT_FLOAT_EQ(120.0f, params.drive_window_s);
-  EXPECT_EQ(3, params.drive_windows);
+  EXPECT_FLOAT_EQ(300.0f, params.drive_window_s);
+  EXPECT_EQ(1, params.drive_windows);
   EXPECT_FLOAT_EQ(10.0f, params.shutdown_hosts_timeout_s);
   EXPECT_FLOAT_EQ(5.0f, params.charging_debounce_s);
   EXPECT_EQ("/proc/device-tree/hat/custom_0", params.hat_eeprom_path);
@@ -270,7 +270,7 @@ TEST_F(TestUvpThreshold, EepromWinsOverDefault)
 TEST_F(TestUvpThreshold, MissingFileIsDefaultWithInfo)
 {
   const auto threshold = Resolve(std::nullopt);
-  EXPECT_FLOAT_EQ(33.0f, threshold.value);
+  EXPECT_FLOAT_EQ(32.5f, threshold.value);
   EXPECT_EQ("default", threshold.source);
   EXPECT_TRUE(Has(threshold, UvpNoteLevel::INFO, "No HAT EEPROM"));
 }
@@ -288,7 +288,7 @@ TEST_F(TestUvpThreshold, InvalidEepromValueIsDefaultWithError)
   for (const auto * value : {"abc", "40.0", "27.0", ".nan"}) {
     files_[kEeprom] = std::string("robot:\n  battery:\n    uvp_threshold_v: ") + value + "\n";
     const auto threshold = Resolve(std::nullopt);
-    EXPECT_FLOAT_EQ(33.0f, threshold.value) << value;
+    EXPECT_FLOAT_EQ(32.5f, threshold.value) << value;
     EXPECT_EQ("default", threshold.source) << value;
     EXPECT_TRUE(Has(threshold, UvpNoteLevel::ERROR, "uvp_threshold_v")) << value;
   }

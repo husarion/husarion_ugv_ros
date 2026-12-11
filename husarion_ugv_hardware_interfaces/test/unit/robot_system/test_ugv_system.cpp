@@ -1025,6 +1025,7 @@ husarion_ugv_msgs::msg::BatteryProtection UVPMsg(const float drive_window_s)
   msg.mode = husarion_ugv_msgs::msg::BatteryProtection::MODE_STOP;
   msg.reactions_enabled = true;
   msg.drive_window_s = drive_window_s;
+  msg.drive_windows = 2;
   msg.trip_id = 1;
   msg.trip_stamp.sec = 1000;
   return msg;

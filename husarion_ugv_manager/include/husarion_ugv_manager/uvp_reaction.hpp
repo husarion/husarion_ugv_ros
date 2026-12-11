@@ -30,8 +30,8 @@ struct UvpReactionInput
   std::uint8_t mode = 0;
   bool reactions_enabled = false;
   float stop_timeout_min = 5.0f;
-  float drive_window_s = 120.0f;
-  std::uint8_t drive_windows = 3;
+  float drive_window_s = 300.0f;
+  std::uint8_t drive_windows = 1;
   bool aux_off_at_trip = false;
   float shutdown_hosts_timeout_s = 10.0f;
   std::uint32_t trip_id = 0;
@@ -90,9 +90,9 @@ public:
   // The battery driver publishes at least once a second.
   static constexpr double kDefaultStaleTimeoutS = 3.0;
   // The battery driver's bounds, the topic not trusted the same way as in the hardware system.
-  static constexpr double kDefaultDriveWindowS = 120.0;
+  static constexpr double kDefaultDriveWindowS = 300.0;
   static constexpr double kMaxDriveWindowS = 300.0;
-  static constexpr std::uint8_t kDefaultDriveWindows = 3;
+  static constexpr std::uint8_t kDefaultDriveWindows = 1;
   static constexpr std::uint8_t kMaxDriveWindows = 10;
 
   explicit UvpReaction(

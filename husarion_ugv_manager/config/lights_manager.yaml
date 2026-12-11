@@ -7,7 +7,7 @@
         percent:
           window_len: 6
           threshold:
-            low: 0.3
+            low: 0.2
             critical: 0.1
         anim_period:
           low: 30.0

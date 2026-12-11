@@ -85,7 +85,8 @@ public:
   static constexpr float kDefaultShutdownHostsTimeoutS = 10.0f;
   static constexpr float kMaxShutdownHostsTimeoutS = 30.0f;
   // A charger that reads connected but never charges holds the shutdown for at most
-  // this long: twice the longest uvp.charging_debounce_s, so a real charger always gets to charge.
+  // this long: well above the battery driver's 5 s charging debounce, so a real charger always gets
+  // to charge.
   static constexpr std::int64_t kMaxChargerHoldNs = 60'000'000'000;
   // The battery driver publishes at least once a second.
   static constexpr double kDefaultStaleTimeoutS = 3.0;

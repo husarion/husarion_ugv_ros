@@ -55,10 +55,6 @@ constexpr float kDefaultShutdownHostsTimeout = 10.0f;
 constexpr float kMinShutdownHostsTimeout = 1.0f;
 constexpr float kMaxShutdownHostsTimeout = 30.0f;
 
-constexpr float kDefaultChargingDebounce = 5.0f;
-constexpr float kMinChargingDebounce = 1.0f;
-constexpr float kMaxChargingDebounce = 30.0f;
-
 constexpr char kDefaultHatEepromPath[] = "/proc/device-tree/hat/custom_0";
 constexpr char kEepromThresholdKey[] = "robot.battery.uvp_threshold_v";
 

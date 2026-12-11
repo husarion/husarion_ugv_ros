@@ -74,7 +74,7 @@ The robot always starts latched, because the safety board powers up latched. Wha
 3. The last velocity commands are zero. Stop sending commands, or send zeros, before the reset.
 4. No trigger came in while the reset was running.
 
-A refused reset latches the motor controllers' e-stop again, so their torque stays off. The battery undervoltage protection does not block a reset: a release while UVP is latched opens a drive window of `uvp.drive_window_s`, after which the e-stop latches again. See [Battery undervoltage protection](../docs/ARCHITECTURE.md#battery-undervoltage-protection-uvp).
+A refused reset latches the motor controllers' e-stop again, so their torque stays off. The battery undervoltage protection does not block a reset: a release while UVP is latched opens the drive window, `BatteryProtection.DRIVE_WINDOW_S` (300 s, one per trip), after which the e-stop latches again. See [Battery undervoltage protection](../docs/ARCHITECTURE.md#battery-undervoltage-protection-uvp).
 
 #### Control cycle
 

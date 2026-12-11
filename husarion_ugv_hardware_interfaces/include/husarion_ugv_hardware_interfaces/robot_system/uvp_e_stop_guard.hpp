@@ -48,9 +48,9 @@ struct UvpProtectionInput
  *
  * Triggers the e-stop once per trip. While the trip lasts, any release of the e-stop - a reset
  * service call or whatever else released it - opens a drive window, and the e-stop is triggered
- * again when the window ends. Releasing it again opens a new window, up to drive_windows windows
- * per trip; a release after the last window is latched again at once. The guard only ever triggers
- * the e-stop: releasing it stays with the reset service and its checks.
+ * again when the window ends. Only the first drive_windows releases of a trip open a window
+ * (BatteryProtection.DRIVE_WINDOWS); a release after the last window is latched again at once. The
+ * guard only ever triggers the e-stop: releasing it stays with the reset service and its checks.
  *
  * Run from the control loop, which reads the e-stop every cycle and so sees every release. All
  * state the diagnostics read is atomic.

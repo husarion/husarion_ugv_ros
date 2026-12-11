@@ -99,7 +99,7 @@ jobs:
           colcon-defaults: |
             {
               "build": {
-                "paths": ["src/*", "src/*/*", "../husarion_ugv*"],
+                "paths": ["src/*", "src/*/*", "../husarion_ugv*", "../husarion_asset_server"],
                 "packages-up-to": ["husarion_ugv", "husarion_ugv_gazebo"],
                 "cmake-args": [
                   "-DCMAKE_BUILD_TYPE=Release",
@@ -108,7 +108,7 @@ jobs:
                 ]
               },
               "test": {
-                "paths": ["src/*", "src/*/*", "../husarion_ugv*"],
+                "paths": ["src/*", "src/*/*", "../husarion_ugv*", "../husarion_asset_server"],
                 "packages-up-to": ["husarion_ugv", "husarion_ugv_gazebo"],
                 "packages-select-regex": ["husarion_ugv*"]
               }

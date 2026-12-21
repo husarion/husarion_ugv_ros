@@ -44,6 +44,7 @@ function(_asset_server_download_with_retry url dest)
     file(
       DOWNLOAD "${url}" "${dest}"
       TLS_VERIFY ON
+      INACTIVITY_TIMEOUT 60
       STATUS _dl_status)
     list(GET _dl_status 0 _dl_code)
     if(_dl_code EQUAL 0)

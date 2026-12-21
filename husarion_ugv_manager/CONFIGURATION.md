@@ -239,7 +239,9 @@ flowchart TD
   stop2 --> fanctl
 ```
 
-The fan control that follows. The fan turns on once at startup. After that the temperature check runs only when `fan_turn_off_timeout` (`FAN_TURN_OFF_TIMEOUT`, 60 s) has passed since it last switched the fan, so the fan stays on or off for at least that long. The CPU temperature comes from `system_status`, the driver temperature is the hotter of the motor controllers.
+Every service call of the tree is wrapped in `ForceSuccess`, and so is the whole fan control. A call that fails (service missing, no answer in time, or `success: false`) is logged by its node and tried again on the next tick, and it does not stop the other steps: when the e-stop cannot be triggered, the AUX power still goes off and the fan still goes on. The tree therefore does not return FAILURE because of a failed call. Wrap the safety actions of a custom tree the same way, because a plain `Sequence` stops at the first child that fails.
+
+The fan control that follows. The fan turns on once at startup. After that the temperature check runs only when `fan_turn_off_timeout` (`FAN_TURN_OFF_TIMEOUT`, 60 s) has passed since it last switched the fan, so the fan stays on or off for at least that long. A failed switch does not restart that time, so it is tried again on the next tick. The CPU temperature comes from `system_status`, the driver temperature is the hotter of the motor controllers.
 
 ```mermaid
 flowchart TD

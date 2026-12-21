@@ -18,6 +18,7 @@
 #include <any>
 #include <chrono>
 #include <map>
+#include <optional>
 #include <regex>
 #include <stdexcept>
 #include <string>
@@ -27,6 +28,7 @@
 #include "behaviortree_cpp/bt_factory.h"
 #include "behaviortree_cpp/tree_node.h"
 #include "behaviortree_cpp/utils/shared_library.h"
+#include "behaviortree_ros2/bt_service_node.hpp"
 #include "behaviortree_ros2/plugins.hpp"
 #include "rclcpp/rclcpp.hpp"
 
@@ -114,15 +116,6 @@ inline void RegisterBehaviorTree(
 }
 
 /**
- * @brief Creates RosNodeParams from the blackboard contained in the NodeConfig.
- *
- * @param conf The NodeConfig containing the blackboard.
- * @return BT::RosNodeParams The created RosNodeParams.
- *
- * @throw std::runtime_error Throws when the blackboard is nullptr or the node
- * (rclcpp::Node::SharedPtr) is not found or is nullptr.
- */
-/**
  * @brief Whether any node of the tree reads the blackboard entry: in a precondition, a
  * postcondition or an input port.
  */
@@ -145,6 +138,15 @@ inline bool TreeReadsEntry(const BT::Tree & tree, const std::string & key)
   return reads;
 }
 
+/**
+ * @brief Creates RosNodeParams from the blackboard contained in the NodeConfig.
+ *
+ * @param conf The NodeConfig containing the blackboard.
+ * @return BT::RosNodeParams The created RosNodeParams.
+ *
+ * @throw std::runtime_error Throws when the blackboard is nullptr or the node
+ * (rclcpp::Node::SharedPtr) is not found or is nullptr.
+ */
 inline BT::RosNodeParams CreateRosNodeParamsFromBlackboard(const BT::NodeConfig & conf)
 {
   auto blackboard = conf.blackboard;
@@ -257,6 +259,27 @@ inline bool TimeoutExceeded(
   const std::chrono::milliseconds & timeout)
 {
   return std::chrono::steady_clock::now() - start_time > timeout;
+}
+/**
+ * @brief Logs a failed service call of a BT node. An error repeated before the next response is
+ * logged at debug level, so an unreachable service does not log an error on every tick.
+ *
+ * @param last_error The last error of this BT node, reset when a response arrives.
+ */
+inline void LogServiceFailure(
+  const rclcpp::Logger & logger, const std::string & bt_node_name, const std::string & service_name,
+  const BT::ServiceNodeErrorCode error, std::optional<BT::ServiceNodeErrorCode> & last_error)
+{
+  if (last_error == error) {
+    RCLCPP_DEBUG_STREAM(
+      logger, GetLoggerPrefix(bt_node_name)
+                << "Failed to call " << service_name << " service: " << BT::toStr(error));
+  } else {
+    RCLCPP_ERROR_STREAM(
+      logger, GetLoggerPrefix(bt_node_name)
+                << "Failed to call " << service_name << " service: " << BT::toStr(error));
+  }
+  last_error = error;
 }
 }  // namespace husarion_ugv_manager
 

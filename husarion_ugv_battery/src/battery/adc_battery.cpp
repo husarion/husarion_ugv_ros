@@ -72,12 +72,34 @@ void ADCBattery::Update(const rclcpp::Time & header_stamp, const ChargerState & 
     temp_raw_ = ADCToBatteryTemp(ReadTemp());
     charge_raw_ = ADCToBatteryCharge(ReadCharge());
   }
+  // The wired charge current would otherwise linger in the average and read as wireless charging.
+  if (wired_charger_was_connected_ && !charger.wired_connected) {
+    charge_ma_->Reset();
+  }
+  wired_charger_was_connected_ = charger.wired_connected;
+
   voltage_ma_->Roll(voltage_raw_);
   current_ma_->Roll(current_raw_);
   temp_ma_->Roll(temp_raw_);
   charge_ma_->Roll(charge_raw_);
 
-  UpdateBatteryMsgs(header_stamp, charger);
+  UpdateBatteryMsgs(header_stamp, DetectWirelessCharging(charger));
+}
+
+ChargerState ADCBattery::DetectWirelessCharging(const ChargerState & charger)
+{
+  const float charge_current = charge_ma_->GetAverage();
+  if (charger.wired_connected || std::isnan(charge_current)) {
+    wireless_charge_detected_ = false;
+  } else {
+    wireless_charge_detected_ = charge_current >= (wireless_charge_detected_
+                                                     ? kWirelessChargeStopTresh
+                                                     : kWirelessChargeStartTresh);
+  }
+
+  ChargerState result = charger;
+  result.wireless_charging = charger.wireless_charging || wireless_charge_detected_;
+  return result;
 }
 
 void ADCBattery::UpdateWithObservers()
@@ -119,6 +141,8 @@ void ADCBattery::Reset(const rclcpp::Time & header_stamp)
   current_ma_->Reset();
   temp_ma_->Reset();
   charge_ma_->Reset();
+  wireless_charge_detected_ = false;
+  wired_charger_was_connected_ = false;
 
   ResetBatteryMsgs(header_stamp);
   SetErrorMsg("");

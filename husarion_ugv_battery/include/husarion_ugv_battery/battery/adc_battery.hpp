@@ -59,6 +59,9 @@ public:
 
 private:
   void UpdateWithObservers();
+  // A charge current without CHRG_SENSE can only come from the wireless charger, the other
+  // charging input.
+  ChargerState DetectWirelessCharging(const ChargerState & charger);
   inline float ADCToBatteryVoltage(const float adc_data) const;
   inline float ADCToBatteryCurrent(const float adc_data) const;
   inline float ADCToBatteryCharge(const float adc_data) const;
@@ -91,11 +94,18 @@ private:
   // may be broken.
   static constexpr float kBatteryCCCheckTresh = 41.2;
 
+  // Charge current without CHRG_SENSE at which wireless charging starts, and below which it stops.
+  // Measured on a Lynx (power board 1.4) on a WCH01 station: 4.6 A charging, 0.02 A noise off it.
+  static constexpr float kWirelessChargeStartTresh = 0.5;
+  static constexpr float kWirelessChargeStopTresh = 0.2;
+
   float voltage_raw_;
   float current_raw_;
   // NaN until the first read, which the undervoltage protection reads as not yet plausible.
   float temp_raw_ = std::numeric_limits<float>::quiet_NaN();
   float charge_raw_;
+  bool wireless_charge_detected_ = false;
+  bool wired_charger_was_connected_ = false;
 
   const std::function<float()> ReadVoltage;
   const std::function<float()> ReadCurrent;

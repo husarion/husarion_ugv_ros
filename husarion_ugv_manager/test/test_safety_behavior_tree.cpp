@@ -522,7 +522,9 @@ TEST_F(TestSafetyBehaviorTree, HysteresisEnableFanFailsRetriesNextTick)
   // The startup fan goes on, then off once the timeout passed.
   ASSERT_TRUE(SpinUntil([&]() { return fan_state_; }, kStepTimeout));
   ASSERT_TRUE(SpinUntil([&]() { return !fan_state_; }, fan_turn_off_timeout_ms + kStepTimeout));
-  // Past the timeout again, so the next tick may switch the fan.
+  // The tree reads the answer on its next tick and restarts the timeout then. Past the timeout
+  // again, the next tick may switch the fan.
+  SpinFor(std::chrono::milliseconds(300));
   std::this_thread::sleep_for(fan_turn_off_timeout_ms);
 
   fan_success_ = false;

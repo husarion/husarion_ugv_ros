@@ -45,7 +45,7 @@ launch:
   - arg:
       name: e_stop_reset_while_charging
       default: 'False'
-      description: Allow an e-stop reset while the robot is connected to a charger.
+      description: Allow an e-stop reset while the robot is connected to a wired charger. False also latches the e-stop when the charger is plugged in.
       choice:
         - value: 'True'
         - value: 'true'

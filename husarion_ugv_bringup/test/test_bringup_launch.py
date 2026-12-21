@@ -172,7 +172,7 @@ def test_common_dir_file_overrides_only_its_default(tmp_path):
 
 
 def test_namespace_is_pushed_with_tf():
-    commands = run_bringup({"namespace": "robot"})
+    commands = run_bringup({"namespace": "robot", "asset_server": "True"})
     for name in [
         "robot_state_publisher",
         "ros2_control_node",
@@ -205,10 +205,10 @@ def test_prefixed_tf_mode_without_namespace_starts_no_bridge():
         find_node(commands, "tf_namespace_bridge")
 
 
-def test_asset_server_can_be_disabled(commands):
-    find_node(commands, "husarion_asset_server")
+def test_asset_server_is_opt_in(commands):
     with pytest.raises(AssertionError):
-        find_node(run_bringup({"asset_server": "False"}), "husarion_asset_server")
+        find_node(commands, "husarion_asset_server")
+    find_node(run_bringup({"asset_server": "True"}), "husarion_asset_server")
 
 
 if __name__ == "__main__":

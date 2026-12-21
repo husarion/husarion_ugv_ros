@@ -37,9 +37,10 @@ launch:
 
   - arg:
       name: asset_server
-      default: 'True'
+      default: 'False'
       description: Launch husarion_asset_server, which serves the robot's package:// meshes and URDF
-        resources on the husarion_asset_server/get_asset service.
+        resources on the husarion_asset_server/get_asset service. Off by default because the Husarion
+        UGV OS runs its own asset server container.
       choice:
         - value: 'True'
         - value: 'true'

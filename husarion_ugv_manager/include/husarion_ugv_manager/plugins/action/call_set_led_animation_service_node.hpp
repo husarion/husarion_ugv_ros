@@ -59,7 +59,7 @@ public:
   BT::NodeStatus onFailure(BT::ServiceNodeErrorCode error) override;
 
 private:
-  std::optional<BT::ServiceNodeErrorCode> last_error_;
+  std::optional<std::string> last_failure_;
 };
 
 }  // namespace husarion_ugv_manager

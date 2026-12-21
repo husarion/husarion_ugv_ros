@@ -25,14 +25,12 @@ bool CallTriggerService::setRequest(typename Request::SharedPtr & /*request*/) {
 
 BT::NodeStatus CallTriggerService::onResponseReceived(const typename Response::SharedPtr & response)
 {
-  last_error_.reset();
-
   if (!response->success) {
-    RCLCPP_ERROR_STREAM(
-      this->logger(), GetLoggerPrefix(name()) << "Failed to call " << this->service_name_
-                                              << " service, message: " << response->message);
+    LogServiceFailure(
+      this->logger(), name(), this->service_name_, "message: " + response->message, last_failure_);
     return BT::NodeStatus::FAILURE;
   }
+  last_failure_.reset();
   RCLCPP_DEBUG_STREAM(
     this->logger(), GetLoggerPrefix(name()) << "Successfully called " << this->service_name_
                                             << " service, message: " << response->message);
@@ -41,7 +39,7 @@ BT::NodeStatus CallTriggerService::onResponseReceived(const typename Response::S
 
 BT::NodeStatus CallTriggerService::onFailure(BT::ServiceNodeErrorCode error)
 {
-  LogServiceFailure(this->logger(), name(), this->service_name_, error, last_error_);
+  LogServiceFailure(this->logger(), name(), this->service_name_, BT::toStr(error), last_failure_);
   return BT::NodeStatus::FAILURE;
 }
 

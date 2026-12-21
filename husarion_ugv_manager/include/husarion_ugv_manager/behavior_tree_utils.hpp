@@ -260,26 +260,29 @@ inline bool TimeoutExceeded(
 {
   return std::chrono::steady_clock::now() - start_time > timeout;
 }
+
 /**
- * @brief Logs a failed service call of a BT node. An error repeated before the next response is
- * logged at debug level, so an unreachable service does not log an error on every tick.
+ * @brief Logs a failed service call of a BT node. The same failure repeated before the next
+ * successful call is logged at debug level, so a service that keeps failing does not log an error
+ * on every tick.
  *
- * @param last_error The last error of this BT node, reset when a response arrives.
+ * @param reason Why the call failed: the error code of the node or the message of the response.
+ * @param last_failure The last failure of this BT node, reset after a successful call.
  */
 inline void LogServiceFailure(
   const rclcpp::Logger & logger, const std::string & bt_node_name, const std::string & service_name,
-  const BT::ServiceNodeErrorCode error, std::optional<BT::ServiceNodeErrorCode> & last_error)
+  const std::string & reason, std::optional<std::string> & last_failure)
 {
-  if (last_error == error) {
+  if (last_failure == reason) {
     RCLCPP_DEBUG_STREAM(
       logger, GetLoggerPrefix(bt_node_name)
-                << "Failed to call " << service_name << " service: " << BT::toStr(error));
+                << "Failed to call " << service_name << " service: " << reason);
   } else {
     RCLCPP_ERROR_STREAM(
       logger, GetLoggerPrefix(bt_node_name)
-                << "Failed to call " << service_name << " service: " << BT::toStr(error));
+                << "Failed to call " << service_name << " service: " << reason);
   }
-  last_error = error;
+  last_failure = reason;
 }
 }  // namespace husarion_ugv_manager
 

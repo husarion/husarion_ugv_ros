@@ -48,9 +48,9 @@ public:
   {
     return providedBasicPorts(
       {BT::InputPort<unsigned>("id", "Animation ID to trigger."),
-       BT::InputPort<std::string>("param", "Optional animation parameter."),
+       BT::InputPort<std::string>("param", "", "Optional animation parameter."),
        BT::InputPort<bool>(
-         "repeating", "Specifies whether the animation should repeated continuously.")});
+         "repeating", false, "Specifies whether the animation should repeated continuously.")});
   }
 
   virtual bool setRequest(typename Request::SharedPtr & request) override;

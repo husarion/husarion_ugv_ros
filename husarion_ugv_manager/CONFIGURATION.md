@@ -103,7 +103,7 @@ For a BehaviorTree project to work correctly, it must contain a tree with correc
   - `service_name` [*input*, *string*, default: **None**]: ROS service name.
 - `CallSetLedAnimationService` - allows calling custom type **husarion_ugv_msgs/SetLEDAnimation** ROS service. The provided ports are:
   - `id` [*input*, *unsigned*, default: **None**]: animation ID.
-  - `param` [*input*, *string*, default: **None**]: optional parameter passed to animation.
+  - `param` [*input*, *string*, default: **""**]: optional parameter passed to animation.
   - `repeating` [*input*, *bool*, default: **false**]: indicates if the animation should repeat.
   - `service_name` [*input*, *string*, default: **None**]: ROS service name.
 - `CallTriggerService` - allows calling the standard **std_srvs/Trigger** ROS service. The provided ports are:

@@ -84,6 +84,12 @@ void BatteryDriverNode::Initialize()
     RCLCPP_INFO(this->get_logger(), "Initialized successfully.");
   }
 
+  if (params_.wireless_charger.enable) {
+    battery_publisher_->EnableWirelessCharger(
+      {params_.wireless_charger.timeout,
+       static_cast<float>(params_.wireless_charger.charging_current_threshold)});
+  }
+
   // After the battery source is chosen, so a protection that fails to start cannot switch it.
   std::vector<std::shared_ptr<Battery>> batteries{battery_1_};
   if (battery_2_) {

@@ -38,7 +38,7 @@ class FakeBattery : public husarion_ugv_battery::Battery
 {
 public:
   bool Present() override { return true; }
-  void Update(const rclcpp::Time &, const bool) override {}
+  void Update(const rclcpp::Time &, const husarion_ugv_battery::ChargerState &) override {}
   void Reset(const rclcpp::Time &) override {}
   float GetLoadCurrent() override { return load_current; }
 

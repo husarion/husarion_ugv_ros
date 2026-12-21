@@ -51,7 +51,7 @@ public:
   ~ADCBattery() {}
 
   bool Present() override;
-  void Update(const rclcpp::Time & header_stamp, const bool charger_connected) override;
+  void Update(const rclcpp::Time & header_stamp, const ChargerState & charger) override;
   void Reset(const rclcpp::Time & header_stamp) override;
 
   float GetLoadCurrent() override { return current_ma_->GetAverage(); }
@@ -63,14 +63,14 @@ private:
   inline float ADCToBatteryCurrent(const float adc_data) const;
   inline float ADCToBatteryCharge(const float adc_data) const;
   float ADCToBatteryTemp(const float adc_data) const;
-  void UpdateBatteryMsgs(const rclcpp::Time & header_stamp, const bool charger_connected);
-  void UpdateBatteryState(const rclcpp::Time & header_stamp, const bool charger_connected);
+  void UpdateBatteryMsgs(const rclcpp::Time & header_stamp, const ChargerState & charger);
+  void UpdateBatteryState(const rclcpp::Time & header_stamp, const ChargerState & charger);
   void UpdateBatteryStateRaw();
-  void UpdateChargingStatus(const rclcpp::Time & header_stamp, const bool charger_connected);
-  std::uint8_t GetBatteryStatus(const bool charger_connected);
+  void UpdateChargingStatus(const rclcpp::Time & header_stamp, const ChargerState & charger);
+  std::uint8_t GetBatteryStatus(const ChargerState & charger);
   std::uint8_t GetBatteryHealth(
     const rclcpp::Time & header_stamp, const float voltage, const float temp);
-  bool IsCharging(const bool charger_connected) const;
+  bool IsCharging(const ChargerState & charger) const;
 
   // ADC conversion parameters. Values were determined based on voltage divider
   // resistance values or differential amplifier gain and resistance values

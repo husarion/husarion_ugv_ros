@@ -46,7 +46,7 @@ SingleBatteryPublisher::SingleBatteryPublisher(
 void SingleBatteryPublisher::Update()
 {
   const auto header_stamp = this->GetClock()->now();
-  battery_->Update(header_stamp, ChargerConnected());
+  battery_->Update(header_stamp, UpdateChargerState());
 }
 
 void SingleBatteryPublisher::Reset()
@@ -69,6 +69,7 @@ void SingleBatteryPublisher::PublishChargingStatus()
 
   charging_status_msg.current_battery_1 = charging_status_msg.current;
   charging_status_msg.current_battery_2 = std::numeric_limits<float>::quiet_NaN();
+  ApplyWirelessChargeCurrent(charging_status_msg);
 
   charging_status_pub_->publish(charging_status_msg);
 }
@@ -124,6 +125,7 @@ void SingleBatteryPublisher::DiagnoseStatus(diagnostic_updater::DiagnosticStatus
   AddMeasurement(status, "Charge current (A)", battery_->GetChargingStatus().current);
 
   WarnOnBatteryState(battery_msg, level, message);
+  DiagnoseCharger(status, battery_->GetChargingStatus().charger_type, level, message);
   status.summary(level, message);
 }
 

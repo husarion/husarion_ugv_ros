@@ -49,7 +49,7 @@ public:
     return BatteryPublisher::BatteryStatusLogger(battery_state);
   }
 
-  bool ChargerConnected() const { return BatteryPublisher::ChargerConnected(); }
+  bool ChargerConnected() { return BatteryPublisher::UpdateChargerState().wired_connected; }
 
   bool DiagnoseMissingData(diagnostic_updater::DiagnosticStatusWrapper & status)
   {

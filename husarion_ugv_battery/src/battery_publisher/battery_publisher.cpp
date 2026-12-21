@@ -51,6 +51,13 @@ BatteryPublisher::BatteryPublisher(
   diagnostic_updater_->add("Battery status", this, &BatteryPublisher::DiagnoseStatus);
 }
 
+void BatteryPublisher::EnableWirelessCharger(const WirelessCharger::Params & params)
+{
+  if (auto node = node_.lock()) {
+    wireless_charger_ = std::make_unique<WirelessCharger>(node, params);
+  }
+}
+
 void BatteryPublisher::Publish()
 {
   try {
@@ -227,7 +234,61 @@ void BatteryPublisher::BatteryStatusLogger(const BatteryStateMsg & battery_state
   }
 }
 
-bool BatteryPublisher::ChargerConnected() const { return charger_connected_; }
+ChargerState BatteryPublisher::UpdateChargerState()
+{
+  charger_state_ = ChargerState{};
+  charger_state_.wired_connected = charger_connected_;
+  if (wireless_charger_) {
+    wireless_charger_->Update(GetClock()->now());
+    charger_state_.wireless_charging = wireless_charger_->IsCharging();
+    charger_state_.wireless_current = wireless_charger_->GetCurrent();
+  }
+  return charger_state_;
+}
+
+void BatteryPublisher::ApplyWirelessChargeCurrent(ChargingStatusMsg & charging_status) const
+{
+  if (
+    charging_status.charging && charger_state_.wireless_charging &&
+    !(charging_status.current >= Battery::kChargingCurrentTresh)) {
+    charging_status.current = charger_state_.wireless_current;
+  }
+}
+
+void BatteryPublisher::DiagnoseCharger(
+  diagnostic_updater::DiagnosticStatusWrapper & status, const std::uint8_t charger_type,
+  unsigned char & level, std::string & message) const
+{
+  status.add("Charger type", MapChargerTypeToString(charger_type));
+  if (!wireless_charger_) {
+    return;
+  }
+
+  status.add("Wireless charger", wireless_charger_->GetStateName());
+  AddMeasurement(status, "Wireless charge current (A)", wireless_charger_->GetCurrent());
+
+  // The wired and the wireless charger feed the same charging input, which can blow the battery
+  // fuse (WCH01 manual).
+  if (charger_state_.wired_connected && charger_state_.wireless_charging) {
+    const std::string reason =
+      "Wired charger plugged in while charging wirelessly, disconnect the wired charger.";
+    message = level == diagnostic_updater::DiagnosticStatusWrapper::OK ? reason
+                                                                       : message + " " + reason;
+    level = diagnostic_updater::DiagnosticStatusWrapper::ERROR;
+  }
+}
+
+std::string BatteryPublisher::MapChargerTypeToString(const std::uint8_t charger_type)
+{
+  switch (charger_type) {
+    case ChargingStatusMsg::WIRED:
+      return "Wired";
+    case ChargingStatusMsg::WIRELESS:
+      return "Wireless";
+    default:
+      return "None";
+  }
+}
 
 std::string BatteryPublisher::MapPowerSupplyStatusToString(uint8_t power_supply_status) const
 {

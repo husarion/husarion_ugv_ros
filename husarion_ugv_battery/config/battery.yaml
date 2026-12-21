@@ -13,3 +13,7 @@
       roboteq:
         driver_state_timeout: 0.2
       battery_timeout: 2.0
+      wireless_charger:
+        charging_current_threshold: 0.1
+        enable: true
+        timeout: 3.0

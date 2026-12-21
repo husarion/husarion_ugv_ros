@@ -16,6 +16,7 @@ set(PACKAGE_DEPENDENCIES
     husarion_ugv_utils
     rclcpp
     sensor_msgs
+    wibotic_msgs
     yaml-cpp)
 
 foreach(PACKAGE IN ITEMS ${PACKAGE_DEPENDENCIES})
@@ -29,9 +30,13 @@ target_include_directories(
             $<INSTALL_INTERFACE:include/${PROJECT_NAME}>)
 target_link_libraries(
   ${PROJECT_NAME}_common
-  INTERFACE diagnostic_updater::diagnostic_updater ${husarion_ugv_msgs_TARGETS}
-            husarion_ugv_utils::husarion_ugv_utils rclcpp::rclcpp
-            ${sensor_msgs_TARGETS} yaml-cpp::yaml-cpp)
+  INTERFACE diagnostic_updater::diagnostic_updater
+            ${husarion_ugv_msgs_TARGETS}
+            husarion_ugv_utils::husarion_ugv_utils
+            rclcpp::rclcpp
+            ${sensor_msgs_TARGETS}
+            ${wibotic_msgs_TARGETS}
+            yaml-cpp::yaml-cpp)
 
 add_executable(
   battery_driver_node
@@ -40,6 +45,7 @@ add_executable(
   src/battery/adc_battery.cpp
   src/battery/roboteq_battery.cpp
   src/battery_publisher/battery_publisher.cpp
+  src/wireless_charger.cpp
   src/battery_publisher/dual_battery_publisher.cpp
   src/battery_publisher/single_battery_publisher.cpp
   src/protection/protection_publisher.cpp
@@ -62,6 +68,11 @@ if(BUILD_TESTING)
   target_link_libraries(${PROJECT_NAME}_test_adc_data_reader
                         ${PROJECT_NAME}_common)
 
+  ament_add_gtest(${PROJECT_NAME}_test_wireless_charger
+                  test/test_wireless_charger.cpp src/wireless_charger.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_wireless_charger
+                        ${PROJECT_NAME}_common)
+
   ament_add_gtest(${PROJECT_NAME}_test_battery test/battery/test_battery.cpp)
   target_link_libraries(${PROJECT_NAME}_test_battery ${PROJECT_NAME}_common)
 
@@ -78,7 +89,7 @@ if(BUILD_TESTING)
   ament_add_gtest(
     ${PROJECT_NAME}_test_battery_publisher
     test/battery_publisher/test_battery_publisher.cpp
-    src/battery_publisher/battery_publisher.cpp)
+    src/battery_publisher/battery_publisher.cpp src/wireless_charger.cpp)
   target_link_libraries(${PROJECT_NAME}_test_battery_publisher
                         ${PROJECT_NAME}_common)
   target_link_libraries(${PROJECT_NAME}_test_battery_publisher
@@ -89,6 +100,7 @@ if(BUILD_TESTING)
     test/battery_publisher/test_single_battery_publisher.cpp
     src/battery/adc_battery.cpp
     src/battery_publisher/battery_publisher.cpp
+    src/wireless_charger.cpp
     src/battery_publisher/single_battery_publisher.cpp)
   target_link_libraries(${PROJECT_NAME}_test_single_battery_publisher
                         ${PROJECT_NAME}_common)
@@ -100,6 +112,7 @@ if(BUILD_TESTING)
     test/battery_publisher/test_dual_battery_publisher.cpp
     src/battery/adc_battery.cpp
     src/battery_publisher/battery_publisher.cpp
+    src/wireless_charger.cpp
     src/battery_publisher/dual_battery_publisher.cpp)
   target_link_libraries(${PROJECT_NAME}_test_dual_battery_publisher
                         ${PROJECT_NAME}_common)
@@ -112,6 +125,7 @@ if(BUILD_TESTING)
     src/battery/adc_battery.cpp
     src/battery_driver_node.cpp
     src/battery_publisher/battery_publisher.cpp
+    src/wireless_charger.cpp
     src/battery_publisher/dual_battery_publisher.cpp
     src/battery_publisher/single_battery_publisher.cpp
     src/battery/roboteq_battery.cpp
@@ -131,6 +145,7 @@ if(BUILD_TESTING)
     src/battery/adc_battery.cpp
     src/battery_driver_node.cpp
     src/battery_publisher/battery_publisher.cpp
+    src/wireless_charger.cpp
     src/battery_publisher/dual_battery_publisher.cpp
     src/battery_publisher/single_battery_publisher.cpp
     src/battery/roboteq_battery.cpp
@@ -150,6 +165,7 @@ if(BUILD_TESTING)
     src/battery/adc_battery.cpp
     src/battery_driver_node.cpp
     src/battery_publisher/battery_publisher.cpp
+    src/wireless_charger.cpp
     src/battery_publisher/dual_battery_publisher.cpp
     src/battery_publisher/single_battery_publisher.cpp
     src/battery/roboteq_battery.cpp
@@ -182,6 +198,7 @@ if(BUILD_TESTING)
     src/battery/adc_battery.cpp
     src/battery_driver_node.cpp
     src/battery_publisher/battery_publisher.cpp
+    src/wireless_charger.cpp
     src/battery_publisher/dual_battery_publisher.cpp
     src/battery_publisher/single_battery_publisher.cpp
     src/battery/roboteq_battery.cpp

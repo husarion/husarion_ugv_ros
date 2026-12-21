@@ -27,6 +27,9 @@
 #include "husarion_ugv_msgs/msg/charging_status.hpp"
 #include "husarion_ugv_msgs/msg/io_state.hpp"
 
+#include "husarion_ugv_battery/battery/battery.hpp"
+#include "husarion_ugv_battery/wireless_charger.hpp"
+
 namespace husarion_ugv_battery
 {
 
@@ -58,6 +61,11 @@ public:
   {
     update_every_battery_ = update_every_battery;
   }
+
+  /**
+   * @brief Reads the WiBotic charger data, so wireless charging reports as charging.
+   */
+  void EnableWirelessCharger(const WirelessCharger::Params & params);
 
 protected:
   virtual void Update() = 0;
@@ -101,7 +109,20 @@ protected:
   static constexpr float kNearFullPercentage = 0.95f;
 
   void BatteryStatusLogger(const BatteryStateMsg & battery_state);
-  bool ChargerConnected() const;
+
+  // Call once per update; the result is kept for the publish and diagnostics of that tick.
+  ChargerState UpdateChargerState();
+
+  // When the charge current shunt does not see the wireless charger, its own measurement is the
+  // total. Per battery currents stay as measured.
+  void ApplyWirelessChargeCurrent(ChargingStatusMsg & charging_status) const;
+
+  // Charger type and wireless charger state; errors on a wired charger plugged in on the dock.
+  void DiagnoseCharger(
+    diagnostic_updater::DiagnosticStatusWrapper & status, const std::uint8_t charger_type,
+    unsigned char & level, std::string & message) const;
+
+  static std::string MapChargerTypeToString(const std::uint8_t charger_type);
   std::string MapPowerSupplyStatusToString(uint8_t power_supply_status) const;
 
   rclcpp::Logger GetLogger();
@@ -117,6 +138,8 @@ protected:
 
 private:
   bool charger_connected_;
+  ChargerState charger_state_;
+  std::unique_ptr<WirelessCharger> wireless_charger_;
   float battery_timeout_;
   rclcpp::Time last_battery_info_time_;
   rclcpp::Subscription<IOStateMsg>::SharedPtr io_state_sub_;

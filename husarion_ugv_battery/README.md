@@ -32,10 +32,18 @@ flowchart TD
   adc -- no --> roboteq["One battery from the motor controllers<br/>(voltage and current in hardware/robot_driver_state)"]
   dual --> uvp["Undervoltage protection<br/>detects and reacts"]
   single --> uvp
-  roboteq --> uvpd["Undervoltage protection detects and<br/>reports only (charging cannot be detected)"]
+  roboteq --> uvpd["Undervoltage protection detects and<br/>reports only (wired charging cannot be detected)"]
 ```
 
 Every mode publishes `battery/battery_status`, `battery/charging_status` and `_battery/battery_1_status_raw`; only the dual mode publishes `_battery/battery_2_status_raw`. In the motor controller mode a `hardware/robot_driver_state` message older than `roboteq.driver_state_timeout` counts as no data, and after `battery_timeout` without data the node publishes an unknown battery state.
+
+#### Wired and wireless charging
+
+The wired charger is seen through `charger_connected` in `hardware/io_state` (the power board's charger input). The ADC mode reports CHARGING while it draws current, or the voltage reads above 41.2 V, and NOT_CHARGING when it is connected but idle. The motor controller mode cannot see the wired charger.
+
+The WiBotic wireless charger is seen through `wibotic_info`, published by `wibotic_connector_can` when the charger's CAN adapter is connected (`wireless_charger.enable`). The robot charges wirelessly while the data is fresher than `wireless_charger.timeout` and `i_charger` reaches `wireless_charger.charging_current_threshold`; it stops counting below half of it, so the current tapering at the end of a charge does not flicker the status. Freshness is the receipt time on this node's clock, not the message stamp. Wireless charging reports as CHARGING (FULL at 100 %) in every mode, `charger_type` WIRELESS, and holds the undervoltage protection like the wired charger. When the ADC charge shunt does not see the wireless charger's current, `battery/charging_status` `current` is the charger's own measurement, while `current_battery_1/2` stay as measured. An idle wireless charger (no current) reads as DISCHARGING.
+
+With both chargers at once `charger_type` is WIRED and the "Battery status" diagnostic task is an ERROR: they feed the same charging input, which can blow the battery fuse. The e-stop reset is refused only on the wired charger, so a robot can leave the wireless dock after an e-stop.
 
 #### Publishes
 
@@ -50,6 +58,7 @@ Every mode publishes `battery/battery_status`, `battery/charging_status` and `_b
 
 - `hardware/io_state` [*husarion_ugv_msgs/IOState*]: Current state of IO.
 - `hardware/robot_driver_state` [*husarion_ugv_msgs/RobotDriverState*]: Current motor controllers' state and error flags. Subscribed if using Roboteq motor controllers data.
+- `wibotic_info` [*wibotic_msgs/WiboticInfo*]: WiBotic wireless charger data. Subscribed with `wireless_charger.enable`.
 
 #### Parameters
 
@@ -63,6 +72,9 @@ Every mode publishes `battery/battery_status`, `battery/charging_status` and `_b
 - `roboteq.driver_state_timeout` [*float*, default: **0.2**]: Specifies timeout in seconds after which driver state messages will be considered old. Used only when the battery data comes from the motor controllers.
 - `low_battery_percentage` [*float*, default: **0.2**]: Battery percentage, from 0 to 1, below which the battery status diagnostic warns. The default matches `battery.percent.threshold.low` of the lights manager, a separate parameter that has to be changed with it.
 - `uvp.*`: Battery undervoltage protection, see below.
+- `wireless_charger.charging_current_threshold` [*float*, default: **0.1**]: Wireless charger current in amperes at which charging starts. Charging stops below half of it.
+- `wireless_charger.enable` [*bool*, default: **True**]: Read the WiBotic wireless charger data on `wibotic_info`. Without a publisher nothing changes.
+- `wireless_charger.timeout` [*float*, default: **3.0**]: Timeout in seconds after which the wireless charger data is ignored.
 
 ## Battery undervoltage protection (UVP)
 
@@ -77,7 +89,7 @@ A read is valid when the voltage is between 20 and 50 V and the battery's thermi
 
 The UVP threshold is the `robot.battery.uvp_threshold_v` key of the raw HAT EEPROM YAML at `uvp.hat_eeprom_path`, or 32.5 V. Only the raw EEPROM is read, never a copy of it on disk: the threshold is a per-robot safety limit, and a writable copy could change it unnoticed.
 
-`uvp.reactions_enabled` set to false turns every reaction off; the detection, the topic and a permanent WARN stay. The removed `uvp.stop_timeout_min` set to **998** does the same, kept for compatibility with existing configurations. On a robot whose battery data comes from the motor controllers (no ADC), the charging cannot be detected, so the protection only detects and reports. The battery dead shutdown below 30 V is not part of the protection and stays active in every case. The settings for the shutdown and the AUX power are carried on the topic for the managers.
+`uvp.reactions_enabled` set to false turns every reaction off; the detection, the topic and a permanent WARN stay. The removed `uvp.stop_timeout_min` set to **998** does the same, kept for compatibility with existing configurations. On a robot whose battery data comes from the motor controllers (no ADC), the wired charging cannot be detected, so the protection only detects and reports, also when the wireless charger is reported. The battery dead shutdown below 30 V is not part of the protection and stays active in every case. The settings for the shutdown and the AUX power are carried on the topic for the managers.
 
 The values that decide how early the protection trips, how easily it clears and how long a robot drives or waits on an empty battery are fixed, not parameters:
 

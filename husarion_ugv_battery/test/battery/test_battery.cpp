@@ -51,7 +51,11 @@ public:
 
   // Mock up methods to make wrapper a valid subclass
   bool Present() { return true; }
-  void Update(const rclcpp::Time & /* header_stamp */, bool /* charger_connected */) {}
+  void Update(
+    const rclcpp::Time & /* header_stamp */,
+    const husarion_ugv_battery::ChargerState & /* charger */)
+  {
+  }
   void Reset(const rclcpp::Time & /* header_stamp */) {}
   float GetLoadCurrent() { return 0.0; }
 };

@@ -56,3 +56,21 @@ battery:
     default_value: 0.2
     description: "Battery percentage, from 0 to 1, below which the battery status diagnostic warns. The default matches the low battery threshold of the manager."
     validation: { bounds<>: [0.0, 1.0] }
+
+  wireless_charger:
+    charging_current_threshold:
+      type: double
+      default_value: 0.1
+      description: "Wireless charger current in amperes at which charging starts. Charging stops below half of it."
+      validation: { gt<>: 0.0 }
+
+    enable:
+      type: bool
+      default_value: true
+      description: "Read the WiBotic wireless charger data on the wibotic_info topic, so wireless charging reports as charging. Without a publisher nothing changes."
+
+    timeout:
+      type: double
+      default_value: 3.0
+      description: "Timeout in seconds after which the wireless charger data is ignored."
+      validation: { gt<>: 0.0 }

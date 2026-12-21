@@ -36,7 +36,7 @@
                             service_name="hardware/e_stop_trigger"
                             _skipIf="e_stop_state"/>
       </Sequence>
-      <RunOnce name="TurnOnFunAtStartup"
+      <RunOnce name="TurnOnFanAtStartup"
                then_skip="true">
         <CallSetBoolService name="EnableFan"
                             data="true"

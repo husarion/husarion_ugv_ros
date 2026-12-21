@@ -121,7 +121,7 @@
         <IfThenElse>
           <CheckStringMsg topic_name="twist_mux_controller/source"
                           data="autonomous"/>
-          <CallSetLedAnimationService name="SetManualActionAnimation"
+          <CallSetLedAnimationService name="SetAutonomousActionAnimation"
                                       id="{AUTONOMOUS_ACTION_ANIM_ID}"
                                       param=""
                                       repeating="true"

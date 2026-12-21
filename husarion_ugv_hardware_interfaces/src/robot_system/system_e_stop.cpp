@@ -57,7 +57,7 @@ std::int64_t EStopDiagnostics::SteadyNowNs()
 bool EStop::ReadEStopState()
 {
   const char * edge_message = nullptr;
-  std::string uvp_apply_error;
+  std::string pending_apply_error;
 
   if (e_stop_manipulation_mtx_.try_lock()) {
     std::lock_guard<std::mutex> e_stop_lck(e_stop_manipulation_mtx_, std::adopt_lock);
@@ -100,21 +100,22 @@ bool EStop::ReadEStopState()
       gpio_controller_->EStopTrigger();
     }
 
-    // A UVP trigger that found the mutex held is applied here at the latest, also when the
-    // protection cleared before it was tried again. A failed GPIO write leaves it pending, so the
+    // A UVP or charger trigger that found the mutex held is applied here at the latest, also when
+    // its cause cleared before it was tried again. A failed GPIO write leaves it pending, so the
     // state stays latched, and every read tries again; the first failure of a streak is logged.
     try {
-      ApplyUVPTriggersLocked();
+      ApplyPendingTriggersLocked();
     } catch (const std::runtime_error & e) {
-      if (!uvp_apply_error_logged_.exchange(true)) {
-        uvp_apply_error = e.what();
+      if (!pending_apply_error_logged_.exchange(true)) {
+        pending_apply_error = e.what();
       }
     }
   }
 
-  if (!uvp_apply_error.empty()) {
-    std::cerr << "Applying the battery undervoltage E-stop trigger failed, retrying: "
-              << uvp_apply_error << std::endl;
+  if (!pending_apply_error.empty()) {
+    std::cerr << "Applying a pending E-stop trigger (battery undervoltage or charger) failed, "
+                 "retrying: "
+              << pending_apply_error << std::endl;
   }
 
   // Written after the mutex is released, so a slow stderr never holds up a trigger or a reset.
@@ -189,13 +190,27 @@ bool EStop::TriggerEStopLocked()
 
 bool EStop::TriggerEStopFromUVP()
 {
+  return TriggerEStopNonBlocking(
+    uvp_triggers_unapplied_,
+    "E-stop triggered in software by the battery undervoltage protection.");
+}
+
+bool EStop::TriggerEStopFromCharger()
+{
+  return TriggerEStopNonBlocking(
+    charger_triggers_unapplied_, "E-stop triggered in software: a wired charger was connected.");
+}
+
+bool EStop::TriggerEStopNonBlocking(
+  std::atomic<std::uint64_t> & unapplied, const char * log_message)
+{
   // Requested and not applied until it is, so a reset refuses it and ReadEStopState() reports the
   // e-stop latched from here on, also while a reset or a reader holds the mutex.
   // Counted requested before unapplied, so applying it can never make the applied count catch up
   // with an ordinary trigger still waiting for the mutex. A reset that sees the request before it
   // is counted unapplied is refused and the trigger is applied on the next cycle.
   triggers_requested_++;
-  uvp_triggers_unapplied_++;
+  unapplied++;
   gpio_controller_->InterruptEStopReset();
 
   // The interrupt ends a GPIO reset that holds the mutex, but the control loop must not wait even
@@ -206,21 +221,21 @@ bool EStop::TriggerEStopFromUVP()
     return false;
   }
 
-  const bool newly_triggered = ApplyUVPTriggersLocked();
+  const bool newly_triggered = ApplyPendingTriggersLocked();
   e_stop_lck.unlock();
 
-  // The guard repeats the trigger while the battery stays low: log the one that latches it.
+  // The callers repeat the trigger while it is not applied: log the one that latches it.
   if (newly_triggered) {
-    std::cerr << "E-stop triggered in software by the battery undervoltage protection."
-              << std::endl;
+    std::cerr << log_message << std::endl;
   }
   return true;
 }
 
-bool EStop::ApplyUVPTriggersLocked()
+bool EStop::ApplyPendingTriggersLocked()
 {
-  const auto unapplied = uvp_triggers_unapplied_.exchange(0);
-  if (unapplied == 0) {
+  const auto uvp = uvp_triggers_unapplied_.exchange(0);
+  const auto charger = charger_triggers_unapplied_.exchange(0);
+  if (uvp == 0 && charger == 0) {
     return false;
   }
 
@@ -229,14 +244,21 @@ bool EStop::ApplyUVPTriggersLocked()
     newly_triggered = TriggerEStopLocked();
   } catch (const std::runtime_error &) {
     // Still pending: the software flag is set, and the next trigger tries the GPIO again.
-    uvp_triggers_unapplied_ += unapplied;
+    uvp_triggers_unapplied_ += uvp;
+    charger_triggers_unapplied_ += charger;
     throw;
   }
-  uvp_apply_error_logged_ = false;
-  // Unlike other triggers, this one replaces the first cause: the protection keeps the robot
-  // stopped for as long as the battery stays low, whatever latched it before.
-  diagnostics_->SetSource(EStopLatchSource::UVP);
-  triggers_applied_ += unapplied;
+  pending_apply_error_logged_ = false;
+  // Like a service call trigger, a charger keeps the first cause of a robot already stopped.
+  if (charger > 0 && diagnostics_->GetSource() == EStopLatchSource::RELEASED) {
+    diagnostics_->SetSource(EStopLatchSource::CHARGER);
+  }
+  // Unlike other triggers, UVP replaces the first cause: the protection keeps the robot stopped
+  // for as long as the battery stays low, whatever latched it before.
+  if (uvp > 0) {
+    diagnostics_->SetSource(EStopLatchSource::UVP);
+  }
+  triggers_applied_ += uvp + charger;
   return newly_triggered;
 }
 
@@ -335,13 +357,13 @@ void EStop::ResetEStopImpl(const std::uint64_t triggers_before)
 
     // The GPIO reset left the line released with the watchdog running. A trigger that refuses it
     // here waits for this mutex and turns the watchdog off again as soon as it is released, or is
-    // a UVP trigger, applied below.
+    // a UVP or charger trigger, applied below.
     if (TriggerSince(triggers_before)) {
       throw std::runtime_error("E-stop reset refused: the E-stop was triggered during the reset.");
     }
   } catch (const std::exception & e) {
-    // A UVP trigger that found the mutex held is applied before the mutex is released, so the
-    // line the GPIO reset may have released is latched again at once.
+    // A UVP or charger trigger that found the mutex held is applied before the mutex is released,
+    // so the line the GPIO reset may have released is latched again at once.
     std::string message = e.what();
     if (gpio_reset_ran && TriggerSince(triggers_before)) {
       // The GPIO reset may have released the line while hardware_line_latched_ still says latched.
@@ -349,9 +371,9 @@ void EStop::ResetEStopImpl(const std::uint64_t triggers_before)
       software_trigger_requested_ = true;
     }
     try {
-      ApplyUVPTriggersLocked();
+      ApplyPendingTriggersLocked();
     } catch (const std::exception & trigger_error) {
-      message += " Applying the battery undervoltage trigger failed: " +
+      message += " Applying the battery undervoltage or charger trigger failed: " +
                  std::string(trigger_error.what());
     }
     throw std::runtime_error(message);

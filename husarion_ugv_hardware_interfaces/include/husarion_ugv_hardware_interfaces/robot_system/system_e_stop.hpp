@@ -40,6 +40,8 @@ enum class EStopLatchSource : std::uint8_t {
   HARDWARE,
   // Latched by the battery undervoltage protection.
   UVP,
+  // Latched because a wired charger was plugged in (CHRG_SENSE).
+  CHARGER,
 };
 
 /**
@@ -106,6 +108,14 @@ public:
    * @return false when the trigger could not be applied yet, the caller tries again later.
    */
   virtual bool TriggerEStopFromUVP() = 0;
+
+  /**
+   * @brief Triggers the emergency stop because a wired charger was plugged in. Called from the
+   * control loop, so like TriggerEStopFromUVP it must not wait for a reset in progress.
+   *
+   * @return false when the trigger could not be applied yet, the caller tries again later.
+   */
+  virtual bool TriggerEStopFromCharger() = 0;
   virtual std::shared_ptr<EStopDiagnostics> GetDiagnostics() const = 0;
 };
 
@@ -199,6 +209,15 @@ public:
    */
   bool TriggerEStopFromUVP() override;
 
+  /**
+   * @brief Same as TriggerEStopFromUVP, for a wired charger that was plugged in. The latch shows
+   * the charger as its cause only when the E-stop was released, like a service call trigger.
+   *
+   * @return true when the E-stop is triggered, false when the mutex is held.
+   * @throws std::runtime_error if triggering the E-stop using GPIO fails.
+   */
+  bool TriggerEStopFromCharger() override;
+
   std::shared_ptr<EStopDiagnostics> GetDiagnostics() const override { return diagnostics_; }
 
 protected:
@@ -210,8 +229,12 @@ protected:
   // The part of a trigger that runs with e_stop_manipulation_mtx_ held.
   // Returns true when this trigger latched it.
   bool TriggerEStopLocked();
-  // Applies the UVP triggers that are not applied yet. Returns true when that latched it.
-  bool ApplyUVPTriggersLocked();
+  // The part of TriggerEStopFromUVP and TriggerEStopFromCharger shared by both: count the
+  // request in unapplied, then apply it if the mutex is free. Returns false when it is held.
+  bool TriggerEStopNonBlocking(std::atomic<std::uint64_t> & unapplied, const char * log_message);
+  // Applies the UVP and charger triggers that are not applied yet. Returns true when that latched
+  // it.
+  bool ApplyPendingTriggersLocked();
 
   std::shared_ptr<GPIOControllerInterface> gpio_controller_;
   std::shared_ptr<RoboteqErrorFilter> roboteq_error_filter_;
@@ -230,10 +253,11 @@ protected:
   std::atomic<std::uint64_t> triggers_requested_{0};
   std::atomic<std::uint64_t> triggers_applied_{0};
   std::atomic_bool closed_ = false;
-  // UVP triggers requested and not applied, counted in triggers_requested_ only.
+  // UVP and charger triggers requested and not applied, counted in triggers_requested_ only.
   std::atomic<std::uint64_t> uvp_triggers_unapplied_{0};
-  // The read path logs the first failed GPIO write of a streak of UVP applies.
-  std::atomic_bool uvp_apply_error_logged_{false};
+  std::atomic<std::uint64_t> charger_triggers_unapplied_{0};
+  // The read path logs the first failed GPIO write of a streak of pending trigger applies.
+  std::atomic_bool pending_apply_error_logged_{false};
   // Last state seen on the hardware line, guarded by e_stop_manipulation_mtx_ like the next one.
   bool hardware_line_latched_ = true;
   // Set by TriggerEStop until the line edge it causes is reported or the E-stop is reset, so that

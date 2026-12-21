@@ -52,7 +52,26 @@ public:
     e_stop_diagnostics->SetSource(husarion_ugv_hardware_interfaces::EStopLatchSource::RELEASED);
     ON_CALL(*mock_e_stop, GetDiagnostics()).WillByDefault(::testing::Return(e_stop_diagnostics));
     SetChargerConnected(false);
+    ON_CALL(mock_gpio_controller->GetMockGPIODriver(), ConfigureEdgeEventCallback(::testing::_))
+      .WillByDefault(::testing::SaveArg<0>(&gpio_event_callback));
   }
+
+  // An edge of the CHRG_SENSE line, as the GPIO monitor reports it.
+  void ChargerEdge(const bool connected)
+  {
+    husarion_ugv_hardware_interfaces::GPIOInfo info{
+      husarion_ugv_hardware_interfaces::GPIOPin::CHRG_SENSE, gpiod::line::direction::INPUT};
+    info.value = connected ? gpiod::line::value::ACTIVE : gpiod::line::value::INACTIVE;
+    gpio_event_callback(info);
+  }
+
+  void UpdateEStopState() { LynxSystem::UpdateEStopState(); }
+  void DiagnoseEStop(diagnostic_updater::DiagnosticStatusWrapper & status)
+  {
+    LynxSystem::DiagnoseEStop(status);
+  }
+
+  std::function<void(const husarion_ugv_hardware_interfaces::GPIOInfo &)> gpio_event_callback;
 
   void SetChargerConnected(const bool connected)
   {
@@ -863,9 +882,10 @@ class TestLynxSystemChargerReset : public TestLynxSystem
 {
 public:
   // A new system, so the parameter is read by on_init like on the robot.
-  void Init(const std::string & e_stop_reset_while_charging)
+  void Init(const std::string & e_stop_reset_while_charging, const bool charger_at_start = false)
   {
     lynx_system_ = std::make_shared<LynxSystemWrapper>();
+    lynx_system_->SetChargerConnected(charger_at_start);
     auto hardware_info = hardware_info_;
     if (!e_stop_reset_while_charging.empty()) {
       hardware_info.hardware_parameters["e_stop_reset_while_charging"] =
@@ -977,6 +997,110 @@ TEST_F(TestLynxSystemChargerReset, ChargerUnpluggedAfterARefusalAllowsTheReset)
   lynx_system_->SetChargerConnected(false);
   EXPECT_CALL(*lynx_system_->mock_e_stop, ResetEStop()).Times(1);
   EXPECT_NO_THROW(lynx_system_->ResetEStop());
+}
+
+// Longer than ChargerConnectEdge::kDefaultDebounceNs.
+constexpr auto kChargerDebounceWait = std::chrono::milliseconds(300);
+
+TEST_F(TestLynxSystemChargerReset, ChargerPlugInTriggersTheEStop)
+{
+  Init("");
+  ASSERT_TRUE(lynx_system_->gpio_event_callback);
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  EXPECT_CALL(*lynx_system_->mock_e_stop, TriggerEStopFromCharger()).Times(0);
+  lynx_system_->UpdateEStopState();
+
+  lynx_system_->ChargerEdge(true);
+  lynx_system_->UpdateEStopState();
+  ::testing::Mock::VerifyAndClearExpectations(lynx_system_->mock_e_stop.get());
+
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  EXPECT_CALL(*lynx_system_->mock_e_stop, TriggerEStopFromCharger())
+    .WillOnce(::testing::Return(true));
+  lynx_system_->UpdateEStopState();
+  lynx_system_->UpdateEStopState();
+  ::testing::Mock::VerifyAndClearExpectations(lynx_system_->mock_e_stop.get());
+
+  // Unplugged and plugged in again: a new trigger.
+  lynx_system_->ChargerEdge(false);
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  lynx_system_->UpdateEStopState();
+  lynx_system_->ChargerEdge(true);
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  EXPECT_CALL(*lynx_system_->mock_e_stop, TriggerEStopFromCharger())
+    .WillOnce(::testing::Return(true));
+  lynx_system_->UpdateEStopState();
+}
+
+// That the failed request stays pending and is retried is tested on EStop
+// (ChargerTriggerWhoseGPIOWriteThrowsIsRetriedByTheRead).
+TEST_F(TestLynxSystemChargerReset, ChargerPlugInIsRequestedOnceWhenItsGPIOWriteFails)
+{
+  Init("");
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  lynx_system_->UpdateEStopState();
+  lynx_system_->ChargerEdge(true);
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  // The e-stop keeps a failed request pending and retries it on its reads: called only once.
+  EXPECT_CALL(*lynx_system_->mock_e_stop, TriggerEStopFromCharger())
+    .WillOnce(::testing::Throw(std::runtime_error("GPIO write failed")));
+  EXPECT_NO_THROW(lynx_system_->UpdateEStopState());
+  EXPECT_NO_THROW(lynx_system_->UpdateEStopState());
+}
+
+TEST_F(TestLynxSystemChargerReset, ChargerConnectedAtStartIsNotAPlugIn)
+{
+  Init("", true);
+  EXPECT_CALL(*lynx_system_->mock_e_stop, TriggerEStopFromCharger()).Times(0);
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  lynx_system_->UpdateEStopState();
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  lynx_system_->UpdateEStopState();
+}
+
+TEST_F(TestLynxSystemChargerReset, ChargerPlugInIgnoredWhenResetWhileChargingIsAllowed)
+{
+  Init("true");
+  EXPECT_CALL(*lynx_system_->mock_e_stop, TriggerEStopFromCharger()).Times(0);
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  lynx_system_->UpdateEStopState();
+  lynx_system_->ChargerEdge(true);
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  lynx_system_->UpdateEStopState();
+}
+
+TEST_F(TestLynxSystemChargerReset, ChargerPlugInShorterThanTheDebounceIsIgnored)
+{
+  Init("");
+  EXPECT_CALL(*lynx_system_->mock_e_stop, TriggerEStopFromCharger()).Times(0);
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  lynx_system_->UpdateEStopState();
+  lynx_system_->ChargerEdge(true);
+  lynx_system_->UpdateEStopState();
+  lynx_system_->ChargerEdge(false);
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  lynx_system_->UpdateEStopState();
+}
+
+TEST_F(TestLynxSystemChargerReset, ChargerEStopDiagnostics)
+{
+  using husarion_ugv_hardware_interfaces_test::GetDiagnosticValue;
+
+  Init("");
+  lynx_system_->e_stop_diagnostics->SetSource(
+    husarion_ugv_hardware_interfaces::EStopLatchSource::CHARGER);
+  diagnostic_updater::DiagnosticStatusWrapper status;
+  lynx_system_->DiagnoseEStop(status);
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::OK, status.level);
+  EXPECT_THAT(status.message, ::testing::HasSubstr("wired charger"));
+  EXPECT_EQ("wired charger (CHRG_SENSE)", GetDiagnosticValue(status, "Source"));
+  EXPECT_EQ("enabled", GetDiagnosticValue(status, "Charger e-stop"));
+
+  Init("true");
+  diagnostic_updater::DiagnosticStatusWrapper allowed;
+  lynx_system_->DiagnoseEStop(allowed);
+  EXPECT_EQ(
+    "disabled (e_stop_reset_while_charging)", GetDiagnosticValue(allowed, "Charger e-stop"));
 }
 
 TEST_F(TestLynxSystem, DriversDiagnosticDataUpdateDoesNotWaitForTheDiagnostics)

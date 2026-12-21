@@ -75,14 +75,27 @@ public:
 protected:
   std::vector<rclcpp::Parameter> CreateTestParameters() const;
   bool SpinWhileRunning();
+  void SpinFor(const std::chrono::milliseconds & duration);
+  bool SpinUntil(std::function<bool()> condition, const std::chrono::milliseconds & timeout);
+  void WaitForStartupFanOff();
+  void SetCriticalBatTemp();
   void SetSafetyBlackboardDefaultStates();
+  void RemoveEStopTriggerServer();
 
   static constexpr float kFanTurnOffTimeout = 0.01;
+  static constexpr float kCriticalBatTemp = 55.1;
+  // ros_communication_timeout.response default of the safety manager.
+  static constexpr float kResponseTimeout = 1.0;
+  // A service call takes two ticks at 10 Hz, so a few calls in a row fit with a wide margin.
+  static constexpr std::chrono::milliseconds kStepTimeout{3000};
   static constexpr float kBatteryOptimalTemp = 22.0;
 
   bool fan_state_ = false;
   bool aux_power_state_ = true;
   bool e_stop_triggered_ = false;
+  bool fan_success_ = true;
+  bool aux_power_success_ = true;
+  bool e_stop_trigger_success_ = true;
   std::shared_ptr<SafetyManagerNodeWrapper> safety_manager_node_;
 
 private:
@@ -157,6 +170,58 @@ bool TestSafetyBehaviorTree::SpinWhileRunning()
     std::chrono::milliseconds(1000));
 }
 
+void TestSafetyBehaviorTree::SpinFor(const std::chrono::milliseconds & duration)
+{
+  const auto end = std::chrono::steady_clock::now() + duration;
+  while (std::chrono::steady_clock::now() < end) {
+    husarion_ugv_utils::test_utils::SpinSome(safety_manager_node_);
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+}
+
+bool TestSafetyBehaviorTree::SpinUntil(
+  std::function<bool()> condition, const std::chrono::milliseconds & timeout)
+{
+  const auto end = std::chrono::steady_clock::now() + timeout;
+  while (!condition()) {
+    if (std::chrono::steady_clock::now() >= end) {
+      return false;
+    }
+    husarion_ugv_utils::test_utils::SpinSome(safety_manager_node_);
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  return true;
+}
+
+void TestSafetyBehaviorTree::WaitForStartupFanOff()
+{
+  // The startup fan goes on first and off after kFanTurnOffTimeout, so only the branch under test
+  // can turn it on afterwards.
+  ASSERT_TRUE(SpinUntil([&]() { return fan_state_ || !fan_success_; }, kStepTimeout));
+  ASSERT_TRUE(SpinUntil([&]() { return !fan_state_; }, kStepTimeout));
+}
+
+void TestSafetyBehaviorTree::SetCriticalBatTemp()
+{
+  safety_manager_node_->SetSafetyTreeBlackboard(
+    "battery_health", BatteryStateMsg::POWER_SUPPLY_HEALTH_OVERHEAT);
+  safety_manager_node_->SetSafetyTreeBlackboard("bat_temp", kCriticalBatTemp);
+}
+
+void TestSafetyBehaviorTree::RemoveEStopTriggerServer()
+{
+  e_stop_trigger_server_.reset();
+  const auto service_name =
+    safety_manager_node_->get_node_base_interface()->resolve_topic_or_service_name(
+      "hardware/e_stop_trigger", true);
+  const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (safety_manager_node_->count_services(service_name) > 0 &&
+         std::chrono::steady_clock::now() < end) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  ASSERT_EQ(safety_manager_node_->count_services(service_name), 0u);
+}
+
 void TestSafetyBehaviorTree::SetSafetyBlackboardDefaultStates()
 {
   safety_manager_node_->SetSafetyTreeBlackboard("e_stop_state", false);
@@ -174,25 +239,34 @@ void TestSafetyBehaviorTree::SetSafetyBlackboardDefaultStates()
 void TestSafetyBehaviorTree::FanServerCB(
   const SetBoolSrv::Request::SharedPtr & request, SetBoolSrv::Response::SharedPtr response)
 {
+  response->success = fan_success_;
+  if (!fan_success_) {
+    return;
+  }
   fan_state_ = request->data;
   safety_manager_node_->SetSafetyTreeBlackboard("fan_state", fan_state_);
-  response->success = true;
 }
 
 void TestSafetyBehaviorTree::AUXPowerServerCB(
   const SetBoolSrv::Request::SharedPtr & request, SetBoolSrv::Response::SharedPtr response)
 {
+  response->success = aux_power_success_;
+  if (!aux_power_success_) {
+    return;
+  }
   aux_power_state_ = request->data;
   safety_manager_node_->SetSafetyTreeBlackboard("aux_state", aux_power_state_);
-  response->success = true;
 }
 
 void TestSafetyBehaviorTree::EStopTriggerSrvCB(
   const TriggerSrv::Request::SharedPtr & /*request*/, TriggerSrv::Response::SharedPtr response)
 {
+  response->success = e_stop_trigger_success_;
+  if (!e_stop_trigger_success_) {
+    return;
+  }
   e_stop_triggered_ = true;
   safety_manager_node_->SetSafetyTreeBlackboard("e_stop_state", true);
-  response->success = true;
 }
 
 TEST_F(TestSafetyBehaviorTree, TurnOnFanAtStartup)
@@ -324,8 +398,6 @@ TEST_F(TestSafetyBehaviorTree, PowerSupplyHealthOverheatTurnOnFan)
 
 TEST_F(TestSafetyBehaviorTree, PowerSupplyHealthOverheatCriticalTemp)
 {
-  const float critical_bat_temp = 55.1;
-
   SetSafetyBlackboardDefaultStates();
 
   // wait for automatic turn off of the fan
@@ -338,12 +410,138 @@ TEST_F(TestSafetyBehaviorTree, PowerSupplyHealthOverheatCriticalTemp)
 
   safety_manager_node_->SetSafetyTreeBlackboard(
     "battery_health", BatteryStateMsg::POWER_SUPPLY_HEALTH_OVERHEAT);
-  safety_manager_node_->SetSafetyTreeBlackboard("bat_temp", critical_bat_temp);
+  safety_manager_node_->SetSafetyTreeBlackboard("bat_temp", kCriticalBatTemp);
 
   ASSERT_TRUE(SpinWhileRunning());
   EXPECT_TRUE(e_stop_triggered_);
   EXPECT_FALSE(aux_power_state_);
   EXPECT_TRUE(fan_state_);
+}
+
+TEST_F(TestSafetyBehaviorTree, CriticalTempEStopFails)
+{
+  SetSafetyBlackboardDefaultStates();
+  e_stop_trigger_success_ = false;
+  WaitForStartupFanOff();
+
+  SetCriticalBatTemp();
+  ASSERT_TRUE(SpinUntil([&]() { return !aux_power_state_ && fan_state_; }, kStepTimeout));
+  EXPECT_FALSE(e_stop_triggered_);
+
+  // Retried on the next ticks while the e-stop is still not triggered.
+  e_stop_trigger_success_ = true;
+  EXPECT_TRUE(SpinUntil([&]() { return e_stop_triggered_; }, kStepTimeout));
+}
+
+TEST_F(TestSafetyBehaviorTree, CriticalTempAuxFails)
+{
+  SetSafetyBlackboardDefaultStates();
+  aux_power_success_ = false;
+  WaitForStartupFanOff();
+
+  SetCriticalBatTemp();
+  ASSERT_TRUE(SpinUntil([&]() { return e_stop_triggered_ && fan_state_; }, kStepTimeout));
+  EXPECT_TRUE(aux_power_state_);
+}
+
+TEST_F(TestSafetyBehaviorTree, CriticalTempEStopUnreachable)
+{
+  SetSafetyBlackboardDefaultStates();
+  RemoveEStopTriggerServer();
+  WaitForStartupFanOff();
+
+  SetCriticalBatTemp();
+  ASSERT_TRUE(SpinUntil([&]() { return !aux_power_state_ && fan_state_; }, kStepTimeout));
+  EXPECT_FALSE(e_stop_triggered_);
+}
+
+TEST_F(TestSafetyBehaviorTree, CriticalTempEStopNoAnswer)
+{
+  SetSafetyBlackboardDefaultStates();
+  RemoveEStopTriggerServer();
+  // Takes the requests and never answers them, so each call runs into the response timeout.
+  const auto silent_server = safety_manager_node_->create_service<TriggerSrv>(
+    "hardware/e_stop_trigger", [](
+                                 std::shared_ptr<rclcpp::Service<TriggerSrv>> /*service*/,
+                                 std::shared_ptr<rmw_request_id_t> /*header*/,
+                                 std::shared_ptr<TriggerSrv::Request> /*request*/) {});
+  WaitForStartupFanOff();
+
+  SetCriticalBatTemp();
+  // The e-stop call holds the following steps for the response timeout of the tree.
+  ASSERT_TRUE(SpinUntil(
+    [&]() { return !aux_power_state_ && fan_state_; },
+    kStepTimeout + std::chrono::milliseconds(static_cast<int>(kResponseTimeout * 1000))));
+  EXPECT_FALSE(e_stop_triggered_);
+}
+
+TEST_F(TestSafetyBehaviorTree, OvervoltageEStopFailsFanControlRuns)
+{
+  const float high_cpu_temp = 70.1;
+
+  SetSafetyBlackboardDefaultStates();
+  e_stop_trigger_success_ = false;
+  WaitForStartupFanOff();
+
+  safety_manager_node_->SetSafetyTreeBlackboard(
+    "battery_health", BatteryStateMsg::POWER_SUPPLY_HEALTH_OVERVOLTAGE);
+  safety_manager_node_->SetSafetyTreeBlackboard("cpu_temp", high_cpu_temp);
+
+  ASSERT_TRUE(SpinUntil([&]() { return fan_state_; }, kStepTimeout));
+  EXPECT_FALSE(e_stop_triggered_);
+}
+
+// Pins the behaviour of the startup fan, which the old tree had too: a failure there does not keep
+// the fan control from turning the fan on later.
+TEST_F(TestSafetyBehaviorTree, StartupFanFailsHysteresisRuns)
+{
+  const float high_cpu_temp = 70.1;
+
+  fan_success_ = false;
+  SetSafetyBlackboardDefaultStates();
+  safety_manager_node_->SetSafetyTreeBlackboard("cpu_temp", high_cpu_temp);
+
+  SpinFor(std::chrono::milliseconds(300));
+  EXPECT_FALSE(fan_state_);
+
+  fan_success_ = true;
+  EXPECT_TRUE(SpinUntil([&]() { return fan_state_; }, kStepTimeout));
+}
+
+// Pins the behaviour of the fan control, which the old tree had too: a failed switch does not
+// restart FAN_TURN_OFF_TIMEOUT, while a successful one still keeps the fan on that long.
+TEST_F(TestSafetyBehaviorTree, HysteresisEnableFanFailsRetriesNextTick)
+{
+  const float fan_turn_off_timeout = 3.0;
+  const auto fan_turn_off_timeout_ms =
+    std::chrono::milliseconds(static_cast<int>(fan_turn_off_timeout * 1000));
+  const float high_cpu_temp = 70.1;
+
+  safety_manager_node_->SetSafetyTreeBlackboard("FAN_TURN_OFF_TIMEOUT", fan_turn_off_timeout);
+  SetSafetyBlackboardDefaultStates();
+  // The startup fan goes on, then off once the timeout passed.
+  ASSERT_TRUE(SpinUntil([&]() { return fan_state_; }, kStepTimeout));
+  ASSERT_TRUE(SpinUntil([&]() { return !fan_state_; }, fan_turn_off_timeout_ms + kStepTimeout));
+  // The tree reads the answer on its next tick and restarts the timeout then. Past the timeout
+  // again, the next tick may switch the fan.
+  SpinFor(std::chrono::milliseconds(300));
+  std::this_thread::sleep_for(fan_turn_off_timeout_ms);
+
+  fan_success_ = false;
+  safety_manager_node_->SetSafetyTreeBlackboard("cpu_temp", high_cpu_temp);
+  SpinFor(std::chrono::milliseconds(300));
+  EXPECT_FALSE(fan_state_);
+
+  // Well within the timeout, so only a retry on the next ticks turns the fan on.
+  fan_success_ = true;
+  ASSERT_TRUE(SpinUntil([&]() { return fan_state_; }, fan_turn_off_timeout_ms / 2));
+  // The tree reads the answer on its next tick, and only then starts the timeout.
+  SpinFor(std::chrono::milliseconds(300));
+
+  safety_manager_node_->SetSafetyTreeBlackboard("cpu_temp", 0.0f);
+  SpinFor(fan_turn_off_timeout_ms / 3);
+  EXPECT_TRUE(fan_state_);
+  EXPECT_TRUE(SpinUntil([&]() { return !fan_state_; }, fan_turn_off_timeout_ms + kStepTimeout));
 }
 
 TEST_F(TestSafetyBehaviorTree, PowerSupplyHealthOverheatFatalTemp)

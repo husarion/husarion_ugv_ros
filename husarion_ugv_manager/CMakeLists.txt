@@ -229,6 +229,11 @@ if(BUILD_TESTING)
   target_link_libraries(${PROJECT_NAME}_test_behavior_tree_utils
                         ${PROJECT_NAME}_common)
 
+  ament_add_gtest(${PROJECT_NAME}_test_behavior_tree_files
+                  test/test_behavior_tree_files.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_behavior_tree_files
+                        ${PROJECT_NAME}_common yaml-cpp)
+
   ament_add_gtest(${PROJECT_NAME}_test_behavior_tree_manager
                   test/test_behavior_tree_manager.cpp)
   target_include_directories(

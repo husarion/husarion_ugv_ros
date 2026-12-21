@@ -96,6 +96,20 @@ TEST_F(TestCheckBoolMsg, NoMessageArrived)
   EXPECT_EQ(status, BT::NodeStatus::FAILURE);
 }
 
+TEST_F(TestCheckBoolMsg, MissingDataPort)
+{
+  this->Initialize();
+  bt_ports input = {{"topic_name", TOPIC}};
+  ASSERT_NO_THROW({ CreateTree(PLUGIN, input); });
+
+  auto & tree = GetTree();
+  tree.tickOnce();
+  PublishMsg(CreateMsg(true));
+  EXPECT_EQ(tree.tickWhileRunning(), BT::NodeStatus::FAILURE);
+  PublishMsg(CreateMsg(false));
+  EXPECT_EQ(tree.tickWhileRunning(), BT::NodeStatus::FAILURE);
+}
+
 TEST_F(TestCheckBoolMsg, OnTickBehavior)
 {
   this->Initialize();

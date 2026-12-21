@@ -36,7 +36,7 @@
                             service_name="hardware/e_stop_trigger"
                             _skipIf="e_stop_state"/>
       </Sequence>
-      <RunOnce name="TurnOnFunAtStartup"
+      <RunOnce name="TurnOnFanAtStartup"
                then_skip="true">
         <CallSetBoolService name="EnableFan"
                             data="true"
@@ -78,7 +78,7 @@
     </Action>
     <Action ID="SignalShutdown"
             editable="true">
-      <input_port name="reason">reason to shutdown robot</input_port>
+      <input_port name="reason" default="">reason to shutdown robot</input_port>
     </Action>
     <Decorator ID="TickAfterTimeout"
                editable="true">

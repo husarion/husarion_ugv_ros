@@ -15,6 +15,7 @@
 #ifndef HUSARION_UGV_MANAGER_HUSARION_UGV_MANAGER_PLUGINS_ACTION_CALL_SET_BOOL_SERVICE_NODE_HPP_
 #define HUSARION_UGV_MANAGER_HUSARION_UGV_MANAGER_PLUGINS_ACTION_CALL_SET_BOOL_SERVICE_NODE_HPP_
 
+#include <optional>
 #include <string>
 
 #include "behaviortree_ros2/bt_service_node.hpp"
@@ -50,6 +51,11 @@ public:
 
   virtual bool setRequest(typename Request::SharedPtr & request) override;
   virtual BT::NodeStatus onResponseReceived(const typename Response::SharedPtr & response) override;
+
+  BT::NodeStatus onFailure(BT::ServiceNodeErrorCode error) override;
+
+private:
+  std::optional<std::string> last_failure_;
 };
 
 }  // namespace husarion_ugv_manager

@@ -36,7 +36,6 @@ public:
   }
 
 private:
-  std::chrono::duration<float> timeout_;
   std::chrono::time_point<std::chrono::steady_clock> last_success_time_;
 
   BT::NodeStatus tick() override;

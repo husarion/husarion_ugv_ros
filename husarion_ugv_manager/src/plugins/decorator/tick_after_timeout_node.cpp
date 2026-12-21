@@ -30,12 +30,10 @@ BT::NodeStatus TickAfterTimeout::tick()
     throw(BT::RuntimeError("[", this->name(), "] Failed to get input [timeout]"));
   }
 
-  timeout_ = std::chrono::duration<float>(timeout);
+  const std::chrono::duration<float> elapsed = std::chrono::steady_clock::now() -
+                                               last_success_time_;
 
-  auto dt = std::chrono::duration_cast<std::chrono::milliseconds>(
-    std::chrono::steady_clock::now() - last_success_time_);
-
-  if (dt < timeout_) {
+  if (elapsed.count() < timeout) {
     return BT::NodeStatus::SKIPPED;
   }
 

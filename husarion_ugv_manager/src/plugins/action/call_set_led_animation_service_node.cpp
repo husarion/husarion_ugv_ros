@@ -51,15 +51,21 @@ BT::NodeStatus CallSetLedAnimationService::onResponseReceived(
   const typename Response::SharedPtr & response)
 {
   if (!response->success) {
-    RCLCPP_ERROR_STREAM(
-      this->logger(), GetLoggerPrefix(name()) << "Failed to call " << this->service_name_
-                                              << "service, message: " << response->message);
+    LogServiceFailure(
+      this->logger(), name(), this->service_name_, "message: " + response->message, last_failure_);
     return BT::NodeStatus::FAILURE;
   }
+  last_failure_.reset();
   RCLCPP_DEBUG_STREAM(
     this->logger(), GetLoggerPrefix(name()) << "Successfully called " << this->service_name_
                                             << " service, message: " << response->message);
   return BT::NodeStatus::SUCCESS;
+}
+
+BT::NodeStatus CallSetLedAnimationService::onFailure(BT::ServiceNodeErrorCode error)
+{
+  LogServiceFailure(this->logger(), name(), this->service_name_, BT::toStr(error), last_failure_);
+  return BT::NodeStatus::FAILURE;
 }
 
 }  // namespace husarion_ugv_manager

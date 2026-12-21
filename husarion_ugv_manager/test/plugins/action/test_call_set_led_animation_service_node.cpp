@@ -170,6 +170,29 @@ TEST_F(TestCallSetLedAnimationService, GoodSetLedAnimationCallServiceSuccessWith
   EXPECT_EQ(status, BT::NodeStatus::SUCCESS);
 }
 
+TEST_F(TestCallSetLedAnimationService, GoodSetLedAnimationCallServiceDefaultParamAndRepeating)
+{
+  std::map<std::string, std::string> service = {{"service_name", "set_led_animation"}, {"id", "3"}};
+
+  RegisterNodeWithParams<husarion_ugv_manager::CallSetLedAnimationService>(
+    "CallSetLedAnimationService");
+
+  CreateTree("CallSetLedAnimationService", service);
+  auto & tree = GetTree();
+
+  using husarion_ugv_msgs::srv::SetLEDAnimation;
+
+  CreateService<SetLEDAnimation>(
+    "set_led_animation", [&](
+                           const SetLEDAnimation::Request::SharedPtr request,
+                           SetLEDAnimation::Response::SharedPtr response) {
+      EXPECT_EQ(request->animation.param, "");
+      ServiceCallback(request, response, true, 3, false);
+    });
+  auto status = tree.tickWhileRunning(std::chrono::milliseconds(100));
+  EXPECT_EQ(status, BT::NodeStatus::SUCCESS);
+}
+
 TEST_F(TestCallSetLedAnimationService, WrongSetLedAnimationCallServiceFailure)
 {
   std::map<std::string, std::string> service = {

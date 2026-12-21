@@ -20,7 +20,7 @@
             <input_port name="timeout_override">optional upper bound in seconds of each host timeout, unset or 0 keeps the file timeouts</input_port>
         </Action>
         <Action ID="SignalShutdown" editable="true">
-            <input_port name="reason">reason to shutdown robot</input_port>
+            <input_port name="reason" default="">reason to shutdown robot</input_port>
         </Action>
         <Decorator ID="TickAfterTimeout" editable="true">
             <input_port name="timeout">time in s to wait before ticking child again</input_port>

@@ -5,7 +5,7 @@
     <TreeNodesModel>
         <Action ID="CallSetLedAnimationService" editable="true">
             <input_port name="id">animation ID</input_port>
-            <input_port name="param">optional parameter</input_port>
+            <input_port name="param" default="">optional parameter</input_port>
             <input_port name="repeating" default="false">indicates if animation should repeat</input_port>
             <input_port name="service_name">ROS service name</input_port>
         </Action>

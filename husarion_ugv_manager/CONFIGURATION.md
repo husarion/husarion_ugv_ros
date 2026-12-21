@@ -115,7 +115,7 @@ For a BehaviorTree project to work correctly, it must contain a tree with correc
   - `command` [*input*, *string*, default: **None**]: command to execute.
   - `timeout` [*input*, *float*, default: **None**]: time in **[s]** to wait for command execution. If this timeout is reached the process executing the command will be killed.
 - `SignalShutdown` - signals shutdown of the robot. The provided ports are:
-  - `reason` [*input*, *string*, default: **None**]: message with reason for robot to shutdown.
+  - `reason` [*input*, *string*, default: **""**]: message with reason for robot to shutdown.
 
 #### Decorators
 

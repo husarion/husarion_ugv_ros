@@ -78,7 +78,7 @@
     </Action>
     <Action ID="SignalShutdown"
             editable="true">
-      <input_port name="reason">reason to shutdown robot</input_port>
+      <input_port name="reason" default="">reason to shutdown robot</input_port>
     </Action>
     <Decorator ID="TickAfterTimeout"
                editable="true">

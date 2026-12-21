@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <map>
+#include <optional>
 #include <regex>
 #include <set>
 #include <sstream>
@@ -25,7 +26,7 @@
 #include <gtest/gtest.h>
 #include <yaml-cpp/yaml.h>
 
-#include "ament_index_cpp/get_package_share_directory.hpp"
+#include "ament_index_cpp/get_package_share_path.hpp"
 #include "behaviortree_cpp/bt_factory.h"
 #include "rclcpp/rclcpp.hpp"
 
@@ -34,11 +35,21 @@
 namespace
 {
 
+using PortDefaults = std::map<std::string, std::optional<std::string>>;
+
 struct NodeModel
 {
   std::string kind;
-  std::set<std::string> ports;
+  PortDefaults ports;
 };
+
+// behaviortree_ros2 gives its service_name and topic_name ports these defaults to mark them as
+// not set, see bt_service_node.hpp and bt_topic_sub_node.hpp.
+bool IsRosNamePortUnset(const std::string & port_name, const std::string & default_value)
+{
+  return (port_name == "service_name" || port_name == "topic_name") &&
+         (default_value.empty() || default_value == "__default__placeholder__");
+}
 
 std::string ReadFile(const std::filesystem::path & path)
 {
@@ -63,14 +74,24 @@ std::map<std::string, NodeModel> ParseTreeNodesModel(const std::string & xml)
   std::map<std::string, NodeModel> models;
   const std::regex node_regex(
     "<(Action|Condition|Decorator|Control)\\s+ID=\"([^\"]+)\"[^>]*?(/>|>([\\s\\S]*?)</\\1>)");
-  const std::regex port_regex("<(input_port|output_port|inout_port)\\s+name=\"([^\"]+)\"");
+  const std::regex port_regex("<(input_port|output_port|inout_port)\\b([^>]*)>");
+  const std::regex name_regex("\\bname=\"([^\"]+)\"");
+  const std::regex default_regex("\\bdefault=\"([^\"]*)\"");
   for (const auto & section : SectionsOf(xml, "TreeNodesModel")) {
     for (std::sregex_iterator it(section.begin(), section.end(), node_regex), end; it != end;
          ++it) {
       NodeModel model{(*it)[1].str(), {}};
       const std::string body = (*it)[4].str();
       for (std::sregex_iterator port(body.begin(), body.end(), port_regex); port != end; ++port) {
-        model.ports.insert((*port)[2].str());
+        const std::string attributes = (*port)[2].str();
+        std::smatch name;
+        std::smatch default_value;
+        if (!std::regex_search(attributes, name, name_regex)) {
+          continue;
+        }
+        model.ports[name[1].str()] = std::regex_search(attributes, default_value, default_regex)
+                                       ? std::optional<std::string>(default_value[1].str())
+                                       : std::nullopt;
       }
       models[(*it)[2].str()] = model;
     }
@@ -113,7 +134,7 @@ public:
 protected:
   void SetUp() override
   {
-    share_dir_ = ament_index_cpp::get_package_share_directory("husarion_ugv_manager");
+    share_dir_ = ament_index_cpp::get_package_share_path("husarion_ugv_manager");
     const auto & [manager, bt_project] = GetParam();
     const auto params = YAML::LoadFile(
       (share_dir_ / "config" / (manager + ".yaml")).string())["/**"][manager]["ros__parameters"];
@@ -160,9 +181,12 @@ TEST_P(TestBehaviorTreeFiles, ModelsMatchRegisteredNodes)
                                        "ros_plugin_libs";
       const auto & manifest = factory_.manifests().at(id);
       EXPECT_EQ(model.kind, BT::toStr(manifest.type));
-      std::set<std::string> registered_ports;
-      for (const auto & [port_name, _] : manifest.ports) {
-        registered_ports.insert(port_name);
+      PortDefaults registered_ports;
+      for (const auto & [port_name, info] : manifest.ports) {
+        const bool has_default = !info.defaultValue().empty() &&
+                                 !IsRosNamePortUnset(port_name, info.defaultValueString());
+        registered_ports[port_name] =
+          has_default ? std::optional<std::string>(info.defaultValueString()) : std::nullopt;
       }
       EXPECT_EQ(model.ports, registered_ports);
     }

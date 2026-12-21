@@ -107,7 +107,8 @@ struct IOStateDiagnosticsStore
  *
  * @tparam SrvT The type of the service message, derived from a .srv file by the ROS build system.
  * @tparam CallbackT The type of the callback function to be invoked on service request. Currently
- * supported callback function signatures include void() and void(bool).
+ * supported callback function signatures include void() and bool(bool). A bool(bool) callback
+ * returns false when the hardware did not take the requested state, which answers success: false.
  */
 template <typename SrvT, typename CallbackT>
 class ROSServiceWrapper
@@ -121,7 +122,7 @@ public:
    * @brief Constructs a ROSServiceWrapper object with the specified callback function.
    *
    * @param callback The callback function to be called whenever the service receives a request.
-   * Currently supported callback function signatures include void() and void(bool).
+   * Currently supported callback function signatures include void() and bool(bool).
    */
   ROSServiceWrapper(const CallbackT & callback) : callback_(callback) {}
 
@@ -162,9 +163,13 @@ private:
    * and passes it to the callback function.
    * 2. For `std_srvs::srv::Trigger` service requests, it simply calls the callback function without
    * any parameters since `Trigger` requests do not carry additional data.
+   *
+   * @param error Set to the reason when the request was not carried out.
+   * @return False when the callback reported that the request was not carried out.
    */
-  void ProccessCallback(SrvRequestConstPtr request);
+  bool ProccessCallback(SrvRequestConstPtr request, std::string & error);
 
+  std::string service_name_;
   SrvSharedPtr service_;
   CallbackT callback_;
 };
@@ -200,7 +205,7 @@ public:
    * advertised on the ROS network.
    * @param callback The callback function to be executed when the service receives a request. This
    * function is responsible for processing the incoming request and producing an appropriate
-   * response. Currently supported callback function signatures include void() and void(bool).
+   * response. Currently supported callback function signatures include void() and bool(bool).
    * @param group_id An unsigned integer representing the unique identifier of the callback group
    * that the service should be associated with. A value of '0' indicates that the service should
    * use the default node callback group.

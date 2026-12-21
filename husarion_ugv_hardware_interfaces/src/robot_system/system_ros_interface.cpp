@@ -31,7 +31,7 @@
 namespace husarion_ugv_hardware_interfaces
 {
 
-template class ROSServiceWrapper<std_srvs::srv::SetBool, std::function<void(bool)>>;
+template class ROSServiceWrapper<std_srvs::srv::SetBool, std::function<bool(bool)>>;
 template class ROSServiceWrapper<std_srvs::srv::Trigger, std::function<void()>>;
 
 template <typename SrvT, typename CallbackT>
@@ -39,6 +39,7 @@ void ROSServiceWrapper<SrvT, CallbackT>::RegisterService(
   const rclcpp::Node::SharedPtr node, const std::string & service_name,
   rclcpp::CallbackGroup::SharedPtr group, const rclcpp::QoS & qos)
 {
+  service_name_ = service_name;
   service_ = node->create_service<SrvT>(
     service_name, std::bind(&ROSServiceWrapper<SrvT, CallbackT>::CallbackWrapper, this, _1, _2),
     qos, group);
@@ -49,8 +50,12 @@ void ROSServiceWrapper<SrvT, CallbackT>::CallbackWrapper(
   SrvRequestConstPtr request, SrvResponsePtr response)
 {
   try {
-    ProccessCallback(request);
-    response->success = true;
+    std::string error;
+    response->success = ProccessCallback(request, error);
+    if (!response->success) {
+      response->message = error;
+      RCLCPP_WARN_STREAM(rclcpp::get_logger("UGVSystem"), error);
+    }
   } catch (const std::exception & err) {
     response->success = false;
     response->message = err.what();
@@ -62,17 +67,23 @@ void ROSServiceWrapper<SrvT, CallbackT>::CallbackWrapper(
 }
 
 template <>
-void ROSServiceWrapper<std_srvs::srv::SetBool, std::function<void(bool)>>::ProccessCallback(
-  SrvRequestConstPtr request)
+bool ROSServiceWrapper<std_srvs::srv::SetBool, std::function<bool(bool)>>::ProccessCallback(
+  SrvRequestConstPtr request, std::string & error)
 {
-  callback_(request->data);
+  if (callback_(request->data)) {
+    return true;
+  }
+  error = "Failed to set " + service_name_ + " to " + (request->data ? "true" : "false") +
+          ": the hardware did not take the requested state.";
+  return false;
 }
 
 template <>
-void ROSServiceWrapper<std_srvs::srv::Trigger, std::function<void()>>::ProccessCallback(
-  SrvRequestConstPtr /* request */)
+bool ROSServiceWrapper<std_srvs::srv::Trigger, std::function<void()>>::ProccessCallback(
+  SrvRequestConstPtr /* request */, std::string & /* error */)
 {
   callback_();
+  return true;
 }
 
 SystemROSInterface::SystemROSInterface(

@@ -134,25 +134,28 @@ CallbackReturn UGVSystem::on_configure(const rclcpp_lifecycle::State &)
   system_ros_interface_ = std::make_unique<SystemROSInterface>("hardware_controller");
   io_state_diagnostics_ = system_ros_interface_->GetIOStateDiagnostics();
 
-  system_ros_interface_->AddService<SetBoolSrv, std::function<void(bool)>>(
+  system_ros_interface_->AddService<SetBoolSrv, std::function<bool(bool)>>(
     "hardware/fan_enable",
     std::bind(&GPIOControllerInterface::FanEnable, gpio_controller_, std::placeholders::_1));
-  system_ros_interface_->AddService<SetBoolSrv, std::function<void(bool)>>(
+  system_ros_interface_->AddService<SetBoolSrv, std::function<bool(bool)>>(
     "hardware/aux_power_enable",
     std::bind(&GPIOControllerInterface::AUXPowerEnable, gpio_controller_, std::placeholders::_1));
-  system_ros_interface_->AddService<SetBoolSrv, std::function<void(bool)>>(
+  system_ros_interface_->AddService<SetBoolSrv, std::function<bool(bool)>>(
     "hardware/digital_power_enable",
     std::bind(
       &GPIOControllerInterface::DigitalPowerEnable, gpio_controller_, std::placeholders::_1));
-  system_ros_interface_->AddService<SetBoolSrv, std::function<void(bool)>>(
+  system_ros_interface_->AddService<SetBoolSrv, std::function<bool(bool)>>(
     "hardware/charger_enable",
     std::bind(&GPIOControllerInterface::ChargerEnable, gpio_controller_, std::placeholders::_1));
-  system_ros_interface_->AddService<SetBoolSrv, std::function<void(bool)>>(
+  system_ros_interface_->AddService<SetBoolSrv, std::function<bool(bool)>>(
     "hardware/led_control_enable",
     std::bind(&GPIOControllerInterface::LEDControlEnable, gpio_controller_, std::placeholders::_1));
-  system_ros_interface_->AddService<SetBoolSrv, std::function<void(bool)>>(
-    "hardware/motor_torque_enable",
-    std::bind(&UGVSystem::MotorTorqueEnable, this, std::placeholders::_1));
+  system_ros_interface_->AddService<SetBoolSrv, std::function<bool(bool)>>(
+    "hardware/motor_torque_enable", [this](const bool enable) {
+      // Throws when the request is not carried out.
+      MotorTorqueEnable(enable);
+      return true;
+    });
 
   system_ros_interface_->AddService<TriggerSrv, std::function<void()>>(
     "hardware/e_stop_trigger", std::bind(&UGVSystem::TriggerEStopServiceCall, this),

@@ -32,6 +32,7 @@
 
 #include <hardware_interface/types/hardware_interface_type_values.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <std_srvs/srv/set_bool.hpp>
 
 #include "husarion_ugv_msgs/msg/battery_protection.hpp"
 
@@ -252,6 +253,69 @@ TEST_F(TestUGVSystem, OnCleanup)
 
   EXPECT_EQ(callback_return, hardware_interface::CallbackReturn::SUCCESS);
 
+  rclcpp::shutdown();
+}
+
+namespace
+{
+std_srvs::srv::SetBool::Response::SharedPtr CallSetBool(
+  const std::string & service_name, const bool data)
+{
+  auto node = std::make_shared<rclcpp::Node>("test_set_bool_client");
+  auto client = node->create_client<std_srvs::srv::SetBool>(service_name);
+  if (!client->wait_for_service(std::chrono::seconds(5))) {
+    return nullptr;
+  }
+  auto request = std::make_shared<std_srvs::srv::SetBool::Request>();
+  request->data = data;
+  auto future = client->async_send_request(request);
+  if (
+    rclcpp::spin_until_future_complete(node, future, std::chrono::seconds(5)) !=
+    rclcpp::FutureReturnCode::SUCCESS) {
+    return nullptr;
+  }
+  return future.get();
+}
+}  // namespace
+
+TEST_F(TestUGVSystem, SetBoolServicesAnswerTheGPIOWriteResult)
+{
+  using ::testing::Return;
+
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
+  ASSERT_NO_THROW(ugv_system_->on_init(
+    husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)));
+
+  auto & gpio_controller = *ugv_system_->GetMockGPIOController();
+  EXPECT_CALL(gpio_controller, FanEnable(true)).WillOnce(Return(false));
+  EXPECT_CALL(gpio_controller, FanEnable(false)).WillOnce(Return(true));
+  EXPECT_CALL(gpio_controller, AUXPowerEnable(false)).WillOnce(Return(false));
+  ASSERT_EQ(
+    ugv_system_->on_configure(rclcpp_lifecycle::State()),
+    hardware_interface::CallbackReturn::SUCCESS);
+
+  auto response = CallSetBool("hardware/fan_enable", true);
+  ASSERT_TRUE(response);
+  EXPECT_FALSE(response->success);
+  EXPECT_NE(response->message.find("hardware/fan_enable"), std::string::npos);
+
+  response = CallSetBool("hardware/fan_enable", false);
+  ASSERT_TRUE(response);
+  EXPECT_TRUE(response->success);
+
+  response = CallSetBool("hardware/aux_power_enable", false);
+  ASSERT_TRUE(response);
+  EXPECT_FALSE(response->success);
+
+  // Unchanged: it throws when the e-stop is not triggered, and the message says why.
+  response = CallSetBool("hardware/motor_torque_enable", false);
+  ASSERT_TRUE(response);
+  EXPECT_FALSE(response->success);
+  EXPECT_NE(response->message.find("E-Stop is not triggered"), std::string::npos);
+
+  ASSERT_EQ(
+    ugv_system_->on_cleanup(rclcpp_lifecycle::State()),
+    hardware_interface::CallbackReturn::SUCCESS);
   rclcpp::shutdown();
 }
 

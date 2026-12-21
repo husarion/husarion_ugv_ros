@@ -22,7 +22,10 @@ namespace husarion_ugv_manager
 BT::NodeStatus CheckBoolMsg::onTick(const BoolMsg::SharedPtr & last_msg)
 {
   bool expected_data;
-  getInput<bool>("data", expected_data);
+  if (!getInput<bool>("data", expected_data)) {
+    RCLCPP_ERROR_STREAM(this->logger(), GetLoggerPrefix(name()) << "Failed to get input [data]");
+    return BT::NodeStatus::FAILURE;
+  }
 
   return (last_msg && last_msg->data == expected_data) ? BT::NodeStatus::SUCCESS
                                                        : BT::NodeStatus::FAILURE;

@@ -39,7 +39,7 @@ launch:
       name: asset_server
       default: 'True'
       description: Launch husarion_asset_server, which serves the robot's package:// meshes and URDF
-        resources on the get_asset service.
+        resources on the husarion_asset_server/get_asset service.
       choice:
         - value: 'True'
         - value: 'true'

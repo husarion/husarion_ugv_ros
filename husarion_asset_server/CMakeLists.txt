@@ -34,19 +34,17 @@ set(_asset_server_file
 # instead of reusing the binary left in the build directory.
 set(_asset_server_bin "${CMAKE_CURRENT_BINARY_DIR}/${_asset_server_file}")
 
-# GitHub's release-asset CDN intermittently 503s . file(DOWNLOAD) has no
-# built-in retry, so wrap it here and always check STATUS — without that, an
-# HTTP error still writes its body to the destination file and the *next*
-# command (parsing/hashing) fails with a misleading error instead of the actual
-# HTTP status.
+# GitHub's release-asset CDN intermittently 503s and file(DOWNLOAD) has no
+# built-in retry. EXPECTED_HASH is not passed: it turns a failed transfer into a
+# fatal error before the retry, so the hash is checked separately. TLS_VERIFY
+# defaults to off before CMake 3.31.
 function(_asset_server_download_with_retry url dest)
-  set(_extra_args ${ARGN})
   set(_attempts 3)
   foreach(_attempt RANGE 1 ${_attempts})
     file(
       DOWNLOAD "${url}" "${dest}"
-      STATUS _dl_status
-      ${_extra_args})
+      TLS_VERIFY ON
+      STATUS _dl_status)
     list(GET _dl_status 0 _dl_code)
     if(_dl_code EQUAL 0)
       return()
@@ -62,29 +60,39 @@ function(_asset_server_download_with_retry url dest)
       "Failed to download ${url} after ${_attempts} attempts: ${_dl_message}")
 endfunction()
 
+# The binary appears under its final name only after its hash was verified, so
+# an interrupted configure never leaves a file that skips verification.
 if(NOT EXISTS "${_asset_server_bin}")
+  set(_asset_server_tmp "${_asset_server_bin}.part")
   _asset_server_download_with_retry(
     "${_asset_server_base}/${_asset_server_file}.sha256"
-    "${_asset_server_bin}.sha256")
-  file(STRINGS "${_asset_server_bin}.sha256" _asset_server_hash_line
+    "${_asset_server_tmp}.sha256")
+  file(STRINGS "${_asset_server_tmp}.sha256" _asset_server_hash_line
        LIMIT_COUNT 1)
   string(REGEX MATCH "^[0-9a-f]+" _asset_server_hash
                "${_asset_server_hash_line}")
+  file(REMOVE "${_asset_server_tmp}.sha256")
   if(NOT _asset_server_hash)
     message(
       FATAL_ERROR "Could not parse sha256 from ${_asset_server_file}.sha256")
   endif()
 
   _asset_server_download_with_retry(
-    "${_asset_server_base}/${_asset_server_file}" "${_asset_server_bin}"
-    EXPECTED_HASH "SHA256=${_asset_server_hash}")
+    "${_asset_server_base}/${_asset_server_file}" "${_asset_server_tmp}")
+  file(SHA256 "${_asset_server_tmp}" _asset_server_actual_hash)
+  if(NOT _asset_server_actual_hash STREQUAL _asset_server_hash)
+    file(REMOVE "${_asset_server_tmp}")
+    message(
+      FATAL_ERROR "SHA256 mismatch for ${_asset_server_file}: expected "
+                  "${_asset_server_hash}, got ${_asset_server_actual_hash}")
+  endif()
 
   # install(PROGRAMS ...) only chmods +x on a real copy; --symlink-install
   # symlinks straight to this file instead, so the build-tree copy itself must
   # already be executable.
   file(
     CHMOD
-    "${_asset_server_bin}"
+    "${_asset_server_tmp}"
     PERMISSIONS
     OWNER_READ
     OWNER_WRITE
@@ -93,6 +101,7 @@ if(NOT EXISTS "${_asset_server_bin}")
     GROUP_EXECUTE
     WORLD_READ
     WORLD_EXECUTE)
+  file(RENAME "${_asset_server_tmp}" "${_asset_server_bin}")
 endif()
 
 install(

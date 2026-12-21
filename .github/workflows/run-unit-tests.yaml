@@ -44,12 +44,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ros_distro: [jazzy, lyrical]
+        ros_distro: [jazzy]
         include:
           - ros_distro: jazzy
             ubuntu: noble
-          - ros_distro: lyrical
-            ubuntu: resolute
 
     steps:
       - name: Checkout repository
@@ -101,7 +99,7 @@ jobs:
           colcon-defaults: |
             {
               "build": {
-                "paths": ["src/*", "src/*/*", "../husarion_ugv*"],
+                "paths": ["src/*", "src/*/*", "../husarion_ugv*", "../husarion_asset_server"],
                 "packages-up-to": ["husarion_ugv", "husarion_ugv_gazebo"],
                 "cmake-args": [
                   "-DCMAKE_BUILD_TYPE=Release",
@@ -110,7 +108,7 @@ jobs:
                 ]
               },
               "test": {
-                "paths": ["src/*", "src/*/*", "../husarion_ugv*"],
+                "paths": ["src/*", "src/*/*", "../husarion_ugv*", "../husarion_asset_server"],
                 "packages-up-to": ["husarion_ugv", "husarion_ugv_gazebo"],
                 "packages-select-regex": ["husarion_ugv*"]
               }

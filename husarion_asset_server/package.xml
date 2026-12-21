@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>husarion_asset_server</name>
+  <version>2.3.2</version>
+  <description>
+    Installs a prebuilt release binary of husarion_asset_server, the GetAsset provider that serves
+    the robot's package:// meshes and URDF resources. See CMakeLists.txt for the download.
+  </description>
+  <maintainer email="support@husarion.com">Husarion</maintainer>
+  <license>Apache License 2.0</license>
+
+  <url type="website">https://husarion.com/</url>
+  <url type="repository">https://github.com/husarion/husarion_asset_server</url>
+  <url type="bugtracker">https://github.com/husarion/husarion_ugv_ros/issues</url>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- The binary loads the typesupport of these messages at runtime. -->
+  <exec_depend>husarion_asset_msgs</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

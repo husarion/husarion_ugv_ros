@@ -103,6 +103,7 @@ jobs:
                 "packages-up-to": ["husarion_ugv", "husarion_ugv_gazebo"],
                 "cmake-args": [
                   "-DCMAKE_BUILD_TYPE=Release",
+                  "-DHUSARION_WERROR=ON",
                   "-DCMAKE_C_COMPILER_LAUNCHER=ccache",
                   "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
                 ]

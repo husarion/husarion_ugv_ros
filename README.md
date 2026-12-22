@@ -157,6 +157,12 @@ This project uses pre-commit to maintain high quality of the source code. Instal
 pre-commit install
 ```
 
+The `package-deps-check` hook (`.github/check_package_deps.py`) compares `package.xml` with the `find_package()` calls, linked libraries and `#include`s of each C++ package. It reports missing dependencies, build dependencies nothing builds against, and `<depend>` entries only tests use.
+
+### Compiler warnings
+
+CI builds with `-DHUSARION_WERROR=ON`, which turns compiler warnings in this repository's packages into errors (dependencies built in the same workspace ignore the option). Add it to `--cmake-args` to check a change locally before pushing.
+
 ### Unit testing
 
 #### Running on laptop

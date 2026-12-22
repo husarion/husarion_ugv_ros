@@ -33,6 +33,7 @@ set(PACKAGE_DEPENDENCIES
     rclcpp
     rclcpp_lifecycle
     realtime_tools
+    std_msgs
     std_srvs
     tf2_geometry_msgs
     tf2_ros)
@@ -63,6 +64,7 @@ target_link_libraries(
             rclcpp::rclcpp
             rclcpp_lifecycle::rclcpp_lifecycle
             realtime_tools::realtime_tools
+            ${std_msgs_TARGETS}
             ${std_srvs_TARGETS}
             tf2_geometry_msgs::tf2_geometry_msgs
             tf2_ros::tf2_ros)

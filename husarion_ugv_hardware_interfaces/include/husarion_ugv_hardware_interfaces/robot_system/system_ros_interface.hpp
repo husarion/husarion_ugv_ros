@@ -170,6 +170,7 @@ private:
   bool ProccessCallback(SrvRequestConstPtr request, std::string & error);
 
   std::string service_name_;
+  rclcpp::Clock steady_clock_{RCL_STEADY_TIME};
   SrvSharedPtr service_;
   CallbackT callback_;
 };

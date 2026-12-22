@@ -54,7 +54,8 @@ void ROSServiceWrapper<SrvT, CallbackT>::CallbackWrapper(
     response->success = ProccessCallback(request, error);
     if (!response->success) {
       response->message = error;
-      RCLCPP_WARN_STREAM(rclcpp::get_logger("UGVSystem"), error);
+      // Clients such as the safety tree retry every tick while a pin stays stuck.
+      RCLCPP_WARN_STREAM_THROTTLE(rclcpp::get_logger("UGVSystem"), steady_clock_, 5000, error);
     }
   } catch (const std::exception & err) {
     response->success = false;

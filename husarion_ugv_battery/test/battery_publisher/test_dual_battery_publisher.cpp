@@ -38,14 +38,20 @@ class FakeBattery : public husarion_ugv_battery::Battery
 {
 public:
   bool Present() override { return true; }
-  void Update(const rclcpp::Time &, const husarion_ugv_battery::ChargerState &) override {}
+  void Update(const rclcpp::Time &, const husarion_ugv_battery::ChargerState & charger) override
+  {
+    last_charger = charger;
+  }
   void Reset(const rclcpp::Time &) override {}
   float GetLoadCurrent() override { return load_current; }
+  bool DetectsWirelessCharging() const override { return detects_wireless_charging; }
 
   BatteryStateMsg & State() { return battery_state_; }
   ChargingStatusMsg & ChargingStatus() { return charging_status_; }
 
   float load_current = 0.0f;
+  bool detects_wireless_charging = false;
+  husarion_ugv_battery::ChargerState last_charger;
 };
 
 std::string GetDiagnosticValue(
@@ -90,6 +96,8 @@ public:
     return DualBatteryPublisher::MergeBatteryPowerSupplyHealth(
       battery_msg, battery_msg_1, battery_msg_2);
   }
+
+  void Update() { DualBatteryPublisher::Update(); }
 
   void DiagnoseErrors(diagnostic_updater::DiagnosticStatusWrapper & status)
   {
@@ -470,6 +478,30 @@ protected:
   std::shared_ptr<husarion_ugv_battery::Battery> battery_2_;
   std::shared_ptr<DualBatteryPublisherWrapper> battery_publisher_;
 };
+
+TEST_F(TestDualBatteryPublisherDiagnostics, WirelessDetectionOnOnePackHoldsBoth)
+{
+  fake_battery_1_->detects_wireless_charging = true;
+  battery_publisher_->Update();
+  EXPECT_FALSE(fake_battery_2_->last_charger.wireless_charging);
+
+  battery_publisher_->Update();
+  EXPECT_TRUE(fake_battery_1_->last_charger.wireless_charging);
+  EXPECT_TRUE(fake_battery_2_->last_charger.wireless_charging);
+
+  fake_battery_1_->detects_wireless_charging = false;
+  battery_publisher_->Update();
+  battery_publisher_->Update();
+  EXPECT_FALSE(fake_battery_1_->last_charger.wireless_charging);
+  EXPECT_FALSE(fake_battery_2_->last_charger.wireless_charging);
+}
+
+TEST_F(TestDualBatteryPublisherDiagnostics, ChargerTypeIsTheMergedOne)
+{
+  fake_battery_1_->ChargingStatus().charger_type = ChargingStatusMsg::WIRELESS;
+  fake_battery_2_->ChargingStatus().charger_type = ChargingStatusMsg::UNKNOWN;
+  EXPECT_EQ("None", GetDiagnosticValue(DiagnoseStatus(), "Charger type"));
+}
 
 TEST_F(TestDualBatteryPublisherDiagnostics, ChargeCurrent)
 {

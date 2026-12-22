@@ -84,6 +84,15 @@ TEST_F(TestWirelessCharger, IdleBelowThreshold)
   EXPECT_EQ("Idle", charger_->GetStateName());
 }
 
+TEST_F(TestWirelessCharger, NanCurrentIsNotCharging)
+{
+  Receive(std::nanf(""), 10.0);
+  charger_->Update(Time(10.5));
+
+  EXPECT_TRUE(charger_->HasData());
+  EXPECT_FALSE(charger_->IsCharging());
+}
+
 TEST_F(TestWirelessCharger, StaleDataIsNotCharging)
 {
   Receive(2.5f, 10.0);

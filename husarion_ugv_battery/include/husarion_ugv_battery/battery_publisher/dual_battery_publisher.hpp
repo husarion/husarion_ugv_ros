@@ -59,8 +59,11 @@ protected:
     const ChargingStatusMsg & charging_status_msg_2);
 
 private:
+  void UpdateBatteries(const rclcpp::Time & header_stamp, const ChargerState & charger);
+
   std::shared_ptr<Battery> battery_1_;
   std::shared_ptr<Battery> battery_2_;
+  bool packs_detect_wireless_charging_ = false;
 
   rclcpp::Publisher<BatteryStateMsg>::SharedPtr battery_pub_;
   rclcpp::Publisher<BatteryStateMsg>::SharedPtr battery_1_pub_;

@@ -52,6 +52,7 @@ public:
 
   bool Present() override;
   void Update(const rclcpp::Time & header_stamp, const ChargerState & charger) override;
+  bool DetectsWirelessCharging() const override { return wireless_charge_detected_; }
   void Reset(const rclcpp::Time & header_stamp) override;
 
   float GetLoadCurrent() override { return current_ma_->GetAverage(); }

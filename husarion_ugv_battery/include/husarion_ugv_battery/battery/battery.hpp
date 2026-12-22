@@ -72,6 +72,8 @@ public:
   float GetDeadBatteryVoltage() const { return dead_battery_voltage_; }
   BatteryStateMsg GetBatteryMsgRaw() const { return battery_state_raw_; }
   ChargingStatusMsg GetChargingStatus() const { return charging_status_; }
+  // Wireless charging seen by this battery's own charge current, without the shared charger state.
+  virtual bool DetectsWirelessCharging() const { return false; }
 
   // Called by Update() with each raw voltage read and whether the read is plausible as far as the
   // battery can tell (a thermistor reading), then with the raw discharge current. Used by the

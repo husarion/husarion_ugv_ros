@@ -36,7 +36,7 @@ Earlier versions named the tasks `system errors` and `system status`, keyed the 
 - `hardware/aux_power_enable` [*std_srvs/SetBool*]: Enables or disables AUX power.
 - `hardware/charger_enable` [*std_srvs/SetBool*]: Enables or disables charger.
 - `hardware/digital_power_enable` [*std_srvs/SetBool*]: Enables or disables digital power.
-- `hardware/e_stop_reset` [*std_srvs/Trigger*]: Resets E-stop. Refused while the robot is connected to a wired charger (the `CHRG_SENSE` line), or when the charger state cannot be read, unless `e_stop_reset_while_charging` is true.
+- `hardware/e_stop_reset` [*std_srvs/Trigger*]: Resets E-stop. Refused while the robot is connected to a wired charger (the `CHRG_SENSE` line), or when the charger state cannot be read, unless `allow_driving_on_wired_charger` is true.
 - `hardware/e_stop_trigger` [*std_srvs/Trigger*]: Triggers E-stop.
 - `hardware/fan_enable` [*std_srvs/SetBool*]: Enables or disables fan.
 - `hardware/led_control_enable` [*std_srvs/SetBool*]: Enables or disables SBC (Single Board Computer) control over the LEDs.
@@ -66,14 +66,14 @@ The robot always starts latched, because the safety board powers up latched. Wha
 | Software | `hardware/e_stop_trigger`; a CAN error or a missing heartbeat of a motor controller; velocity commands not written `max_write_pdo_cmds_errors_count` times in a row; deactivating, shutting down or an error of the hardware interface. |
 | Hardware | The hardware line dropped with no software trigger: an e-stop button, a Roboteq fault, or the safety board watchdog. The watchdog fires when the driver process stops, or when the control loop did not call `read()` for `control_loop_watchdog_timeout_ms`. |
 | UVP | The battery undervoltage protection, at the trip and at the end of each drive window. Only with `uvp_enable`. |
-| Charger | A wired charger was plugged in: the `CHRG_SENSE` line became active and stayed so for 200 ms after it had been inactive for as long. A charger already connected when the driver starts is not a plug-in; the reset refusal below keeps that robot latched. Unplugging never releases the e-stop. Not with `e_stop_reset_while_charging`. |
+| Charger | A wired charger was plugged in: the `CHRG_SENSE` line became active and stayed so for 200 ms after it had been inactive for as long. A charger already connected when the driver starts is not a plug-in; the reset refusal below keeps that robot latched. Unplugging never releases the e-stop. Not with `allow_driving_on_wired_charger`. |
 
 A software or charger trigger on a robot already latched keeps the earlier source; UVP replaces it.
 
 `hardware/e_stop_reset` releases the e-stop only when all of these hold, otherwise the call fails with the reason, which the "E-stop" diagnostic task also shows:
 
 1. The hardware interface is active and not shutting down.
-2. The robot is not connected to a wired charger (the `CHRG_SENSE` line), and the charger state can be read, unless `e_stop_reset_while_charging` is true.
+2. The robot is not connected to a wired charger (the `CHRG_SENSE` line), and the charger state can be read, unless `allow_driving_on_wired_charger` is true.
 3. The last velocity commands are zero. Stop sending commands, or send zeros, before the reset.
 4. No trigger came in while the reset was running. A charger plugged in during the reset refuses it, or latches the e-stop again once the debounce time has passed.
 
@@ -117,7 +117,7 @@ All parameters are set when including the interface in the URDF (you can check o
 
 ##### What you may want to change
 
-- `e_stop_reset_while_charging`, through the launch argument of the same name: allow an e-stop reset while the robot is connected to a wired charger, and do not latch the e-stop when one is plugged in. See [E-stop](#e-stop).
+- `allow_driving_on_wired_charger`, through the launch argument of the same name: allow an e-stop reset while the robot is connected to a wired charger, and do not latch the e-stop when one is plugged in. `e_stop_reset_while_charging` is its deprecated alias. See [E-stop](#e-stop).
 
 Everything below is set by the robot description for the robot's hardware and is not a launch argument. Most of it decides whether the robot stops in time, so change it only when you know why.
 
@@ -179,7 +179,8 @@ Loss of motor control. A motor controller keeps its last velocity command until 
 E-stop
 
 - `uvp_enable` [*bool*, default: **false**]: The e-stop guard of the battery undervoltage protection. The robot description sets it to true; it is not a launch argument. In `STOP` mode the system latches the e-stop at a UVP trip reported on `battery/protection`, and after any release of the e-stop while UVP is latched it latches it again when the drive window ends, logging the window at the trigger and at the release. Only the first `BatteryProtection.DRIVE_WINDOWS` (1) release of one trip opens a window of `DRIVE_WINDOW_S` (300 s); a later release is latched again at once. It never releases the e-stop itself. The "E-stop" diagnostic task shows UVP as the cause, the drive window left, the windows used and an ERROR when the protection data is stale. See [Battery undervoltage protection](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp).
-- `e_stop_reset_while_charging` [*bool*, default: **false**]: Allow an e-stop reset while the robot is connected to a wired charger. From the `e_stop_reset_while_charging` launch argument. With false the e-stop latches when a charger is plugged in (the `CHRG_SENSE` line), and a reset is refused while the line reports a charger and also when its state cannot be read; the refusal is in the "E-stop" diagnostic task, which also shows whether the charger e-stop is enabled. True turns off both.
+- `allow_driving_on_wired_charger` [*bool*, default: **false**]: Allow the robot to drive while a wired charger is connected. From the `allow_driving_on_wired_charger` launch argument. With false the e-stop latches when a charger is plugged in (the `CHRG_SENSE` line), and a reset is refused while the line reports a charger and also when its state cannot be read; the refusal is in the "E-stop" diagnostic task, which also shows whether the charger e-stop is enabled. True turns off both.
+- `e_stop_reset_while_charging` [*bool*, default: **false**]: Deprecated alias of `allow_driving_on_wired_charger`: true has the same effect and logs a warning.
 
 PantherSystem additional CAN settings
 

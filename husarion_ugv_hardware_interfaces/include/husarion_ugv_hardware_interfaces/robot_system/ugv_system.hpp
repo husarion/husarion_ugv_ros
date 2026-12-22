@@ -109,7 +109,7 @@ protected:
   virtual void ReadCANopenSettingsDriverCANIDs() = 0;
 
   void ReadUVPSettings();
-  void ReadEStopResetWhileCharging();
+  void ReadAllowDrivingOnWiredCharger();
   void ReadInitializationActivationAttempts();
   void ReadParametersAndCreateRoboteqErrorFilter();
   void ReadDriverStatesUpdateFrequency();
@@ -285,7 +285,7 @@ protected:
   std::chrono::steady_clock::time_point pdo_timeout_since_;
   bool pdo_timeout_ongoing_ = false;
   bool uvp_enable_ = false;
-  bool e_stop_reset_while_charging_ = false;
+  bool allow_driving_on_wired_charger_ = false;
   // Written by the GPIO monitor thread, read by the control loop.
   ChargerConnectEdge charger_connect_edge_;
   std::unique_ptr<UvpEStopGuard> uvp_guard_;

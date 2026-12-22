@@ -882,14 +882,15 @@ class TestLynxSystemChargerReset : public TestLynxSystem
 {
 public:
   // A new system, so the parameter is read by on_init like on the robot.
-  void Init(const std::string & e_stop_reset_while_charging, const bool charger_at_start = false)
+  void Init(
+    const std::string & allow_driving_on_wired_charger, const bool charger_at_start = false,
+    const std::string & parameter = "allow_driving_on_wired_charger")
   {
     lynx_system_ = std::make_shared<LynxSystemWrapper>();
     lynx_system_->SetChargerConnected(charger_at_start);
     auto hardware_info = hardware_info_;
-    if (!e_stop_reset_while_charging.empty()) {
-      hardware_info.hardware_parameters["e_stop_reset_while_charging"] =
-        e_stop_reset_while_charging;
+    if (!allow_driving_on_wired_charger.empty()) {
+      hardware_info.hardware_parameters[parameter] = allow_driving_on_wired_charger;
     }
     ASSERT_EQ(
       lynx_system_->on_init(
@@ -922,15 +923,17 @@ TEST_F(TestLynxSystemChargerReset, RefusedOnChargerByDefault)
 
 TEST_F(TestLynxSystemChargerReset, InvalidParameterFailsTheStart)
 {
-  for (const auto & value : {"0", "no", "maybe"}) {
-    auto lynx_system = std::make_shared<LynxSystemWrapper>();
-    auto hardware_info = hardware_info_;
-    hardware_info.hardware_parameters["e_stop_reset_while_charging"] = value;
-    EXPECT_NE(
-      lynx_system->on_init(
-        husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
-      hardware_interface::CallbackReturn::SUCCESS)
-      << value;
+  for (const auto & parameter : {"allow_driving_on_wired_charger", "e_stop_reset_while_charging"}) {
+    for (const auto & value : {"0", "no", "maybe"}) {
+      auto lynx_system = std::make_shared<LynxSystemWrapper>();
+      auto hardware_info = hardware_info_;
+      hardware_info.hardware_parameters[parameter] = value;
+      EXPECT_NE(
+        lynx_system->on_init(
+          husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+        hardware_interface::CallbackReturn::SUCCESS)
+        << parameter << "=" << value;
+    }
   }
 }
 
@@ -1058,7 +1061,7 @@ TEST_F(TestLynxSystemChargerReset, ChargerConnectedAtStartIsNotAPlugIn)
   lynx_system_->UpdateEStopState();
 }
 
-TEST_F(TestLynxSystemChargerReset, ChargerPlugInIgnoredWhenResetWhileChargingIsAllowed)
+TEST_F(TestLynxSystemChargerReset, ChargerPlugInIgnoredWhenDrivingOnTheChargerIsAllowed)
 {
   Init("true");
   EXPECT_CALL(*lynx_system_->mock_e_stop, TriggerEStopFromCharger()).Times(0);
@@ -1067,6 +1070,20 @@ TEST_F(TestLynxSystemChargerReset, ChargerPlugInIgnoredWhenResetWhileChargingIsA
   lynx_system_->ChargerEdge(true);
   std::this_thread::sleep_for(kChargerDebounceWait);
   lynx_system_->UpdateEStopState();
+}
+
+TEST_F(TestLynxSystemChargerReset, DeprecatedParameterStillAllowsDrivingOnTheCharger)
+{
+  Init("true", false, "e_stop_reset_while_charging");
+  EXPECT_CALL(*lynx_system_->mock_e_stop, TriggerEStopFromCharger()).Times(0);
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  lynx_system_->UpdateEStopState();
+  lynx_system_->ChargerEdge(true);
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  lynx_system_->UpdateEStopState();
+
+  EXPECT_CALL(*lynx_system_->mock_e_stop, ResetEStop()).Times(1);
+  EXPECT_NO_THROW(lynx_system_->ResetEStop());
 }
 
 TEST_F(TestLynxSystemChargerReset, ChargerPlugInShorterThanTheDebounceIsIgnored)
@@ -1100,7 +1117,7 @@ TEST_F(TestLynxSystemChargerReset, ChargerEStopDiagnostics)
   diagnostic_updater::DiagnosticStatusWrapper allowed;
   lynx_system_->DiagnoseEStop(allowed);
   EXPECT_EQ(
-    "disabled (e_stop_reset_while_charging)", GetDiagnosticValue(allowed, "Charger e-stop"));
+    "disabled (allow_driving_on_wired_charger)", GetDiagnosticValue(allowed, "Charger e-stop"));
 }
 
 TEST_F(TestLynxSystem, DriversDiagnosticDataUpdateDoesNotWaitForTheDiagnostics)

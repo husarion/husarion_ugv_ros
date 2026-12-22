@@ -43,9 +43,19 @@ launch:
         - value: 'false'
 
   - arg:
+      name: allow_driving_on_wired_charger
+      default: 'False'
+      description: Allow the robot to drive while a wired charger is connected. False latches the e-stop when the charger is plugged in and refuses its reset while connected.
+      choice:
+        - value: 'True'
+        - value: 'true'
+        - value: 'False'
+        - value: 'false'
+
+  - arg:
       name: e_stop_reset_while_charging
       default: 'False'
-      description: Allow an e-stop reset while the robot is connected to a wired charger. False also latches the e-stop when the charger is plugged in.
+      description: Deprecated, use allow_driving_on_wired_charger. True has the same effect.
       choice:
         - value: 'True'
         - value: 'true'
@@ -143,4 +153,5 @@ launch:
             components_config_path:='$(var components_config_path)'
             use_madgwick_filter:=$(var use_madgwick_filter)
             use_mag:=$(var use_mag)
+            allow_driving_on_wired_charger:=$(var allow_driving_on_wired_charger)
             e_stop_reset_while_charging:=$(var e_stop_reset_while_charging)")

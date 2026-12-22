@@ -16,6 +16,9 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic -Wshadow -Wold-style-cast)
 endif()
 
+option(HUSARION_WERROR "Treat compiler warnings as errors (CI)" OFF)
+set(CMAKE_COMPILE_WARNING_AS_ERROR ${HUSARION_WERROR})
+
 set(PACKAGE_DEPENDENCIES
     ament_cmake
     ament_index_cpp
@@ -33,6 +36,7 @@ set(PACKAGE_DEPENDENCIES
     rclcpp
     rclcpp_lifecycle
     realtime_tools
+    std_msgs
     std_srvs
     tf2_geometry_msgs
     tf2_ros)
@@ -63,6 +67,7 @@ target_link_libraries(
             rclcpp::rclcpp
             rclcpp_lifecycle::rclcpp_lifecycle
             realtime_tools::realtime_tools
+            ${std_msgs_TARGETS}
             ${std_srvs_TARGETS}
             tf2_geometry_msgs::tf2_geometry_msgs
             tf2_ros::tf2_ros)

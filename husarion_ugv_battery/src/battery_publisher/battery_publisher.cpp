@@ -34,8 +34,8 @@ BatteryPublisher::BatteryPublisher(
   const double battery_timeout, const float low_battery_percentage)
 : node_(std::move(node)),
   diagnostic_updater_(std::move(diagnostic_updater)),
-  battery_timeout_(battery_timeout),
-  low_battery_percentage_(low_battery_percentage)
+  low_battery_percentage_(low_battery_percentage),
+  battery_timeout_(battery_timeout)
 {
   charger_connected_ = false;
   last_battery_info_time_ = rclcpp::Time(std::int64_t(0), RCL_ROS_TIME);

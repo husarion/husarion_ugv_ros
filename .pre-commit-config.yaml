@@ -109,3 +109,9 @@ repos:
         entry: python3 .github/check_header_guards.py
         language: system
         files: \.hpp$
+
+      - id: package-deps-check
+        name: package.xml vs CMakeLists.txt dependencies
+        entry: python3 .github/check_package_deps.py
+        language: system
+        files: (package\.xml|CMakeLists\.txt|\.(c|cc|cpp|cxx|h|hh|hpp|hxx))$

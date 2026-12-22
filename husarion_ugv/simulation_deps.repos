@@ -26,4 +26,4 @@ repositories:
   wibotic_ros:
     type: git
     url: https://github.com/husarion/wibotic_ros.git
-    version: 0c8ddfad86ae7ee82fe701212d4406267e9641de
+    version: 8815e38600c99f27b66587404e083d9c023f4cda

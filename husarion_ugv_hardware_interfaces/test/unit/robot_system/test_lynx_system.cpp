@@ -1086,6 +1086,29 @@ TEST_F(TestLynxSystemChargerReset, DeprecatedParameterStillAllowsDrivingOnTheCha
   EXPECT_NO_THROW(lynx_system_->ResetEStop());
 }
 
+TEST_F(TestLynxSystemChargerReset, ChargerPluggedInDuringAResetLatchesAfterTheDebounce)
+{
+  // Plugged in after the reset read CHRG_SENSE: the reset completes, the plug-in latches the
+  // e-stop once the debounce has passed.
+  Init("");
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  lynx_system_->UpdateEStopState();
+
+  EXPECT_CALL(*lynx_system_->mock_e_stop, ResetEStop()).WillOnce(::testing::Invoke([this]() {
+    lynx_system_->ChargerEdge(true);
+  }));
+  EXPECT_CALL(*lynx_system_->mock_e_stop, TriggerEStopFromCharger()).Times(0);
+  EXPECT_NO_THROW(lynx_system_->ResetEStop());
+  lynx_system_->UpdateEStopState();
+  ::testing::Mock::VerifyAndClearExpectations(lynx_system_->mock_e_stop.get());
+
+  std::this_thread::sleep_for(kChargerDebounceWait);
+  EXPECT_CALL(*lynx_system_->mock_e_stop, TriggerEStopFromCharger())
+    .WillOnce(::testing::Return(true));
+  lynx_system_->UpdateEStopState();
+  lynx_system_->UpdateEStopState();
+}
+
 TEST_F(TestLynxSystemChargerReset, ChargerPlugInShorterThanTheDebounceIsIgnored)
 {
   Init("");

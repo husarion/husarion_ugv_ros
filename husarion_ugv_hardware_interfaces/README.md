@@ -117,7 +117,7 @@ All parameters are set when including the interface in the URDF (you can check o
 
 ##### What you may want to change
 
-- `allow_driving_on_wired_charger`, through the launch argument of the same name: allow an e-stop reset while the robot is connected to a wired charger, and do not latch the e-stop when one is plugged in. `e_stop_reset_while_charging` is its deprecated alias. See [E-stop](#e-stop).
+- `allow_driving_on_wired_charger`, through the launch argument of the same name: allow an e-stop reset while the robot is connected to a wired charger, and do not latch the e-stop when one is plugged in. See [E-stop](#e-stop).
 
 Everything below is set by the robot description for the robot's hardware and is not a launch argument. Most of it decides whether the robot stops in time, so change it only when you know why.
 
@@ -180,7 +180,6 @@ E-stop
 
 - `uvp_enable` [*bool*, default: **false**]: The e-stop guard of the battery undervoltage protection. The robot description sets it to true; it is not a launch argument. In `STOP` mode the system latches the e-stop at a UVP trip reported on `battery/protection`, and after any release of the e-stop while UVP is latched it latches it again when the drive window ends, logging the window at the trigger and at the release. Only the first `BatteryProtection.DRIVE_WINDOWS` (1) release of one trip opens a window of `DRIVE_WINDOW_S` (300 s); a later release is latched again at once. It never releases the e-stop itself. The "E-stop" diagnostic task shows UVP as the cause, the drive window left, the windows used and an ERROR when the protection data is stale. See [Battery undervoltage protection](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp).
 - `allow_driving_on_wired_charger` [*bool*, default: **false**]: Allow the robot to drive while a wired charger is connected. From the `allow_driving_on_wired_charger` launch argument. With false the e-stop latches when a charger is plugged in (the `CHRG_SENSE` line), and a reset is refused while the line reports a charger and also when its state cannot be read; the refusal is in the "E-stop" diagnostic task, which also shows whether the charger e-stop is enabled. True turns off both.
-- `e_stop_reset_while_charging` [*bool*, default: **false**]: Deprecated alias of `allow_driving_on_wired_charger`: true has the same effect and logs a warning.
 
 PantherSystem additional CAN settings
 

@@ -12,8 +12,7 @@
             namespace:=''
             use_madgwick_filter:=false
             use_mag:=true
-            allow_driving_on_wired_charger:=false
-            e_stop_reset_while_charging:=false">
+            allow_driving_on_wired_charger:=false">
 
     <xacro:if value="${use_sim}">
       <xacro:property name="imu_xyz" value="0.052 0.073 -0.006" />
@@ -132,8 +131,6 @@
           <!-- false latches the e-stop when a wired charger is plugged in and refuses its reset
                while connected -->
           <param name="allow_driving_on_wired_charger">${allow_driving_on_wired_charger}</param>
-          <!-- deprecated alias of allow_driving_on_wired_charger -->
-          <param name="e_stop_reset_while_charging">${e_stop_reset_while_charging}</param>
         </xacro:unless>
       </hardware>
 

@@ -1042,17 +1042,9 @@ void UGVSystem::ReadUVPSettings()
 
 void UGVSystem::ReadAllowDrivingOnWiredCharger()
 {
-  const auto is_true = [this](const std::string & name) {
-    const auto it = info_.hardware_parameters.find(name);
-    return it != info_.hardware_parameters.end() && hardware_interface::parse_bool(it->second);
-  };
-  const bool legacy = is_true("e_stop_reset_while_charging");
-  if (legacy) {
-    RCLCPP_WARN(
-      logger_,
-      "e_stop_reset_while_charging is deprecated, use allow_driving_on_wired_charger instead.");
-  }
-  allow_driving_on_wired_charger_ = is_true("allow_driving_on_wired_charger") || legacy;
+  const auto it = info_.hardware_parameters.find("allow_driving_on_wired_charger");
+  allow_driving_on_wired_charger_ = it != info_.hardware_parameters.end() &&
+                                    hardware_interface::parse_bool(it->second);
   if (allow_driving_on_wired_charger_) {
     RCLCPP_WARN(
       logger_,

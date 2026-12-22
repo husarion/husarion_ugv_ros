@@ -40,7 +40,9 @@ std::size_t CountAllocations(Function && function)
 
 }  // namespace husarion_ugv_hardware_interfaces_test
 
-void * operator new(std::size_t size)
+// noinline: once inlined into std::allocator or rclcpp, GCC pairs malloc()/free() with the other
+// side's operator new/delete and warns -Wmismatched-new-delete.
+[[gnu::noinline]] void * operator new(std::size_t size)
 {
   if (husarion_ugv_hardware_interfaces_test::count_allocations) {
     ++husarion_ugv_hardware_interfaces_test::allocation_count;
@@ -51,8 +53,6 @@ void * operator new(std::size_t size)
   throw std::bad_alloc();
 }
 
-// noinline: inlined into std::allocator, GCC pairs this free() with operator new and warns
-// -Wmismatched-new-delete, although both sides use malloc/free.
 [[gnu::noinline]] void operator delete(void * ptr) noexcept { std::free(ptr); }
 [[gnu::noinline]] void operator delete(void * ptr, std::size_t) noexcept { std::free(ptr); }
 

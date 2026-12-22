@@ -51,7 +51,9 @@ void * operator new(std::size_t size)
   throw std::bad_alloc();
 }
 
-void operator delete(void * ptr) noexcept { std::free(ptr); }
-void operator delete(void * ptr, std::size_t) noexcept { std::free(ptr); }
+// noinline: inlined into std::allocator, GCC pairs this free() with operator new and warns
+// -Wmismatched-new-delete, although both sides use malloc/free.
+[[gnu::noinline]] void operator delete(void * ptr) noexcept { std::free(ptr); }
+[[gnu::noinline]] void operator delete(void * ptr, std::size_t) noexcept { std::free(ptr); }
 
 #endif  // HUSARION_UGV_HARDWARE_INTERFACES_TEST_UTILS_ALLOCATION_COUNTER_HPP_

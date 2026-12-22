@@ -94,6 +94,7 @@ protected:
   bool aux_power_state_ = true;
   bool e_stop_triggered_ = false;
   bool fan_success_ = true;
+  int fan_rejected_requests_ = 0;
   bool aux_power_success_ = true;
   bool e_stop_trigger_success_ = true;
   std::shared_ptr<SafetyManagerNodeWrapper> safety_manager_node_;
@@ -241,6 +242,7 @@ void TestSafetyBehaviorTree::FanServerCB(
 {
   response->success = fan_success_;
   if (!fan_success_) {
+    fan_rejected_requests_++;
     return;
   }
   fan_state_ = request->data;
@@ -460,11 +462,13 @@ TEST_F(TestSafetyBehaviorTree, CriticalTempEStopNoAnswer)
   SetSafetyBlackboardDefaultStates();
   RemoveEStopTriggerServer();
   // Takes the requests and never answers them, so each call runs into the response timeout.
+  int silent_requests = 0;
   const auto silent_server = safety_manager_node_->create_service<TriggerSrv>(
-    "hardware/e_stop_trigger", [](
-                                 std::shared_ptr<rclcpp::Service<TriggerSrv>> /*service*/,
-                                 std::shared_ptr<rmw_request_id_t> /*header*/,
-                                 std::shared_ptr<TriggerSrv::Request> /*request*/) {});
+    "hardware/e_stop_trigger",
+    [&silent_requests](
+      std::shared_ptr<rclcpp::Service<TriggerSrv>> /*service*/,
+      std::shared_ptr<rmw_request_id_t> /*header*/,
+      std::shared_ptr<TriggerSrv::Request> /*request*/) { silent_requests++; });
   WaitForStartupFanOff();
 
   SetCriticalBatTemp();
@@ -473,6 +477,8 @@ TEST_F(TestSafetyBehaviorTree, CriticalTempEStopNoAnswer)
     [&]() { return !aux_power_state_ && fan_state_; },
     kStepTimeout + std::chrono::milliseconds(static_cast<int>(kResponseTimeout * 1000))));
   EXPECT_FALSE(e_stop_triggered_);
+  // Otherwise the call failed as unreachable and the no-answer path did not run.
+  EXPECT_GT(silent_requests, 0);
 }
 
 TEST_F(TestSafetyBehaviorTree, OvervoltageEStopFailsFanControlRuns)
@@ -501,7 +507,8 @@ TEST_F(TestSafetyBehaviorTree, StartupFanFailsHysteresisRuns)
   SetSafetyBlackboardDefaultStates();
   safety_manager_node_->SetSafetyTreeBlackboard("cpu_temp", high_cpu_temp);
 
-  SpinFor(std::chrono::milliseconds(300));
+  // The startup call runs once, so a second rejection comes from the fan control.
+  ASSERT_TRUE(SpinUntil([&]() { return fan_rejected_requests_ >= 2; }, kStepTimeout));
   EXPECT_FALSE(fan_state_);
 
   fan_success_ = true;
@@ -527,9 +534,10 @@ TEST_F(TestSafetyBehaviorTree, HysteresisEnableFanFailsRetriesNextTick)
   SpinFor(std::chrono::milliseconds(300));
   std::this_thread::sleep_for(fan_turn_off_timeout_ms);
 
+  const int rejected_before = fan_rejected_requests_;
   fan_success_ = false;
   safety_manager_node_->SetSafetyTreeBlackboard("cpu_temp", high_cpu_temp);
-  SpinFor(std::chrono::milliseconds(300));
+  ASSERT_TRUE(SpinUntil([&]() { return fan_rejected_requests_ > rejected_before; }, kStepTimeout));
   EXPECT_FALSE(fan_state_);
 
   // Well within the timeout, so only a retry on the next ticks turns the fan on.

@@ -15,9 +15,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <future>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -27,6 +29,8 @@
 #include <rclcpp/rclcpp.hpp>
 #include <realtime_tools/realtime_publisher.hpp>
 #include <std_msgs/msg/bool.hpp>
+#include <std_srvs/srv/set_bool.hpp>
+#include <std_srvs/srv/trigger.hpp>
 
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/canopen_manager.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/system_ros_interface.hpp"
@@ -295,6 +299,88 @@ TEST_F(TestSystemROSInterfaceEStop, InitialEStopStateRetriedAfterFailedTrylock)
   CallWithEStopPublisherLocked([this]() { system_ros_interface_->PublishEStopStateMsg(false); });
 
   EXPECT_TRUE(PublishEStopUntilReceived(false));
+}
+
+class TestSystemROSInterfaceServices : public TestSystemROSInterface
+{
+protected:
+  template <class SrvT>
+  typename SrvT::Response::SharedPtr Call(
+    const std::string & service_name, const typename SrvT::Request::SharedPtr & request)
+  {
+    auto node = std::make_shared<rclcpp::Node>("test_service_client");
+    auto client = node->template create_client<SrvT>(service_name);
+    if (!client->wait_for_service(std::chrono::seconds(5))) {
+      return nullptr;
+    }
+    auto future = client->async_send_request(request);
+    if (
+      rclcpp::spin_until_future_complete(node, future, std::chrono::seconds(5)) !=
+      rclcpp::FutureReturnCode::SUCCESS) {
+      return nullptr;
+    }
+    return future.get();
+  }
+
+  std_srvs::srv::SetBool::Response::SharedPtr CallSetBool(
+    const std::string & service_name, const bool data)
+  {
+    auto request = std::make_shared<std_srvs::srv::SetBool::Request>();
+    request->data = data;
+    return Call<std_srvs::srv::SetBool>(service_name, request);
+  }
+};
+
+TEST_F(TestSystemROSInterfaceServices, SetBoolCallbackTrueAnswersSuccess)
+{
+  bool received = false;
+  system_ros_interface_->AddService<std_srvs::srv::SetBool, std::function<bool(bool)>>(
+    "test/set_bool", [&received](const bool data) {
+      received = data;
+      return true;
+    });
+
+  const auto response = CallSetBool("test/set_bool", true);
+  ASSERT_TRUE(response);
+  EXPECT_TRUE(response->success);
+  EXPECT_TRUE(response->message.empty());
+  EXPECT_TRUE(received);
+}
+
+TEST_F(TestSystemROSInterfaceServices, SetBoolCallbackFalseAnswersFailure)
+{
+  system_ros_interface_->AddService<std_srvs::srv::SetBool, std::function<bool(bool)>>(
+    "test/set_bool", [](const bool) { return false; });
+
+  const auto response = CallSetBool("test/set_bool", true);
+  ASSERT_TRUE(response);
+  EXPECT_FALSE(response->success);
+  EXPECT_NE(response->message.find("test/set_bool"), std::string::npos);
+  EXPECT_NE(response->message.find("to true"), std::string::npos);
+}
+
+TEST_F(TestSystemROSInterfaceServices, SetBoolCallbackThrowAnswersFailure)
+{
+  system_ros_interface_->AddService<std_srvs::srv::SetBool, std::function<bool(bool)>>(
+    "test/set_bool", [](const bool) -> bool { throw std::runtime_error("pin busy"); });
+
+  const auto response = CallSetBool("test/set_bool", false);
+  ASSERT_TRUE(response);
+  EXPECT_FALSE(response->success);
+  EXPECT_EQ(response->message, "pin busy");
+}
+
+TEST_F(TestSystemROSInterfaceServices, TriggerCallbackAnswersSuccess)
+{
+  bool called = false;
+  system_ros_interface_->AddService<std_srvs::srv::Trigger, std::function<void()>>(
+    "test/trigger", [&called]() { called = true; });
+
+  const auto response = Call<std_srvs::srv::Trigger>(
+    "test/trigger", std::make_shared<std_srvs::srv::Trigger::Request>());
+  ASSERT_TRUE(response);
+  EXPECT_TRUE(response->success);
+  EXPECT_TRUE(called);
 }
 
 int main(int argc, char ** argv)

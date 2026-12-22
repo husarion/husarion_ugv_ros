@@ -14,6 +14,7 @@ classDiagram
   UGVSystem *-- SystemROSInterface
   UGVSystem *-- RoboteqErrorFilter
   UGVSystem *-- UvpEStopGuard
+  UGVSystem *-- ChargerConnectEdge
   RobotDriverInterface <|-- RoboteqRobotDriver
   RoboteqRobotDriver <|-- PantherRobotDriver
   RoboteqRobotDriver <|-- LynxRobotDriver
@@ -112,6 +113,10 @@ Implementation of emergency stop handling.
 ## UvpEStopGuard
 
 The e-stop guard of the battery undervoltage protection. It latches the e-stop at a UVP trip and at the end of each drive window that a release of the e-stop opens. It never releases the e-stop.
+
+## ChargerConnectEdge
+
+Tells when a wired charger was plugged in, from the `CHRG_SENSE` line: the GPIO monitor stores each value with the time it changed, and the control loop reports a plug-in once the line has been active for the debounce period after it had been inactive for as long. `UGVSystem` then latches the e-stop. It never releases it.
 
 ## SystemROSInterface
 

@@ -12,7 +12,7 @@
             namespace:=''
             use_madgwick_filter:=false
             use_mag:=true
-            e_stop_reset_while_charging:=false">
+            allow_driving_on_wired_charger:=false">
 
     <xacro:if value="${use_sim}">
       <xacro:property name="imu_xyz" value="-0.195 0.010 0.085" />
@@ -129,8 +129,9 @@
 
           <!-- The e-stop guard of the battery undervoltage protection, not a launch argument -->
           <param name="uvp_enable">true</param>
-          <!-- false refuses an e-stop reset while the robot is connected to a charger -->
-          <param name="e_stop_reset_while_charging">${e_stop_reset_while_charging}</param>
+          <!-- false latches the e-stop when a wired charger is plugged in and refuses its reset
+               while connected -->
+          <param name="allow_driving_on_wired_charger">${allow_driving_on_wired_charger}</param>
         </xacro:unless>
       </hardware>
 

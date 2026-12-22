@@ -36,6 +36,7 @@
 
 #include "husarion_ugv_msgs/msg/battery_protection.hpp"
 
+#include "husarion_ugv_hardware_interfaces/robot_system/charger_connect_edge.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/gpio/gpio_controller.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/canopen_manager.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/robot_driver.hpp"
@@ -108,7 +109,7 @@ protected:
   virtual void ReadCANopenSettingsDriverCANIDs() = 0;
 
   void ReadUVPSettings();
-  void ReadEStopResetWhileCharging();
+  void ReadAllowDrivingOnWiredCharger();
   void ReadInitializationActivationAttempts();
   void ReadParametersAndCreateRoboteqErrorFilter();
   void ReadDriverStatesUpdateFrequency();
@@ -122,6 +123,8 @@ protected:
   void ResetEStop();
   // Throws, and records the refusal, when the robot is on a charger or its state is unknown.
   void RefuseEStopResetOnCharger();
+  // Returns true when it triggered the e-stop in this cycle because a wired charger was plugged in.
+  bool UpdateChargerEStop();
 
   void UpdateMotorsState();
   void UpdateDriverState();
@@ -282,7 +285,9 @@ protected:
   std::chrono::steady_clock::time_point pdo_timeout_since_;
   bool pdo_timeout_ongoing_ = false;
   bool uvp_enable_ = false;
-  bool e_stop_reset_while_charging_ = false;
+  bool allow_driving_on_wired_charger_ = false;
+  // Written by the GPIO monitor thread, read by the control loop.
+  ChargerConnectEdge charger_connect_edge_;
   std::unique_ptr<UvpEStopGuard> uvp_guard_;
   // Written by the protection subscription, read by the control loop without blocking it.
   realtime_tools::RealtimeThreadSafeBox<UvpProtectionInput> uvp_input_;

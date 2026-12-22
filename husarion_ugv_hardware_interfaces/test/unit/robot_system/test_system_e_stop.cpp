@@ -706,6 +706,151 @@ TEST_F(TestEStop, RefusedResetKeepsUVPAsTheCauseOfTheNextLatch)
     e_stop_->GetDiagnostics()->Get().source);
 }
 
+TEST_F(TestEStop, ChargerTriggerNamesTheChargerAsTheCause)
+{
+  ReleaseLine();
+
+  testing::internal::CaptureStderr();
+  EXPECT_TRUE(e_stop_->TriggerEStopFromCharger());
+  const auto log = testing::internal::GetCapturedStderr();
+  EXPECT_THAT(log, testing::HasSubstr("wired charger was connected"));
+  EXPECT_TRUE(e_stop_->ReadEStopState());
+  EXPECT_FALSE(e_stop_->TriggerPending());
+  EXPECT_EQ(
+    husarion_ugv_hardware_interfaces::EStopLatchSource::CHARGER,
+    e_stop_->GetDiagnostics()->Get().source);
+
+  // The line edge that follows is the driver's own.
+  SetLineAsserted(true);
+  EXPECT_THAT(ReadAndCaptureLog(), testing::HasSubstr("after the software trigger"));
+  EXPECT_EQ(
+    husarion_ugv_hardware_interfaces::EStopLatchSource::CHARGER,
+    e_stop_->GetDiagnostics()->Get().source);
+}
+
+TEST_F(TestEStop, ChargerTriggerKeepsAnEarlierCause)
+{
+  ReleaseLine();
+  SetLineAsserted(true);
+  ReadAndCaptureLog();
+  ASSERT_EQ(
+    husarion_ugv_hardware_interfaces::EStopLatchSource::HARDWARE,
+    e_stop_->GetDiagnostics()->Get().source);
+
+  testing::internal::CaptureStderr();
+  EXPECT_TRUE(e_stop_->TriggerEStopFromCharger());
+  testing::internal::GetCapturedStderr();
+  EXPECT_EQ(
+    husarion_ugv_hardware_interfaces::EStopLatchSource::HARDWARE,
+    e_stop_->GetDiagnostics()->Get().source);
+}
+
+TEST_F(TestEStop, UVPTriggerReplacesTheChargerAsTheCause)
+{
+  ReleaseLine();
+  testing::internal::CaptureStderr();
+  e_stop_->TriggerEStopFromCharger();
+  e_stop_->TriggerEStopFromUVP();
+  testing::internal::GetCapturedStderr();
+  EXPECT_EQ(
+    husarion_ugv_hardware_interfaces::EStopLatchSource::UVP,
+    e_stop_->GetDiagnostics()->Get().source);
+}
+
+TEST_F(TestEStop, ChargerTriggerWhileAResetWaitsRefusesTheReset)
+{
+  // A charger plugged in after the reset passed its charger check: the reset must not release
+  // the robot, and the trigger must not wait for the reset, it runs in the control loop.
+  ReleaseLine();
+  TriggerQuietly();
+
+  std::promise<void> reset_started;
+  EXPECT_CALL(*robot_driver_, TurnOffEStop()).WillOnce(Invoke([&]() {
+    reset_started.set_value();
+  }));
+  EXPECT_CALL(*gpio_controller_, EStopReset()).Times(0);
+
+  MutexHolder reader(e_stop_->GetManipulationMutex());
+  auto reset = std::async(std::launch::async, [&]() { e_stop_->ResetEStop(); });
+  reset_started.get_future().wait();
+
+  EXPECT_FALSE(e_stop_->TriggerEStopFromCharger());
+  EXPECT_TRUE(e_stop_->ReadEStopState());
+
+  reader.Release();
+  EXPECT_THROW(reset.get(), std::runtime_error);
+  EXPECT_FALSE(e_stop_->TriggerPending());
+  EXPECT_TRUE(e_stop_->ReadEStopState());
+  EXPECT_NE(
+    husarion_ugv_hardware_interfaces::EStopLatchSource::RELEASED,
+    e_stop_->GetDiagnostics()->Get().source);
+}
+
+TEST_F(TestEStop, ChargerTriggerDuringAGPIOResetLatchesTheLineAgain)
+{
+  ReleaseLine();
+  SetLineAsserted(true);
+  ReadAndCaptureLog();
+
+  std::promise<void> reset_entered;
+  std::promise<void> release_reset;
+  auto release_reset_future = release_reset.get_future().share();
+  EXPECT_CALL(*gpio_controller_, EStopReset()).WillOnce(testing::Invoke([&]() {
+    reset_entered.set_value();
+    release_reset_future.wait();
+  }));
+
+  std::string reset_error;
+  std::thread reset([this, &reset_error]() {
+    try {
+      e_stop_->ResetEStop();
+    } catch (const std::runtime_error & e) {
+      reset_error = e.what();
+    }
+  });
+  reset_entered.get_future().wait();
+
+  auto charger_trigger = std::async(
+    std::launch::async, [this]() { return e_stop_->TriggerEStopFromCharger(); });
+  const bool returned_during_reset = charger_trigger.wait_for(std::chrono::milliseconds(200)) ==
+                                     std::future_status::ready;
+
+  std::atomic_int triggers_after_reset{0};
+  ON_CALL(*gpio_controller_, EStopTrigger()).WillByDefault(Invoke([&]() {
+    ++triggers_after_reset;
+  }));
+  release_reset.set_value();
+  reset.join();
+  ASSERT_TRUE(returned_during_reset);
+  EXPECT_FALSE(charger_trigger.get());
+  EXPECT_THAT(reset_error, testing::HasSubstr("triggered during the reset"));
+  EXPECT_EQ(1, triggers_after_reset.load());
+  EXPECT_FALSE(e_stop_->TriggerPending());
+  EXPECT_TRUE(e_stop_->ReadEStopState());
+}
+
+TEST_F(TestEStop, ChargerTriggerWhoseGPIOWriteThrowsIsRetriedByTheRead)
+{
+  ReleaseLine();
+  ON_CALL(*gpio_controller_, EStopTrigger())
+    .WillByDefault(testing::Throw(std::runtime_error("GPIO write failed")));
+
+  EXPECT_THROW(e_stop_->TriggerEStopFromCharger(), std::runtime_error);
+  EXPECT_TRUE(e_stop_->TriggerPending());
+  testing::internal::CaptureStderr();
+  EXPECT_TRUE(e_stop_->ReadEStopState());
+  testing::internal::GetCapturedStderr();
+  EXPECT_TRUE(e_stop_->TriggerPending());
+
+  ON_CALL(*gpio_controller_, EStopTrigger()).WillByDefault(testing::Return());
+  ReadAndCaptureLog();
+  EXPECT_FALSE(e_stop_->TriggerPending());
+  EXPECT_TRUE(e_stop_->ReadEStopState());
+  EXPECT_EQ(
+    husarion_ugv_hardware_interfaces::EStopLatchSource::CHARGER,
+    e_stop_->GetDiagnostics()->Get().source);
+}
+
 TEST_F(TestEStop, UVPTriggerWhoseGPIOWriteThrows)
 {
   ReleaseLine();

@@ -73,7 +73,7 @@ CallbackReturn UGVSystem::on_init(
     ReadControlLoopWatchdogTimeout();
     ReadInitializationActivationAttempts();
     ReadUVPSettings();
-    ReadEStopResetWhileCharging();
+    ReadAllowDrivingOnWiredCharger();
     ReadParametersAndCreateRoboteqErrorFilter();
     ReadDriverStatesUpdateFrequency();
   } catch (const std::invalid_argument & e) {
@@ -185,7 +185,13 @@ CallbackReturn UGVSystem::on_configure(const rclcpp_lifecycle::State &)
     std::lock_guard<std::mutex> lck(ros_interface_for_callbacks_mtx_);
     ros_interface_for_callbacks_ = system_ros_interface_.get();
   }
+  charger_connect_edge_.Reset();
   gpio_controller_->RegisterGPIOEventCallback([this](const auto & state) {
+    // Before the publish below, so the control loop sees a plug-in also while it waits.
+    if (state.pin == GPIOPin::CHRG_SENSE) {
+      charger_connect_edge_.Store(
+        state.value == gpiod::line::value::ACTIVE, EStopDiagnostics::SteadyNowNs());
+    }
     std::lock_guard<std::mutex> lck(ros_interface_for_callbacks_mtx_);
     if (ros_interface_for_callbacks_) {
       ros_interface_for_callbacks_->PublishIOState(state);
@@ -194,6 +200,9 @@ CallbackReturn UGVSystem::on_configure(const rclcpp_lifecycle::State &)
 
   const auto io_state = gpio_controller_->QueryControlInterfaceIOStates();
   system_ros_interface_->InitializeAndPublishIOStateMsg(io_state);
+  if (const auto it = io_state.find(GPIOPin::CHRG_SENSE); it != io_state.end()) {
+    charger_connect_edge_.Seed(it->second, EStopDiagnostics::SteadyNowNs());
+  }
 
   system_ros_interface_->PublishEStopStateMsg(e_stop_->ReadEStopState());
 
@@ -773,7 +782,7 @@ void UGVSystem::ResetEStop()
     throw std::runtime_error(message);
   }
 
-  if (!e_stop_reset_while_charging_) {
+  if (!allow_driving_on_wired_charger_) {
     RefuseEStopResetOnCharger();
   }
 
@@ -796,7 +805,7 @@ void UGVSystem::RefuseEStopResetOnCharger()
     }
     message =
       "E-stop reset refused: the robot is connected to a charger. Disconnect it, or start the "
-      "driver with e_stop_reset_while_charging:=true.";
+      "driver with allow_driving_on_wired_charger:=true.";
   } catch (const std::exception & e) {
     // Fails closed: a reset that cannot tell whether the robot charges is refused.
     message = "E-stop reset refused: the charger state could not be read: " + std::string(e.what());
@@ -993,9 +1002,32 @@ void UGVSystem::UpdateEStopState()
   }
 
   const bool e_stop = e_stop_->ReadEStopState();
+  const bool charger_triggered = !allow_driving_on_wired_charger_ && UpdateChargerEStop();
   // A trigger by the guard in this cycle is published now, not one cycle later.
-  const bool uvp_triggered = uvp_guard_ && UpdateUVPGuard(e_stop);
-  system_ros_interface_->PublishEStopStateIfChanged(e_stop || uvp_triggered);
+  const bool uvp_triggered = uvp_guard_ && UpdateUVPGuard(e_stop || charger_triggered);
+  system_ros_interface_->PublishEStopStateIfChanged(e_stop || charger_triggered || uvp_triggered);
+}
+
+bool UGVSystem::UpdateChargerEStop()
+{
+  if (!charger_connect_edge_.Update(EStopDiagnostics::SteadyNowNs())) {
+    return false;
+  }
+
+  // Requested even when the e-stop reads latched: only a counted request makes a reset that already
+  // passed the charger check refuse itself. One call is enough: a request that finds the mutex held
+  // or whose GPIO write fails stays pending in the e-stop, which applies it on a later read.
+  RCLCPP_WARN(
+    logger_,
+    "E-stop triggered: a wired charger was connected. Disconnect it before resetting the e-stop.");
+  try {
+    e_stop_->TriggerEStopFromCharger();
+  } catch (const std::runtime_error & e) {
+    RCLCPP_ERROR_STREAM(
+      logger_,
+      "Applying the charger E-stop trigger failed, retrying on the next read: " << e.what());
+  }
+  return true;
 }
 
 static_assert(UvpProtectionInput::kStateUvp == BatteryProtectionMsg::STATE_UVP);
@@ -1011,13 +1043,15 @@ void UGVSystem::ReadUVPSettings()
                 (it->second == "true" || it->second == "True" || it->second == "1");
 }
 
-void UGVSystem::ReadEStopResetWhileCharging()
+void UGVSystem::ReadAllowDrivingOnWiredCharger()
 {
-  const auto it = info_.hardware_parameters.find("e_stop_reset_while_charging");
-  e_stop_reset_while_charging_ = it != info_.hardware_parameters.end() &&
-                                 hardware_interface::parse_bool(it->second);
-  if (e_stop_reset_while_charging_) {
-    RCLCPP_WARN(logger_, "E-stop reset allowed while the robot is connected to a charger.");
+  const auto it = info_.hardware_parameters.find("allow_driving_on_wired_charger");
+  allow_driving_on_wired_charger_ = it != info_.hardware_parameters.end() &&
+                                    hardware_interface::parse_bool(it->second);
+  if (allow_driving_on_wired_charger_) {
+    RCLCPP_WARN(
+      logger_,
+      "Driving on a wired charger allowed: no e-stop when it is plugged in, resets not refused.");
   }
 }
 
@@ -1198,12 +1232,20 @@ void UGVSystem::DiagnoseEStop(diagnostic_updater::DiagnosticStatusWrapper & stat
       message = "E-stop latched by the battery undervoltage protection.";
       source = "UVP (battery undervoltage protection)";
       break;
+    case EStopLatchSource::CHARGER:
+      message = "E-stop latched: a wired charger was connected.";
+      source = "wired charger (CHRG_SENSE)";
+      break;
   }
 
   status.add(
     "State", snapshot.source == EStopLatchSource::RELEASED ? std::string("released")
                                                            : std::string("latched"));
   status.add("Source", source);
+  status.add(
+    "Charger e-stop", allow_driving_on_wired_charger_
+                        ? std::string("disabled (allow_driving_on_wired_charger)")
+                        : std::string("enabled"));
   if (snapshot.last_change_ns != 0) {
     status.add("Last change (s ago)", seconds_ago(snapshot.last_change_ns));
   }

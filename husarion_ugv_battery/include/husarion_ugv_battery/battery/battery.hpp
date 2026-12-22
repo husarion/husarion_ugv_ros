@@ -16,6 +16,7 @@
 #define HUSARION_UGV_BATTERY_HUSARION_UGV_BATTERY_BATTERY_BATTERY_HPP_
 
 #include <algorithm>
+#include <cstdint>
 #include <functional>
 #include <limits>
 #include <string>
@@ -34,6 +35,15 @@ namespace husarion_ugv_battery
 using BatteryStateMsg = sensor_msgs::msg::BatteryState;
 using ChargingStatusMsg = husarion_ugv_msgs::msg::ChargingStatus;
 
+struct ChargerState
+{
+  // CHRG_SENSE, the wired charger input.
+  bool wired_connected = false;
+  bool wireless_charging = false;
+  // Measured by the wireless charger, NaN without data.
+  float wireless_current = std::numeric_limits<float>::quiet_NaN();
+};
+
 class Battery
 {
 public:
@@ -41,7 +51,7 @@ public:
   virtual ~Battery() {}
 
   virtual bool Present() = 0;
-  virtual void Update(const rclcpp::Time & header_stamp, const bool charger_connected) = 0;
+  virtual void Update(const rclcpp::Time & header_stamp, const ChargerState & charger) = 0;
   virtual void Reset(const rclcpp::Time & header_stamp) = 0;
 
   virtual float GetLoadCurrent() = 0;
@@ -54,6 +64,7 @@ public:
   std::string GetWarningMsg() const { return warning_msg_; }
   BatteryStateMsg GetBatteryMsg() const { return battery_state_; }
 
+  static constexpr float kChargingCurrentTresh = 0.1;
   static constexpr float kDefaultDeadBatteryVoltage = 30.0;
   // Below this averaged voltage for kBatteryDeadDetectionTimeout the health reads DEAD and the
   // safety manager shuts the robot down.
@@ -61,6 +72,8 @@ public:
   float GetDeadBatteryVoltage() const { return dead_battery_voltage_; }
   BatteryStateMsg GetBatteryMsgRaw() const { return battery_state_raw_; }
   ChargingStatusMsg GetChargingStatus() const { return charging_status_; }
+  // Wireless charging seen by this battery's own charge current, without the shared charger state.
+  virtual bool DetectsWirelessCharging() const { return false; }
 
   // Called by Update() with each raw voltage read and whether the read is plausible as far as the
   // battery can tell (a thermistor reading), then with the raw discharge current. Used by the
@@ -129,6 +142,17 @@ protected:
     charging_status_.charger_type = ChargingStatusMsg::UNKNOWN;
   }
 
+  static std::uint8_t GetChargerType(const ChargerState & charger)
+  {
+    if (charger.wired_connected) {
+      return ChargingStatusMsg::WIRED;
+    }
+    if (charger.wireless_charging) {
+      return ChargingStatusMsg::WIRELESS;
+    }
+    return ChargingStatusMsg::UNKNOWN;
+  }
+
   bool IsBatteryDead(const rclcpp::Time & header_stamp, const float voltage)
   {
     if (voltage > kVBatFatalMinRangeMin && voltage < dead_battery_voltage_) {
@@ -148,7 +172,6 @@ protected:
 
   static constexpr int kNumberOfCells = 10;
   static constexpr int kBatPresentMeanLen = 10;
-  static constexpr float kChargingCurrentTresh = 0.1;
   static constexpr float kBatDetectTresh = 3.03;
   static constexpr float kVBatFatalMinRangeMin = 20.0;
   static constexpr float kVBatFatalMax = 43.0;

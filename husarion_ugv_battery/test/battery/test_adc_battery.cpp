@@ -42,6 +42,11 @@ protected:
     const float & charge_raw, const bool & charging,
     const rclcpp::Time & stamp = rclcpp::Time(0, 0, RCL_ROS_TIME));
 
+  void UpdateBattery(
+    const float & voltage_raw, const float & current_raw, const float & temp_raw,
+    const float & charge_raw, const husarion_ugv_battery::ChargerState & charger,
+    const rclcpp::Time & stamp = rclcpp::Time(0, 0, RCL_ROS_TIME));
+
   void TestDefaultBatteryStateMsg(
     const std::uint8_t & power_supply_status, const std::uint8_t & power_supply_health);
 
@@ -73,12 +78,22 @@ void TestADCBattery::UpdateBattery(
   const float & voltage_raw, const float & current_raw, const float & temp_raw,
   const float & charge_raw, const bool & charging, const rclcpp::Time & stamp)
 {
+  husarion_ugv_battery::ChargerState charger;
+  charger.wired_connected = charging;
+  UpdateBattery(voltage_raw, current_raw, temp_raw, charge_raw, charger, stamp);
+}
+
+void TestADCBattery::UpdateBattery(
+  const float & voltage_raw, const float & current_raw, const float & temp_raw,
+  const float & charge_raw, const husarion_ugv_battery::ChargerState & charger,
+  const rclcpp::Time & stamp)
+{
   battery_voltage_raw_ = voltage_raw;
   battery_current_raw_ = current_raw;
   battery_temp_raw_ = temp_raw;
   battery_charge_raw_ = charge_raw;
 
-  battery_->Update(stamp, charging);
+  battery_->Update(stamp, charger);
   battery_state_ = battery_->GetBatteryMsg();
   charging_status_ = battery_->GetChargingStatus();
 }
@@ -162,6 +177,7 @@ TEST_F(TestADCBattery, BatteryMsgValues)
   const float voltage_raw_1 = 1.5;
   const float current_raw_1 = 0.01;
   const float temp_raw_1 = 1.5;
+  // A charge current without the wired charger is the wireless charger.
   const float charge_raw_1 = 0.5;
   UpdateBattery(voltage_raw_1, current_raw_1, temp_raw_1, charge_raw_1, false);
 
@@ -171,7 +187,7 @@ TEST_F(TestADCBattery, BatteryMsgValues)
   float expected_current = -(current_raw_1 * current_factor) + (charge_raw_1 * charge_factor);
   TestBatteryStateMsg(
     expected_voltage, expected_current, expected_temp, expected_percentage,
-    BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD);
+    BatteryStateMsg::POWER_SUPPLY_STATUS_CHARGING, BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD);
 
   // Check if values are smoothed out with moving average.
   const float voltage_raw_2 = 1.6;
@@ -189,7 +205,7 @@ TEST_F(TestADCBattery, BatteryMsgValues)
   expected_current = -(current_mean * current_factor) + (charge_mean * charge_factor);
   TestBatteryStateMsg(
     expected_voltage, expected_current, expected_temp, expected_percentage,
-    BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD);
+    BatteryStateMsg::POWER_SUPPLY_STATUS_CHARGING, BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD);
 
   // Raw battery message should depend only on last readings
   battery_state_ = battery_->GetBatteryMsgRaw();
@@ -199,7 +215,7 @@ TEST_F(TestADCBattery, BatteryMsgValues)
   expected_current = -(current_raw_2 * current_factor) + (charge_raw_2 * charge_factor);
   TestBatteryStateMsg(
     expected_voltage, expected_current, expected_temp, expected_percentage,
-    BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD);
+    BatteryStateMsg::POWER_SUPPLY_STATUS_CHARGING, BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD);
 
   EXPECT_FALSE(battery_->HasErrorMsg());
   EXPECT_EQ("", battery_->GetErrorMsg());
@@ -327,9 +343,129 @@ TEST_F(TestADCBattery, ChargingStatusMsgNotCharging)
   EXPECT_EQ(charging_status_.charging, false);
 
   // Charger disconnected
-  UpdateBattery(1.5, 0.01, 0.98, 0.5, false);
+  UpdateBattery(1.5, 0.01, 0.98, 0.0, false);
 
   EXPECT_FALSE(charging_status_.charging);
+}
+
+TEST_F(TestADCBattery, ChargerTypeWired)
+{
+  UpdateBattery(1.5, 0.01, 0.98, 0.5, true);
+  EXPECT_EQ(ChargingStatusMsg::WIRED, charging_status_.charger_type);
+
+  UpdateBattery(1.5, 0.01, 0.98, 0.0, false);
+  EXPECT_EQ(ChargingStatusMsg::UNKNOWN, charging_status_.charger_type);
+}
+
+TEST_F(TestADCBattery, WirelessChargingWithoutChargeShuntCurrent)
+{
+  husarion_ugv_battery::ChargerState charger;
+  charger.wireless_charging = true;
+  charger.wireless_current = 3.0;
+
+  // The charge shunt reads nothing: the wireless charger output may bypass it.
+  UpdateBattery(1.5, 0.01, 0.98, 0.0, charger);
+
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_STATUS_CHARGING, battery_state_.power_supply_status);
+  EXPECT_TRUE(charging_status_.charging);
+  EXPECT_EQ(ChargingStatusMsg::WIRELESS, charging_status_.charger_type);
+}
+
+TEST_F(TestADCBattery, WirelessChargingFull)
+{
+  husarion_ugv_battery::ChargerState charger;
+  charger.wireless_charging = true;
+
+  UpdateBattery(1.69, 0.01, 0.98, 0.0, charger);
+
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_STATUS_FULL, battery_state_.power_supply_status);
+}
+
+TEST_F(TestADCBattery, WirelessIdleIsDischarging)
+{
+  husarion_ugv_battery::ChargerState charger;
+  charger.wireless_current = 0.0;
+
+  UpdateBattery(1.5, 0.01, 0.98, 0.0, charger);
+
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, battery_state_.power_supply_status);
+  EXPECT_FALSE(charging_status_.charging);
+  EXPECT_EQ(ChargingStatusMsg::UNKNOWN, charging_status_.charger_type);
+}
+
+TEST_F(TestADCBattery, WiredAndWirelessReportsWired)
+{
+  husarion_ugv_battery::ChargerState charger;
+  charger.wired_connected = true;
+  charger.wireless_charging = true;
+
+  UpdateBattery(1.5, 0.01, 0.98, 0.0, charger);
+
+  EXPECT_TRUE(charging_status_.charging);
+  EXPECT_EQ(ChargingStatusMsg::WIRED, charging_status_.charger_type);
+}
+
+TEST_F(TestADCBattery, WirelessChargingDetectedFromChargeCurrent)
+{
+  // 0.5 * 2.5 = 1.25 A through the charge shunt, no CHRG_SENSE, no CAN data.
+  UpdateBattery(1.5, 0.01, 0.98, 0.5, false);
+
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_STATUS_CHARGING, battery_state_.power_supply_status);
+  EXPECT_TRUE(charging_status_.charging);
+  EXPECT_EQ(ChargingStatusMsg::WIRELESS, charging_status_.charger_type);
+}
+
+TEST_F(TestADCBattery, ChargeCurrentNoiseIsNotWirelessCharging)
+{
+  // 0.1 * 2.5 = 0.25 A, below the start threshold.
+  UpdateBattery(1.5, 0.01, 0.98, 0.1, false);
+
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, battery_state_.power_supply_status);
+  EXPECT_FALSE(charging_status_.charging);
+}
+
+TEST_F(TestADCBattery, WirelessChargeCurrentHysteresis)
+{
+  // The moving average window is 10; fill it so the average equals the reading.
+  const auto fill = [this](const float charge_raw) {
+    for (int i = 0; i < 10; ++i) {
+      UpdateBattery(1.5, 0.01, 0.98, charge_raw, false);
+    }
+  };
+
+  fill(0.16);  // 0.4 A: below the start threshold.
+  EXPECT_FALSE(charging_status_.charging);
+
+  fill(0.24);  // 0.6 A: starts.
+  EXPECT_TRUE(charging_status_.charging);
+
+  fill(0.1);  // 0.25 A: tapering, still charging.
+  EXPECT_TRUE(charging_status_.charging);
+
+  fill(0.06);  // 0.15 A: stops.
+  EXPECT_FALSE(charging_status_.charging);
+}
+
+TEST_F(TestADCBattery, WiredChargerTakesPrecedenceOverDetection)
+{
+  UpdateBattery(1.5, 0.01, 0.98, 0.5, true);
+
+  EXPECT_TRUE(charging_status_.charging);
+  EXPECT_EQ(ChargingStatusMsg::WIRED, charging_status_.charger_type);
+}
+
+TEST_F(TestADCBattery, UnpluggedWiredChargerIsNotWirelessCharging)
+{
+  for (int i = 0; i < 10; ++i) {
+    UpdateBattery(1.5, 0.01, 0.98, 1.8, true);
+  }
+  ASSERT_EQ(ChargingStatusMsg::WIRED, charging_status_.charger_type);
+
+  UpdateBattery(1.5, 0.01, 0.98, 0.0, false);
+
+  EXPECT_FALSE(charging_status_.charging);
+  EXPECT_EQ(ChargingStatusMsg::UNKNOWN, charging_status_.charger_type);
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, battery_state_.power_supply_status);
 }
 
 TEST_F(TestADCBattery, GetErrorMsg)

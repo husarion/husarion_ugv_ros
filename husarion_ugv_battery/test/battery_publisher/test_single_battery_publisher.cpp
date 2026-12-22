@@ -16,6 +16,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <thread>
 
 #include "gtest/gtest.h"
 
@@ -24,6 +25,8 @@
 #include "sensor_msgs/msg/battery_state.hpp"
 
 #include "husarion_ugv_msgs/msg/charging_status.hpp"
+#include "husarion_ugv_msgs/msg/io_state.hpp"
+#include "wibotic_msgs/msg/wibotic_info.hpp"
 
 #include "husarion_ugv_battery/battery/adc_battery.hpp"
 #include "husarion_ugv_battery/battery/battery.hpp"
@@ -32,13 +35,15 @@
 
 using BatteryStateMsg = sensor_msgs::msg::BatteryState;
 using ChargingStatusMsg = husarion_ugv_msgs::msg::ChargingStatus;
+using IOStateMsg = husarion_ugv_msgs::msg::IOState;
+using WiboticInfoMsg = wibotic_msgs::msg::WiboticInfo;
 
 // A battery whose messages the test sets directly.
 class FakeBattery : public husarion_ugv_battery::Battery
 {
 public:
   bool Present() override { return true; }
-  void Update(const rclcpp::Time &, const bool) override {}
+  void Update(const rclcpp::Time &, const husarion_ugv_battery::ChargerState &) override {}
   void Reset(const rclcpp::Time &) override {}
   float GetLoadCurrent() override { return load_current; }
 
@@ -124,6 +129,78 @@ TEST_F(TestSingleBatteryPublisher, CorrectTopicPublished)
   battery_publisher_->Publish();
   ASSERT_TRUE(husarion_ugv_utils::test_utils::WaitForMsg(
     node_, battery_1_state_, std::chrono::milliseconds(1000)));
+}
+
+// Publishes WiBotic data until the publisher reports the expected charging state.
+bool WaitForWirelessCharging(
+  const rclcpp::Node::SharedPtr & node,
+  const std::shared_ptr<husarion_ugv_battery::BatteryPublisher> & publisher,
+  ChargingStatusMsg::SharedPtr & charging_status, const float i_charger, const bool expected)
+{
+  auto wibotic_pub = node->create_publisher<WiboticInfoMsg>("wibotic_info", 10);
+  WiboticInfoMsg msg;
+  msg.i_charger = i_charger;
+  for (int i = 0; i < 100; ++i) {
+    wibotic_pub->publish(msg);
+    rclcpp::spin_some(node);
+    publisher->Publish();
+    if (
+      husarion_ugv_utils::test_utils::WaitForMsg(
+        node, charging_status, std::chrono::milliseconds(50)) &&
+      charging_status->charging == expected) {
+      return true;
+    }
+  }
+  return false;
+}
+
+class TestSingleBatteryPublisherWireless : public TestSingleBatteryPublisher
+{
+public:
+  TestSingleBatteryPublisherWireless()
+  {
+    // The charge shunt reads 0 A, as when the wireless charger output bypasses it.
+    husarion_ugv_battery::ADCBatteryParams params = {10, 10, 10, 10};
+    battery_ = std::make_shared<husarion_ugv_battery::ADCBattery>(
+      [&]() { return 1.5; }, [&]() { return 0.02; }, [&]() { return 1.6; }, [&]() { return 0.0; },
+      params);
+    battery_publisher_ = std::make_shared<husarion_ugv_battery::SingleBatteryPublisher>(
+      node_, diagnostic_updater_, kBatteryTimeout, battery_);
+    battery_publisher_->EnableWirelessCharger({3.0, 0.1f});
+    charging_status_sub_ = node_->create_subscription<ChargingStatusMsg>(
+      "/battery/charging_status", 10,
+      [&](const ChargingStatusMsg::SharedPtr msg) { charging_status_ = msg; });
+  }
+
+protected:
+  rclcpp::Subscription<ChargingStatusMsg>::SharedPtr charging_status_sub_;
+  ChargingStatusMsg::SharedPtr charging_status_;
+};
+
+TEST_F(TestSingleBatteryPublisherWireless, WirelessChargingReported)
+{
+  ASSERT_TRUE(WaitForWirelessCharging(node_, battery_publisher_, charging_status_, 2.5f, true));
+
+  EXPECT_EQ(ChargingStatusMsg::WIRELESS, charging_status_->charger_type);
+  EXPECT_FLOAT_EQ(2.5f, charging_status_->current);
+  // The per battery current stays as measured.
+  EXPECT_FLOAT_EQ(0.0f, charging_status_->current_battery_1);
+
+  battery_publisher_->Publish();
+  ASSERT_TRUE(husarion_ugv_utils::test_utils::WaitForMsg(
+    node_, battery_state_, std::chrono::milliseconds(1000)));
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_STATUS_CHARGING, battery_state_->power_supply_status);
+}
+
+TEST_F(TestSingleBatteryPublisherWireless, IdleWirelessChargerIsDischarging)
+{
+  ASSERT_TRUE(WaitForWirelessCharging(node_, battery_publisher_, charging_status_, 0.0f, false));
+
+  EXPECT_EQ(ChargingStatusMsg::UNKNOWN, charging_status_->charger_type);
+  battery_publisher_->Publish();
+  ASSERT_TRUE(husarion_ugv_utils::test_utils::WaitForMsg(
+    node_, battery_state_, std::chrono::milliseconds(1000)));
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, battery_state_->power_supply_status);
 }
 
 class TestSingleBatteryPublisherDiagnostics : public TestSingleBatteryPublisher
@@ -255,6 +332,46 @@ TEST_F(TestSingleBatteryPublisherDiagnostics, ColdBatteryIsAWarning)
   status.values.clear();
   fake_publisher_->DiagnoseErrors(status);
   EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::ERROR, status.level);
+}
+
+TEST_F(TestSingleBatteryPublisherDiagnostics, ChargerTypeWithoutWirelessCharger)
+{
+  fake_battery_->ChargingStatus().charger_type = ChargingStatusMsg::WIRED;
+  const auto status = DiagnoseStatus();
+  EXPECT_EQ("Wired", GetDiagnosticValue(status, "Charger type"));
+  EXPECT_EQ("<missing>", GetDiagnosticValue(status, "Wireless charger"));
+}
+
+TEST_F(TestSingleBatteryPublisherDiagnostics, WiredChargerOnTheWirelessDockIsAnError)
+{
+  fake_publisher_->EnableWirelessCharger({3.0, 0.1f});
+
+  auto io_state_pub = node_->create_publisher<IOStateMsg>(
+    "hardware/io_state", rclcpp::QoS(rclcpp::KeepLast(1)).transient_local().reliable());
+  IOStateMsg io_state;
+  io_state.charger_connected = true;
+  io_state_pub->publish(io_state);
+
+  auto wibotic_pub = node_->create_publisher<WiboticInfoMsg>("wibotic_info", 10);
+  WiboticInfoMsg wibotic_info;
+  wibotic_info.i_charger = 2.0f;
+
+  diagnostic_msgs::msg::DiagnosticStatus status;
+  for (int i = 0; i < 100; ++i) {
+    wibotic_pub->publish(wibotic_info);
+    rclcpp::spin_some(node_);
+    fake_publisher_->Publish();
+    status = DiagnoseStatus();
+    if (status.level == diagnostic_updater::DiagnosticStatusWrapper::ERROR) {
+      break;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+
+  EXPECT_EQ(diagnostic_updater::DiagnosticStatusWrapper::ERROR, status.level);
+  EXPECT_NE(std::string::npos, status.message.find("disconnect the wired charger"));
+  EXPECT_EQ("Charging", GetDiagnosticValue(status, "Wireless charger"));
+  EXPECT_FLOAT_EQ(2.0f, std::stof(GetDiagnosticValue(status, "Wireless charge current (A)")));
 }
 
 int main(int argc, char ** argv)

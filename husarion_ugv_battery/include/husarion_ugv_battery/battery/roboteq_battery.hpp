@@ -52,7 +52,7 @@ public:
   ~RoboteqBattery() {}
 
   bool Present() override;
-  void Update(const rclcpp::Time & header_stamp, const bool /* charger_connected */) override;
+  void Update(const rclcpp::Time & header_stamp, const ChargerState & charger) override;
   void Reset(const rclcpp::Time & header_stamp) override;
 
   float GetLoadCurrent() override { return std::numeric_limits<float>::quiet_NaN(); }
@@ -62,10 +62,10 @@ protected:
   void ValidateRobotDriverStateMsg(const rclcpp::Time & header_stamp);
 
 private:
-  void UpdateBatteryMsgs(const rclcpp::Time & header_stamp);
-  void UpdateBatteryState(const rclcpp::Time & header_stamp);
+  void UpdateBatteryMsgs(const rclcpp::Time & header_stamp, const ChargerState & charger);
+  void UpdateBatteryState(const rclcpp::Time & header_stamp, const ChargerState & charger);
   void UpdateBatteryStateRaw();
-  void UpdateChargingStatus(const rclcpp::Time & header_stamp);
+  void UpdateChargingStatus(const rclcpp::Time & header_stamp, const ChargerState & charger);
   std::uint8_t GetBatteryHealth(const rclcpp::Time & header_stamp, const float voltage);
   bool DriverStateHeartbeatTimeout();
   bool DriverStateDataTimedOut();

@@ -62,7 +62,7 @@ bool ADCBattery::Present()
   return V_temp_bat < kBatDetectTresh + std::numeric_limits<float>::epsilon();
 }
 
-void ADCBattery::Update(const rclcpp::Time & header_stamp, const bool charger_connected)
+void ADCBattery::Update(const rclcpp::Time & header_stamp, const ChargerState & charger)
 {
   if (voltage_observer_) {
     UpdateWithObservers();
@@ -72,12 +72,34 @@ void ADCBattery::Update(const rclcpp::Time & header_stamp, const bool charger_co
     temp_raw_ = ADCToBatteryTemp(ReadTemp());
     charge_raw_ = ADCToBatteryCharge(ReadCharge());
   }
+  // The wired charge current would otherwise linger in the average and read as wireless charging.
+  if (wired_charger_was_connected_ && !charger.wired_connected) {
+    charge_ma_->Reset();
+  }
+  wired_charger_was_connected_ = charger.wired_connected;
+
   voltage_ma_->Roll(voltage_raw_);
   current_ma_->Roll(current_raw_);
   temp_ma_->Roll(temp_raw_);
   charge_ma_->Roll(charge_raw_);
 
-  UpdateBatteryMsgs(header_stamp, charger_connected);
+  UpdateBatteryMsgs(header_stamp, DetectWirelessCharging(charger));
+}
+
+ChargerState ADCBattery::DetectWirelessCharging(const ChargerState & charger)
+{
+  const float charge_current = charge_ma_->GetAverage();
+  if (charger.wired_connected || std::isnan(charge_current)) {
+    wireless_charge_detected_ = false;
+  } else {
+    wireless_charge_detected_ = charge_current >= (wireless_charge_detected_
+                                                     ? kWirelessChargeStopTresh
+                                                     : kWirelessChargeStartTresh);
+  }
+
+  ChargerState result = charger;
+  result.wireless_charging = charger.wireless_charging || wireless_charge_detected_;
+  return result;
 }
 
 void ADCBattery::UpdateWithObservers()
@@ -119,6 +141,8 @@ void ADCBattery::Reset(const rclcpp::Time & header_stamp)
   current_ma_->Reset();
   temp_ma_->Reset();
   charge_ma_->Reset();
+  wireless_charge_detected_ = false;
+  wired_charger_was_connected_ = false;
 
   ResetBatteryMsgs(header_stamp);
   SetErrorMsg("");
@@ -151,14 +175,14 @@ float ADCBattery::ADCToBatteryTemp(const float adc_data) const
          kKelvinToCelsiusOffset;
 }
 
-void ADCBattery::UpdateBatteryMsgs(const rclcpp::Time & header_stamp, const bool charger_connected)
+void ADCBattery::UpdateBatteryMsgs(const rclcpp::Time & header_stamp, const ChargerState & charger)
 {
-  UpdateBatteryState(header_stamp, charger_connected);
+  UpdateBatteryState(header_stamp, charger);
   UpdateBatteryStateRaw();
-  UpdateChargingStatus(header_stamp, charger_connected);
+  UpdateChargingStatus(header_stamp, charger);
 }
 
-void ADCBattery::UpdateBatteryState(const rclcpp::Time & header_stamp, const bool charger_connected)
+void ADCBattery::UpdateBatteryState(const rclcpp::Time & header_stamp, const ChargerState & charger)
 {
   const float V_bat = voltage_ma_->GetAverage();
   const float I_bat = current_ma_->GetAverage();
@@ -180,7 +204,7 @@ void ADCBattery::UpdateBatteryState(const rclcpp::Time & header_stamp, const boo
   battery_state_.power_supply_technology = BatteryStateMsg::POWER_SUPPLY_TECHNOLOGY_LION;
   battery_state_.present = true;
   battery_state_.location = kLocation;
-  battery_state_.power_supply_status = GetBatteryStatus(charger_connected);
+  battery_state_.power_supply_status = GetBatteryStatus(charger);
   battery_state_.power_supply_health = GetBatteryHealth(header_stamp, V_bat, temp_bat);
 }
 
@@ -195,17 +219,17 @@ void ADCBattery::UpdateBatteryStateRaw()
 }
 
 void ADCBattery::UpdateChargingStatus(
-  const rclcpp::Time & header_stamp, const bool charger_connected)
+  const rclcpp::Time & header_stamp, const ChargerState & charger)
 {
   charging_status_.header.stamp = header_stamp;
-  charging_status_.charging = IsCharging(charger_connected);
+  charging_status_.charging = IsCharging(charger);
   charging_status_.current = charge_ma_->GetAverage();
-  charging_status_.charger_type = ChargingStatusMsg::UNKNOWN;  // Currently not supported
+  charging_status_.charger_type = GetChargerType(charger);
 }
 
-std::uint8_t ADCBattery::GetBatteryStatus(const bool charger_connected)
+std::uint8_t ADCBattery::GetBatteryStatus(const ChargerState & charger)
 {
-  if (!charger_connected) {
+  if (!charger.wired_connected && !charger.wireless_charging) {
     return BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING;
   }
 
@@ -213,7 +237,7 @@ std::uint8_t ADCBattery::GetBatteryStatus(const bool charger_connected)
     return BatteryStateMsg::POWER_SUPPLY_STATUS_FULL;
   }
 
-  if (IsCharging(charger_connected)) {
+  if (IsCharging(charger)) {
     return BatteryStateMsg::POWER_SUPPLY_STATUS_CHARGING;
   }
 
@@ -250,9 +274,12 @@ std::uint8_t ADCBattery::GetBatteryHealth(
   return BatteryStateMsg::POWER_SUPPLY_HEALTH_GOOD;
 }
 
-bool ADCBattery::IsCharging(const bool charger_connected) const
+bool ADCBattery::IsCharging(const ChargerState & charger) const
 {
-  if (!charger_connected) {
+  if (charger.wireless_charging) {
+    return true;
+  }
+  if (!charger.wired_connected) {
     return false;
   }
 

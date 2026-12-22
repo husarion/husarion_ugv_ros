@@ -52,22 +52,35 @@ DualBatteryPublisher::DualBatteryPublisher(
 void DualBatteryPublisher::Update()
 {
   const auto header_stamp = this->GetClock()->now();
+  auto charger = UpdateChargerState();
+  // The wireless charge current splits between the packs, so one of them can fall below the
+  // detection threshold while the other is above it. A detection on either pack, from the last
+  // update, holds both.
+  charger.wireless_charging = charger.wireless_charging || packs_detect_wireless_charging_;
+  UpdateBatteries(header_stamp, charger);
+  packs_detect_wireless_charging_ = battery_1_->DetectsWirelessCharging() ||
+                                    battery_2_->DetectsWirelessCharging();
+}
+
+void DualBatteryPublisher::UpdateBatteries(
+  const rclcpp::Time & header_stamp, const ChargerState & charger)
+{
   if (!update_every_battery_) {
-    battery_1_->Update(header_stamp, ChargerConnected());
-    battery_2_->Update(header_stamp, ChargerConnected());
+    battery_1_->Update(header_stamp, charger);
+    battery_2_->Update(header_stamp, charger);
     return;
   }
 
   std::exception_ptr battery_1_error;
   std::string battery_1_message;
   try {
-    battery_1_->Update(header_stamp, ChargerConnected());
+    battery_1_->Update(header_stamp, charger);
   } catch (const std::runtime_error & e) {
     battery_1_error = std::current_exception();
     battery_1_message = e.what();
   }
   try {
-    battery_2_->Update(header_stamp, ChargerConnected());
+    battery_2_->Update(header_stamp, charger);
   } catch (const std::runtime_error & e) {
     if (!battery_1_error) {
       throw;
@@ -101,8 +114,9 @@ void DualBatteryPublisher::PublishBatteryState()
 
 void DualBatteryPublisher::PublishChargingStatus()
 {
-  auto const charging_status_msg = MergeChargingStatusMsgs(
+  auto charging_status_msg = MergeChargingStatusMsgs(
     battery_1_->GetChargingStatus(), battery_2_->GetChargingStatus());
+  ApplyWirelessChargeCurrent(charging_status_msg);
 
   charging_status_pub_->publish(charging_status_msg);
 }
@@ -327,6 +341,10 @@ void DualBatteryPublisher::DiagnoseStatus(diagnostic_updater::DiagnosticStatusWr
      status_2 == BatteryStateMsg::POWER_SUPPLY_STATUS_CHARGING)) {
     AddWarning(level, message, "One battery is charging while the other is discharging.");
   }
+  const auto charger_type = MergeChargingStatusMsgs(
+                              battery_1_->GetChargingStatus(), battery_2_->GetChargingStatus())
+                              .charger_type;
+  DiagnoseCharger(status, charger_type, level, message);
 
   status.summary(level, message);
 }

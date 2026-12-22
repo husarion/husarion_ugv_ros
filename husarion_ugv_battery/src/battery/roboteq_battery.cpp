@@ -14,6 +14,7 @@
 
 #include "husarion_ugv_battery/battery/roboteq_battery.hpp"
 
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <limits>
@@ -42,7 +43,7 @@ RoboteqBattery::RoboteqBattery(
 
 bool RoboteqBattery::Present() { return true; }
 
-void RoboteqBattery::Update(const rclcpp::Time & header_stamp, const bool /* charger_connected */)
+void RoboteqBattery::Update(const rclcpp::Time & header_stamp, const ChargerState & charger)
 {
   driver_state_ = GetRobotDriverState();
   ValidateRobotDriverStateMsg(header_stamp);
@@ -73,7 +74,7 @@ void RoboteqBattery::Update(const rclcpp::Time & header_stamp, const bool /* cha
   voltage_ma_->Roll(voltage_raw_);
   current_ma_->Roll(current_raw_);
 
-  UpdateBatteryMsgs(header_stamp);
+  UpdateBatteryMsgs(header_stamp, charger);
 }
 
 void RoboteqBattery::Reset(const rclcpp::Time & header_stamp)
@@ -107,14 +108,16 @@ void RoboteqBattery::ValidateRobotDriverStateMsg(const rclcpp::Time & header_sta
   }
 }
 
-void RoboteqBattery::UpdateBatteryMsgs(const rclcpp::Time & header_stamp)
+void RoboteqBattery::UpdateBatteryMsgs(
+  const rclcpp::Time & header_stamp, const ChargerState & charger)
 {
-  UpdateBatteryState(header_stamp);
+  UpdateBatteryState(header_stamp, charger);
   UpdateBatteryStateRaw();
-  UpdateChargingStatus(header_stamp);
+  UpdateChargingStatus(header_stamp, charger);
 }
 
-void RoboteqBattery::UpdateBatteryState(const rclcpp::Time & header_stamp)
+void RoboteqBattery::UpdateBatteryState(
+  const rclcpp::Time & header_stamp, const ChargerState & charger)
 {
   const float V_bat = voltage_ma_->GetAverage();
   const float I_bat = current_ma_->GetAverage();
@@ -134,7 +137,14 @@ void RoboteqBattery::UpdateBatteryState(const rclcpp::Time & header_stamp)
   battery_state_.power_supply_technology = BatteryStateMsg::POWER_SUPPLY_TECHNOLOGY_LION;
   battery_state_.present = true;
   battery_state_.location = kLocation;
-  battery_state_.power_supply_status = BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING;
+  // The wired charger cannot be seen from the motor controllers, only the wireless one reports.
+  if (!charger.wireless_charging) {
+    battery_state_.power_supply_status = BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING;
+  } else if (std::fabs(battery_state_.percentage - 1.0f) < std::numeric_limits<float>::epsilon()) {
+    battery_state_.power_supply_status = BatteryStateMsg::POWER_SUPPLY_STATUS_FULL;
+  } else {
+    battery_state_.power_supply_status = BatteryStateMsg::POWER_SUPPLY_STATUS_CHARGING;
+  }
   battery_state_.power_supply_health = GetBatteryHealth(header_stamp, V_bat);
 }
 
@@ -147,12 +157,14 @@ void RoboteqBattery::UpdateBatteryStateRaw()
   battery_state_raw_.charge = battery_state_raw_.percentage * battery_state_raw_.design_capacity;
 }
 
-void RoboteqBattery::UpdateChargingStatus(const rclcpp::Time & header_stamp)
+void RoboteqBattery::UpdateChargingStatus(
+  const rclcpp::Time & header_stamp, const ChargerState & charger)
 {
   charging_status_.header.stamp = header_stamp;
-  charging_status_.charging = false;
+  charging_status_.charging = charger.wireless_charging;
   charging_status_.current = std::numeric_limits<float>::quiet_NaN();
-  charging_status_.charger_type = ChargingStatusMsg::UNKNOWN;
+  charging_status_.charger_type = charger.wireless_charging ? ChargingStatusMsg::WIRELESS
+                                                            : ChargingStatusMsg::UNKNOWN;
 }
 
 std::uint8_t RoboteqBattery::GetBatteryHealth(

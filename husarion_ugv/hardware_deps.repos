@@ -27,3 +27,7 @@ repositories:
     type: git
     url: https://github.com/husarion/tf_namespace_bridge.git
     version: 24fb9d1631152240cd323f8a483db188500078dc
+  wibotic_ros:
+    type: git
+    url: https://github.com/husarion/wibotic_ros.git
+    version: 8815e38600c99f27b66587404e083d9c023f4cda

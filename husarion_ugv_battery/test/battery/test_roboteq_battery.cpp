@@ -69,6 +69,7 @@ protected:
   static constexpr float kRobotDriverStateTimeout = 0.2;
 
   std::unique_ptr<RoboteqBatteryWrapper> battery_;
+  husarion_ugv_battery::ChargerState charger_;
   BatteryStateMsg battery_state_;
   RobotDriverStateMsg::SharedPtr driver_state_;
 };
@@ -94,7 +95,7 @@ void TestRoboteqBattery::UpdateBattery(
   driver_state_->driver_states.at(0).state.current = current;
   driver_state_->driver_states.at(1).state.current = current;
 
-  battery_->Update(stamp, false);
+  battery_->Update(stamp, charger_);
   battery_state_ = battery_->GetBatteryMsg();
 }
 
@@ -157,13 +158,13 @@ TEST_F(TestRoboteqBattery, ProtectionFedOncePerDriverStateMessage)
   const auto stamp = rclcpp::Time(10, 0, RCL_ROS_TIME);
   UpdateBattery(29.0f, 0.1f, stamp);
   // The same message still cached at the next tick.
-  battery_->Update(stamp, false);
+  battery_->Update(stamp, charger_);
   EXPECT_EQ(1, voltage_samples);
   EXPECT_EQ(1, current_samples);
 
   // A new message, as each one from the subscription is.
   driver_state_ = std::make_shared<RobotDriverStateMsg>(*driver_state_);
-  battery_->Update(stamp, false);
+  battery_->Update(stamp, charger_);
   EXPECT_EQ(2, voltage_samples);
   EXPECT_EQ(2, current_samples);
 }
@@ -213,6 +214,37 @@ TEST_F(TestRoboteqBattery, BatteryMsgValues)
 
   EXPECT_FALSE(battery_->HasErrorMsg());
   EXPECT_EQ("", battery_->GetErrorMsg());
+}
+
+TEST_F(TestRoboteqBattery, WirelessCharging)
+{
+  charger_.wireless_charging = true;
+  charger_.wireless_current = 3.0;
+  UpdateBattery(37.0, 0.1);
+
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_STATUS_CHARGING, battery_state_.power_supply_status);
+  const auto charging_status = battery_->GetChargingStatus();
+  EXPECT_TRUE(charging_status.charging);
+  EXPECT_EQ(husarion_ugv_msgs::msg::ChargingStatus::WIRELESS, charging_status.charger_type);
+}
+
+TEST_F(TestRoboteqBattery, WirelessChargingFull)
+{
+  charger_.wireless_charging = true;
+  UpdateBattery(42.0, 0.1);
+
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_STATUS_FULL, battery_state_.power_supply_status);
+}
+
+TEST_F(TestRoboteqBattery, WiredChargerNotVisible)
+{
+  charger_.wired_connected = true;
+  UpdateBattery(37.0, 0.1);
+
+  EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_STATUS_DISCHARGING, battery_state_.power_supply_status);
+  const auto charging_status = battery_->GetChargingStatus();
+  EXPECT_FALSE(charging_status.charging);
+  EXPECT_EQ(husarion_ugv_msgs::msg::ChargingStatus::UNKNOWN, charging_status.charger_type);
 }
 
 TEST_F(TestRoboteqBattery, BatteryMsgHealthDead)
@@ -308,7 +340,7 @@ TEST_F(TestRoboteqBattery, TimedOutDriverStateDataNotFedToProtection)
   // A fresh message with a fresh stamp, but the voltage is the last one before the PDO stopped.
   driver_state_ = std::make_shared<RobotDriverStateMsg>(*driver_state_);
   driver_state_->driver_states.at(0).state.driver_state_data_timed_out = true;
-  EXPECT_THROW(battery_->Update(stamp, false), std::runtime_error);
+  EXPECT_THROW(battery_->Update(stamp, charger_), std::runtime_error);
   EXPECT_EQ(1, voltage_samples);
 }
 

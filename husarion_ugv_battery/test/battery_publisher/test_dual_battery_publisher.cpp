@@ -524,6 +524,29 @@ TEST_F(TestDualBatteryPublisherDiagnostics, FailedUpdateClearsWirelessDetection)
   EXPECT_FALSE(fake_battery_2_->last_charger.wireless_charging);
 }
 
+TEST_F(TestDualBatteryPublisherDiagnostics, FailedPackKeepsTheOtherPacksDetection)
+{
+  battery_publisher_->SetUpdateEveryBattery(true);
+  fake_battery_1_->detects_wireless_charging = true;
+  fake_battery_2_->throw_on_update = true;
+  EXPECT_THROW(battery_publisher_->Update(), std::runtime_error);
+
+  fake_battery_2_->throw_on_update = false;
+  battery_publisher_->Update();
+  EXPECT_TRUE(fake_battery_2_->last_charger.wireless_charging);
+}
+
+TEST_F(TestDualBatteryPublisherDiagnostics, FailedPackDetectionIsDropped)
+{
+  battery_publisher_->SetUpdateEveryBattery(true);
+  fake_battery_1_->detects_wireless_charging = true;
+  battery_publisher_->Update();
+  fake_battery_1_->throw_on_update = true;
+  EXPECT_THROW(battery_publisher_->Update(), std::runtime_error);
+  EXPECT_THROW(battery_publisher_->Update(), std::runtime_error);
+  EXPECT_FALSE(fake_battery_2_->last_charger.wireless_charging);
+}
+
 TEST_F(TestDualBatteryPublisherDiagnostics, ChargerTypeIsTheMergedOne)
 {
   fake_battery_1_->ChargingStatus().charger_type = ChargingStatusMsg::WIRELESS;

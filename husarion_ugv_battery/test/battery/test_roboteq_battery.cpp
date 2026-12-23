@@ -236,6 +236,16 @@ TEST_F(TestRoboteqBattery, WirelessChargingFull)
   EXPECT_EQ(BatteryStateMsg::POWER_SUPPLY_STATUS_FULL, battery_state_.power_supply_status);
 }
 
+TEST_F(TestRoboteqBattery, WiredChargerTakesPrecedenceOverWireless)
+{
+  charger_.wired_connected = true;
+  charger_.wireless_charging = true;
+  UpdateBattery(37.0, 0.1);
+
+  EXPECT_EQ(
+    husarion_ugv_msgs::msg::ChargingStatus::WIRED, battery_->GetChargingStatus().charger_type);
+}
+
 TEST_F(TestRoboteqBattery, WiredChargerNotVisible)
 {
   charger_.wired_connected = true;

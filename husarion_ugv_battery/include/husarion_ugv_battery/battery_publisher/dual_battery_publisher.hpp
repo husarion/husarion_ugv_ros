@@ -60,6 +60,8 @@ protected:
 
 private:
   void UpdateBatteries(const rclcpp::Time & header_stamp, const ChargerState & charger);
+  void UpdateBattery(
+    Battery & battery, const rclcpp::Time & header_stamp, const ChargerState & charger);
 
   std::shared_ptr<Battery> battery_1_;
   std::shared_ptr<Battery> battery_2_;

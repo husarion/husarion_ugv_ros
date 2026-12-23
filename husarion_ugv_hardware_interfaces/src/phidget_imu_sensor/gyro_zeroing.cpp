@@ -26,7 +26,7 @@ void GyroZeroing::Update(const Vector & rate, const TimePoint now)
 {
   switch (state_) {
     case State::WAITING_FOR_STANDSTILL:
-      if (UpdateWindow(rate, now)) {
+      if (UpdateWindow(rate, now) && IsOffsetBelow(kMaxInitialOffset)) {
         state_ = State::ZERO_REQUIRED;
       }
       return;
@@ -44,15 +44,13 @@ void GyroZeroing::Update(const Vector & rate, const TimePoint now)
       [[fallthrough]];
 
     case State::CHECKING:
-      if (UpdateWindow(rate, now)) {
-        const auto is_small = [](const double offset) { return std::abs(offset) < kMaxOffset; };
-        if (std::all_of(offset_.begin(), offset_.end(), is_small)) {
-          state_ = State::SUCCEEDED;
-        } else {
-          RetryOrFail();
-        }
-      } else if (window_samples_ == 0) {
-        RetryOrFail();
+      if (!UpdateWindow(rate, now)) {
+        return;
+      }
+      if (IsOffsetBelow(kMaxOffset)) {
+        state_ = State::SUCCEEDED;
+      } else {
+        state_ = attempts_ < kMaxAttempts ? State::WAITING_FOR_STANDSTILL : State::FAILED;
       }
       return;
 
@@ -75,6 +73,7 @@ bool GyroZeroing::UpdateWindow(const Vector & rate, const TimePoint now)
     window_min_ = rate;
     window_max_ = rate;
     window_sum_ = {};
+    spread_ = 0.0;
   }
 
   window_samples_++;
@@ -83,8 +82,8 @@ bool GyroZeroing::UpdateWindow(const Vector & rate, const TimePoint now)
     window_max_[i] = std::max(window_max_[i], rate[i]);
     window_sum_[i] += rate[i];
 
-    // Written so that a NaN counts as motion.
-    if (!(window_max_[i] - window_min_[i] <= kMaxSpread) || !std::isfinite(rate[i])) {
+    spread_ = std::max(spread_, window_max_[i] - window_min_[i]);
+    if (spread_ > kMaxSpread || !std::isfinite(rate[i])) {
       window_samples_ = 0;
       return false;
     }
@@ -101,10 +100,11 @@ bool GyroZeroing::UpdateWindow(const Vector & rate, const TimePoint now)
   return true;
 }
 
-void GyroZeroing::RetryOrFail()
+bool GyroZeroing::IsOffsetBelow(const double limit) const
 {
-  state_ = attempts_ < kMaxAttempts ? State::WAITING_FOR_STANDSTILL : State::FAILED;
-  window_samples_ = 0;
+  return std::all_of(offset_.begin(), offset_.end(), [limit](const double offset) {
+    return std::abs(offset) < limit;
+  });
 }
 
 }  // namespace husarion_ugv_hardware_interfaces

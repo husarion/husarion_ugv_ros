@@ -319,7 +319,10 @@ void PhidgetImuSensor::Calibrate()
     return gyro_zeroing_.IsFinished() ||
            gyro_zeroing_.GetState() == GyroZeroing::State::ZERO_REQUIRED;
   })) {
-    if (gyro_zeroing_.IsFinished()) {
+    // A zeroing started too late could still be running when the data gets published
+    const auto zeroing_end = std::chrono::steady_clock::now() + GyroZeroing::kSettleTime +
+                             GyroZeroing::kWindow;
+    if (gyro_zeroing_.IsFinished() || zeroing_end > deadline) {
       break;
     }
 
@@ -337,12 +340,15 @@ void PhidgetImuSensor::Calibrate()
     RCLCPP_ERROR(logger_, "IMU sensor calibration failed: no data received from the sensor.");
   } else {
     const auto & offset = gyro_zeroing_.GetOffset();
+    const bool is_offset_left = gyro_zeroing_.GetState() == GyroZeroing::State::FAILED;
     RCLCPP_ERROR(
       logger_,
-      "IMU sensor calibration failed: the robot was moving or the gyroscope did not zero. "
-      "Angular velocity last measured at rest: x %.4f, y %.4f, z %.4f rad/s. Localization may "
-      "drift. Restart the driver with the robot stationary.",
-      offset[0], offset[1], offset[2]);
+      "IMU sensor calibration failed: %s Angular velocity last measured at rest: x %.4f, y %.4f, "
+      "z %.4f rad/s, spread %.4f rad/s. Localization may drift. Restart the driver with the robot "
+      "stationary.",
+      is_offset_left ? "the gyroscope still has an offset after zeroing."
+                     : "the robot did not stand still long enough.",
+      offset[0], offset[1], offset[2], gyro_zeroing_.GetSpread());
   }
 }
 
@@ -487,6 +493,8 @@ void PhidgetImuSensor::SpatialDataCallback(
       imu_data_received_ = true;
       gyro_zeroing_.Update({ang_vel.x, ang_vel.y, ang_vel.z}, std::chrono::steady_clock::now());
       calibration_cv_.notify_one();
+      // The orientation from before the calibration is out of date
+      algorithm_initialized_ = false;
       return;
     }
   }
@@ -514,6 +522,9 @@ void PhidgetImuSensor::SpatialDataCallback(
     return;
   }
 
+  // The first dt covers the whole calibration, too long for a filter update
+  const bool can_update_filter = algorithm_initialized_ && !params_.stateless;
+
   if (!algorithm_initialized_ || params_.stateless) {
     try {
       InitializeMadgwickAlgorithm(mag_compensated, lin_acc, spatial_data_timestamp);
@@ -523,7 +534,7 @@ void PhidgetImuSensor::SpatialDataCallback(
     }
   }
 
-  if (algorithm_initialized_ && !params_.stateless) {
+  if (can_update_filter) {
     if (dt == 0.0) {
       RCLCPP_WARN_THROTTLE(
         logger_, steady_clock_, 5000,
@@ -549,11 +560,19 @@ void PhidgetImuSensor::SpatialAttachCallback()
     return;
   }
 
-  // The robot may be driving, and zeroing a moving gyroscope leaves a constant offset
-  RCLCPP_WARN(
-    logger_,
-    "The gyroscope is not zeroed after a reconnection. If the robot drifts, restart the driver "
-    "with the robot stationary.");
+  {
+    std::lock_guard lock(calibration_mutex_);
+    if (!imu_calibrated_) {
+      // The samples from before the reconnection say nothing about the board now
+      gyro_zeroing_.Reset();
+    } else {
+      // The robot may be driving, and zeroing a moving gyroscope leaves a constant offset
+      RCLCPP_WARN(
+        logger_,
+        "The gyroscope is not zeroed after a reconnection. If the robot drifts, restart the "
+        "driver with the robot stationary.");
+    }
+  }
 
   try {
     ConfigureSpatial();

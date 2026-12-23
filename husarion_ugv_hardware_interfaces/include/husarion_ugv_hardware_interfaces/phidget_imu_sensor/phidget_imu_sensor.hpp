@@ -174,7 +174,6 @@ protected:
   };
 
   phidgets_spatial::Params params_;
-  std::unique_ptr<phidgets::Spatial> spatial_;
 
   std::unique_ptr<ImuFilter> filter_;
   WorldFrame::WorldFrame world_frame_;
@@ -189,6 +188,9 @@ protected:
 
   bool algorithm_initialized_ = false;
   rclcpp::Time last_spatial_data_timestamp_;
+
+  // Last, so it is destroyed first: its callbacks use the members above.
+  std::unique_ptr<phidgets::Spatial> spatial_;
 };
 
 }  // namespace husarion_ugv_hardware_interfaces

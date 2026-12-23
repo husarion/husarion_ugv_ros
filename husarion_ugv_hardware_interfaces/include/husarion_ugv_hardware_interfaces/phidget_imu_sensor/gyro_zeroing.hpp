@@ -47,6 +47,8 @@ public:
   static constexpr int kMaxAttempts = 3;
   // Largest spread of one axis within a window that still counts as a standstill [rad/s].
   static constexpr double kMaxSpread = 0.02;
+  // A larger steady rate is a turning robot, not an offset [rad/s].
+  static constexpr double kMaxInitialOffset = 0.3;
   // Largest mean rate at rest accepted after zeroing [rad/s].
   static constexpr double kMaxOffset = 0.005;
 
@@ -64,10 +66,13 @@ public:
   /// Mean rate at rest from the last full window, NaN before the first one [rad/s].
   const Vector & GetOffset() const { return offset_; }
 
+  /// Spread of the noisiest axis in the last window, also one ended by motion [rad/s].
+  double GetSpread() const { return spread_; }
+
 private:
   /// @return True once a full window without motion has been collected.
   bool UpdateWindow(const Vector & rate, const TimePoint now);
-  void RetryOrFail();
+  bool IsOffsetBelow(const double limit) const;
 
   State state_ = State::WAITING_FOR_STANDSTILL;
   int attempts_ = 0;
@@ -81,6 +86,7 @@ private:
 
   static constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
   Vector offset_{kNan, kNan, kNan};
+  double spread_ = kNan;
 };
 
 }  // namespace husarion_ugv_hardware_interfaces

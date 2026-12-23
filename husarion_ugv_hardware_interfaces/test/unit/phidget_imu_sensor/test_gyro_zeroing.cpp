@@ -103,14 +103,24 @@ TEST_F(TestGyroZeroing, OffsetLeftByMotionIsZeroedAgain)
   EXPECT_EQ(zeroing_.GetState(), State::SUCCEEDED);
 }
 
-TEST_F(TestGyroZeroing, MotionDuringTheCheckIsNotASuccess)
+TEST_F(TestGyroZeroing, SteadyTurnIsNotAStandstill)
+{
+  FeedUntilChange({0.0, 0.0, 0.5}, milliseconds(5000));
+  EXPECT_EQ(zeroing_.GetState(), State::WAITING_FOR_STANDSTILL);
+}
+
+TEST_F(TestGyroZeroing, MotionDuringTheCheckOnlyDelaysIt)
 {
   ReachSettling();
   FeedUntilChange({0.0, 0.0, 0.0}, milliseconds(5000));
   ASSERT_EQ(zeroing_.GetState(), State::CHECKING);
 
-  FeedUntilChange({0.0, 0.0, 0.0}, milliseconds(1000), 0.1);
-  EXPECT_EQ(zeroing_.GetState(), State::WAITING_FOR_STANDSTILL);
+  FeedUntilChange({0.0, 0.0, 0.0}, milliseconds(5000), 0.1);
+  EXPECT_EQ(zeroing_.GetState(), State::CHECKING);
+  EXPECT_NEAR(zeroing_.GetSpread(), 0.2, 1e-6);
+
+  FeedUntilChange({0.0, 0.0, 0.0}, milliseconds(1000));
+  EXPECT_EQ(zeroing_.GetState(), State::SUCCEEDED);
 }
 
 TEST_F(TestGyroZeroing, FailsAfterTheLastAttemptAndReportsTheOffset)

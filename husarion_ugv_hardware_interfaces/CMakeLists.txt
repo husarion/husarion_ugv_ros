@@ -83,6 +83,7 @@ pkg_check_modules(LIBGPIOD REQUIRED IMPORTED_TARGET libgpiodcxx)
 
 add_library(
   ${PROJECT_NAME} SHARED
+  src/phidget_imu_sensor/gyro_zeroing.cpp
   src/phidget_imu_sensor/phidget_imu_sensor.cpp
   src/robot_system/gpio/gpio_controller.cpp
   src/robot_system/gpio/gpio_driver.cpp
@@ -207,6 +208,21 @@ if(BUILD_TESTING)
            $<INSTALL_INTERFACE:include>)
   target_link_libraries(${PROJECT_NAME}_test_charger_connect_edge
                         ${PROJECT_NAME}_common)
+
+  ament_add_gtest(
+    ${PROJECT_NAME}_test_gyro_zeroing
+    test/unit/phidget_imu_sensor/test_gyro_zeroing.cpp
+    src/phidget_imu_sensor/gyro_zeroing.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_gyro_zeroing
+                        ${PROJECT_NAME}_common)
+
+  ament_add_gtest(
+    ${PROJECT_NAME}_test_phidget_imu_calibration
+    test/unit/phidget_imu_sensor/test_phidget_imu_calibration.cpp
+    src/phidget_imu_sensor/gyro_zeroing.cpp
+    src/phidget_imu_sensor/phidget_imu_sensor.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_phidget_imu_calibration
+                        ${PROJECT_NAME}_common phidgets_spatial_parameters)
 
   ament_add_gmock(
     ${PROJECT_NAME}_test_ugv_system

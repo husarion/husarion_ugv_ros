@@ -16,6 +16,7 @@
 #define HUSARION_UGV_HARDWARE_INTERFACES_HUSARION_UGV_HARDWARE_INTERFACES_PHIDGET_IMU_SENSOR_PHIDGET_IMU_SENSOR_HPP_
 
 #include <array>
+#include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -37,6 +38,7 @@
 #include "geometry_msgs/msg/quaternion.hpp"
 #include "geometry_msgs/msg/vector3.hpp"
 
+#include "husarion_ugv_hardware_interfaces/phidget_imu_sensor/gyro_zeroing.hpp"
 #include "husarion_ugv_hardware_interfaces/phidgets_spatial_parameters.hpp"
 
 using namespace std::placeholders;
@@ -73,6 +75,7 @@ public:
   static constexpr size_t kImuInterfacesSize = 10;
   static constexpr double KImuMagneticFieldUnknownValue = 1e300;
   static constexpr float G = 9.80665;
+  static constexpr std::chrono::seconds kCalibrationTimeout{15};
 
 protected:
   /**
@@ -115,8 +118,6 @@ protected:
     const geometry_msgs::msg::Vector3 & lin_acc, const rclcpp::Time & timestamp);
   void RestartMadgwickAlgorithm();
 
-  bool IsIMUCalibrated(const geometry_msgs::msg::Vector3 & mag_compensated);
-
   bool IsVectorFinite(const geometry_msgs::msg::Vector3 & vec);
 
   void UpdateMadgwickAlgorithm(
@@ -135,6 +136,13 @@ protected:
 
   void SetStateValuesToNans();
 
+  void ConfigureSpatial();
+
+  /**
+   * @brief Zeroes the gyroscope and waits for the result, at most for kCalibrationTimeout.
+   *
+   * Must not run on the Phidget dispatch thread, which delivers the data this waits for.
+   */
   void Calibrate();
 
   bool IsMagnitudeSynchronizedWithAccelerationAndGyration(
@@ -172,7 +180,10 @@ protected:
   WorldFrame::WorldFrame world_frame_;
   bool imu_connected_ = false;
 
+  // Guarded by calibration_mutex_
   bool imu_calibrated_ = false;
+  bool imu_data_received_ = false;
+  GyroZeroing gyro_zeroing_;
   std::mutex calibration_mutex_;
   std::condition_variable calibration_cv_;
 

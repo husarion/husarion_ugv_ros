@@ -137,12 +137,9 @@ CallbackReturn PhidgetImuSensor::on_activate(const rclcpp_lifecycle::State &)
     RCLCPP_DEBUG_STREAM(
       logger_, "Successfully connected to the IMU sensor with serial number: "
                  << spatial_->getSerialNumber());
+    // Before zeroing, which needs the configured data rate to judge the readings
+    ConfigureSpatial();
     Calibrate();
-
-    spatial_->setDataInterval(params_.data_interval_ms);
-
-    ConfigureCompassParams();
-    ConfigureHeating();
   } catch (const phidgets::Phidget22Error & err) {
     RCLCPP_ERROR_STREAM(logger_, "An error occurred in the Spatial module: " << err.what());
     return CallbackReturn::ERROR;
@@ -299,17 +296,54 @@ void PhidgetImuSensor::SetInitialValues()
     info_.sensors.at(0).state_interfaces.size(), std::numeric_limits<double>::quiet_NaN());
 }
 
+void PhidgetImuSensor::ConfigureSpatial()
+{
+  spatial_->setDataInterval(params_.data_interval_ms);
+  ConfigureCompassParams();
+  ConfigureHeating();
+}
+
 void PhidgetImuSensor::Calibrate()
 {
-  spatial_->zero();
-
   RCLCPP_INFO(
-    logger_, "Calibrating IMU sensor please ensure the robot remains stationary for 2 seconds.");
+    logger_, "Calibrating IMU sensor, please ensure the robot remains stationary for 4 seconds.");
+
+  const auto deadline = std::chrono::steady_clock::now() + kCalibrationTimeout;
 
   std::unique_lock<std::mutex> lock(calibration_mutex_);
-  calibration_cv_.wait(lock, [this]() { return imu_calibrated_; });
+  imu_calibrated_ = false;
+  imu_data_received_ = false;
+  gyro_zeroing_.Reset();
 
-  RCLCPP_INFO(logger_, "IMU sensor calibration completed.");
+  while (calibration_cv_.wait_until(lock, deadline, [this]() {
+    return gyro_zeroing_.IsFinished() ||
+           gyro_zeroing_.GetState() == GyroZeroing::State::ZERO_REQUIRED;
+  })) {
+    if (gyro_zeroing_.IsFinished()) {
+      break;
+    }
+
+    lock.unlock();
+    spatial_->zero();
+    lock.lock();
+    gyro_zeroing_.ZeroRequested(std::chrono::steady_clock::now());
+  }
+
+  imu_calibrated_ = true;
+
+  if (gyro_zeroing_.GetState() == GyroZeroing::State::SUCCEEDED) {
+    RCLCPP_INFO(logger_, "IMU sensor calibration completed.");
+  } else if (!imu_data_received_) {
+    RCLCPP_ERROR(logger_, "IMU sensor calibration failed: no data received from the sensor.");
+  } else {
+    const auto & offset = gyro_zeroing_.GetOffset();
+    RCLCPP_ERROR(
+      logger_,
+      "IMU sensor calibration failed: the robot was moving or the gyroscope did not zero. "
+      "Angular velocity last measured at rest: x %.4f, y %.4f, z %.4f rad/s. Localization may "
+      "drift. Restart the driver with the robot stationary.",
+      offset[0], offset[1], offset[2]);
+  }
 }
 
 bool PhidgetImuSensor::IsParamDefined(const std::string & param_name) const
@@ -427,16 +461,6 @@ void PhidgetImuSensor::RestartMadgwickAlgorithm()
   filter_->setOrientation(restarted_value, restarted_value, restarted_value, restarted_value);
 }
 
-bool PhidgetImuSensor::IsIMUCalibrated(const geometry_msgs::msg::Vector3 & mag_compensated)
-{
-  if (imu_calibrated_) {
-    return true;
-  }
-
-  imu_calibrated_ = IsVectorFinite(mag_compensated);
-  return imu_calibrated_;
-}
-
 bool PhidgetImuSensor::IsVectorFinite(const geometry_msgs::msg::Vector3 & vec)
 {
   return std::isfinite(vec.x) && std::isfinite(vec.y) && std::isfinite(vec.z);
@@ -457,11 +481,14 @@ void PhidgetImuSensor::SpatialDataCallback(
   const auto lin_acc = ParseAcceleration(acceleration);
 
   // Skip the data callback when IMU is not calibrated
-  if (!IsIMUCalibrated(mag_compensated)) {
-    return;
-  } else {
+  {
     std::lock_guard lock(calibration_mutex_);
-    calibration_cv_.notify_one();
+    if (!imu_calibrated_) {
+      imu_data_received_ = true;
+      gyro_zeroing_.Update({ang_vel.x, ang_vel.y, ang_vel.z}, std::chrono::steady_clock::now());
+      calibration_cv_.notify_one();
+      return;
+    }
   }
 
   // Skip the data callback when the Madgwick filter is not used
@@ -517,7 +544,22 @@ void PhidgetImuSensor::SpatialAttachCallback()
 {
   RCLCPP_INFO(logger_, "IMU sensor has successfully attached and is now connected.");
   imu_connected_ = true;
-  on_activate(rclcpp_lifecycle::State{});
+
+  if (!spatial_) {
+    return;
+  }
+
+  // The robot may be driving, and zeroing a moving gyroscope leaves a constant offset
+  RCLCPP_WARN(
+    logger_,
+    "The gyroscope is not zeroed after a reconnection. If the robot drifts, restart the driver "
+    "with the robot stationary.");
+
+  try {
+    ConfigureSpatial();
+  } catch (const phidgets::Phidget22Error & err) {
+    RCLCPP_ERROR_STREAM(logger_, "An error occurred in the Spatial module: " << err.what());
+  }
 }
 
 void PhidgetImuSensor::SpatialDetachCallback()

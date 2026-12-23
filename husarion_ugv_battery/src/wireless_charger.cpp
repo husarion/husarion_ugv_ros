@@ -40,8 +40,10 @@ void WirelessCharger::HandleMessage(const WiboticInfoMsg & msg, const rclcpp::Ti
 
 void WirelessCharger::Update(const rclcpp::Time & now)
 {
-  has_data_ = last_msg_.has_value() &&
-              (now - last_receipt_time_) <= rclcpp::Duration::from_seconds(params_.timeout);
+  // A negative age (the clock stepped back) is not fresh either.
+  const auto age = now - last_receipt_time_;
+  has_data_ = last_msg_.has_value() && age >= rclcpp::Duration(0, 0) &&
+              age <= rclcpp::Duration::from_seconds(params_.timeout);
   if (!has_data_) {
     charging_ = false;
     return;

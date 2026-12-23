@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <stdexcept>
 #include <string>
 
 #include "gtest/gtest.h"
@@ -41,6 +42,9 @@ public:
   void Update(const rclcpp::Time &, const husarion_ugv_battery::ChargerState & charger) override
   {
     last_charger = charger;
+    if (throw_on_update) {
+      throw std::runtime_error("read failed");
+    }
   }
   void Reset(const rclcpp::Time &) override {}
   float GetLoadCurrent() override { return load_current; }
@@ -51,6 +55,7 @@ public:
 
   float load_current = 0.0f;
   bool detects_wireless_charging = false;
+  bool throw_on_update = false;
   husarion_ugv_battery::ChargerState last_charger;
 };
 
@@ -98,6 +103,7 @@ public:
   }
 
   void Update() { DualBatteryPublisher::Update(); }
+  void Reset() { DualBatteryPublisher::Reset(); }
 
   void DiagnoseErrors(diagnostic_updater::DiagnosticStatusWrapper & status)
   {
@@ -493,6 +499,28 @@ TEST_F(TestDualBatteryPublisherDiagnostics, WirelessDetectionOnOnePackHoldsBoth)
   battery_publisher_->Update();
   battery_publisher_->Update();
   EXPECT_FALSE(fake_battery_1_->last_charger.wireless_charging);
+  EXPECT_FALSE(fake_battery_2_->last_charger.wireless_charging);
+}
+
+TEST_F(TestDualBatteryPublisherDiagnostics, ResetClearsWirelessDetection)
+{
+  fake_battery_1_->detects_wireless_charging = true;
+  battery_publisher_->Update();
+  fake_battery_1_->detects_wireless_charging = false;
+  battery_publisher_->Reset();
+  battery_publisher_->Update();
+  EXPECT_FALSE(fake_battery_2_->last_charger.wireless_charging);
+}
+
+TEST_F(TestDualBatteryPublisherDiagnostics, FailedUpdateClearsWirelessDetection)
+{
+  fake_battery_1_->detects_wireless_charging = true;
+  battery_publisher_->Update();
+  fake_battery_1_->throw_on_update = true;
+  EXPECT_THROW(battery_publisher_->Update(), std::runtime_error);
+  fake_battery_1_->detects_wireless_charging = false;
+  fake_battery_1_->throw_on_update = false;
+  battery_publisher_->Update();
   EXPECT_FALSE(fake_battery_2_->last_charger.wireless_charging);
 }
 

@@ -164,6 +164,9 @@ public:
     battery_ = std::make_shared<husarion_ugv_battery::ADCBattery>(
       [&]() { return 1.5; }, [&]() { return 0.02; }, [&]() { return 1.6; }, [&]() { return 0.0; },
       params);
+    // The base fixture's publisher registered its tasks with this pointer.
+    diagnostic_updater_->removeByName("Battery errors");
+    diagnostic_updater_->removeByName("Battery status");
     battery_publisher_ = std::make_shared<husarion_ugv_battery::SingleBatteryPublisher>(
       node_, diagnostic_updater_, kBatteryTimeout, battery_);
     battery_publisher_->EnableWirelessCharger({3.0, 0.1f});

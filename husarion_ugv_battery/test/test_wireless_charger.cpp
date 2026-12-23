@@ -103,6 +103,15 @@ TEST_F(TestWirelessCharger, StaleDataIsNotCharging)
   EXPECT_TRUE(std::isnan(charger_->GetCurrent()));
 }
 
+TEST_F(TestWirelessCharger, ClockSteppedBackIsNotFresh)
+{
+  Receive(2.5f, 10.0);
+  charger_->Update(Time(5.0));
+
+  EXPECT_FALSE(charger_->HasData());
+  EXPECT_FALSE(charger_->IsCharging());
+}
+
 TEST_F(TestWirelessCharger, Hysteresis)
 {
   // Below the start threshold, above half of it: not started.

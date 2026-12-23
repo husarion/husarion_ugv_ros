@@ -55,8 +55,9 @@ void DualBatteryPublisher::Update()
   auto charger = UpdateChargerState();
   // The wireless charge current splits between the packs, so one of them can fall below the
   // detection threshold while the other is above it. A detection on either pack, from the last
-  // update, holds both.
+  // update, holds both. A failed update leaves it cleared: it needs a read that supports it.
   charger.wireless_charging = charger.wireless_charging || packs_detect_wireless_charging_;
+  packs_detect_wireless_charging_ = false;
   UpdateBatteries(header_stamp, charger);
   packs_detect_wireless_charging_ = battery_1_->DetectsWirelessCharging() ||
                                     battery_2_->DetectsWirelessCharging();
@@ -98,6 +99,7 @@ void DualBatteryPublisher::Reset()
   const auto header_stamp = this->GetClock()->now();
   battery_1_->Reset(header_stamp);
   battery_2_->Reset(header_stamp);
+  packs_detect_wireless_charging_ = false;
 }
 
 void DualBatteryPublisher::PublishBatteryState()

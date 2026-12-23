@@ -163,7 +163,8 @@ void RoboteqBattery::UpdateChargingStatus(
   charging_status_.header.stamp = header_stamp;
   charging_status_.charging = charger.wireless_charging;
   charging_status_.current = std::numeric_limits<float>::quiet_NaN();
-  charging_status_.charger_type = charger.wireless_charging ? ChargingStatusMsg::WIRELESS
+  // The wired charger alone is not seen here, but with both it still takes precedence.
+  charging_status_.charger_type = charger.wireless_charging ? GetChargerType(charger)
                                                             : ChargingStatusMsg::UNKNOWN;
 }
 

@@ -12,10 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <unistd.h>
+
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <future>
 #include <limits>
@@ -25,6 +30,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #include <gmock/gmock.h>
@@ -136,6 +142,8 @@ public:
   {
     return mock_e_stop_;
   }
+
+  void CallResetEStop() { ResetEStop(); }
 
   std::mutex & GetRobotDriverWriteMutex() { return *robot_driver_write_mtx_; }
   std::chrono::milliseconds GetControlLoopWatchdogTimeout() const
@@ -1026,6 +1034,162 @@ TEST_F(TestUGVSystem, ControlLoopWatchdogTimeoutParameter)
     EXPECT_EQ(ugv_system->GetControlLoopWatchdogTimeout(), std::chrono::milliseconds(expected))
       << "value '" << value << "'";
   }
+}
+
+class TestUGVSystemEStopResetFlags : public TestUGVSystem
+{
+protected:
+  void SetUp() override
+  {
+    std::string pattern = (std::filesystem::temp_directory_path() / "estop_flags_XXXXXX").string();
+    ASSERT_NE(mkdtemp(pattern.data()), nullptr);
+    dir_ = pattern;
+    hardware_info_.hardware_parameters["e_stop_reset_flags_dir"] = dir_.string();
+    ON_CALL(*ugv_system_->GetMockGPIOController(), QueryControlInterfaceIOStates())
+      .WillByDefault(
+        ::testing::Return(std::unordered_map<husarion_ugv_hardware_interfaces::GPIOPin, bool>{
+          {husarion_ugv_hardware_interfaces::GPIOPin::CHRG_SENSE, false}}));
+  }
+
+  void TearDown() override { std::filesystem::remove_all(dir_); }
+
+  void Write(const std::string & name, const std::string & content)
+  {
+    std::ofstream file(dir_ / name);
+    file << content;
+  }
+
+  void ConfigureActive()
+  {
+    ASSERT_EQ(
+      ugv_system_->on_init(
+        husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)),
+      hardware_interface::CallbackReturn::SUCCESS);
+    ASSERT_EQ(
+      ugv_system_->on_configure(rclcpp_lifecycle::State()),
+      hardware_interface::CallbackReturn::SUCCESS);
+    ugv_system_->set_lifecycle_state(
+      rclcpp_lifecycle::State(lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, "test_active"));
+  }
+
+  std::filesystem::path dir_;
+};
+
+TEST_F(TestUGVSystemEStopResetFlags, InhibitRefusesBeforeTouchingTheEStop)
+{
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
+  const auto e_stop_diagnostics =
+    std::make_shared<husarion_ugv_hardware_interfaces::EStopDiagnostics>();
+  ON_CALL(*ugv_system_->GetMockEStop(), GetDiagnostics())
+    .WillByDefault(::testing::Return(e_stop_diagnostics));
+  ConfigureActive();
+  Write("estop-reset-inhibit", "robot is being serviced\n");
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(0);
+  try {
+    ugv_system_->CallResetEStop();
+    ADD_FAILURE() << "the reset was not refused";
+  } catch (const std::runtime_error & e) {
+    EXPECT_STREQ(e.what(), "E-stop reset refused: robot is being serviced");
+  }
+  EXPECT_EQ(
+    e_stop_diagnostics->Get().last_refused_reset, "E-stop reset refused: robot is being serviced");
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystemEStopResetFlags, InhibitIsCheckedBeforeTheLifecycleState)
+{
+  ASSERT_EQ(
+    ugv_system_->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)),
+    hardware_interface::CallbackReturn::SUCCESS);
+  Write("estop-reset-inhibit", "locked\n");
+
+  try {
+    ugv_system_->CallResetEStop();
+    ADD_FAILURE() << "the reset was not refused";
+  } catch (const std::runtime_error & e) {
+    EXPECT_STREQ(e.what(), "E-stop reset refused: locked");
+  }
+}
+
+TEST_F(TestUGVSystemEStopResetFlags, RequiredPermission)
+{
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
+  hardware_info_.hardware_parameters["e_stop_reset_require_allow_file"] = "true";
+  ConfigureActive();
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(0);
+  EXPECT_THROW(ugv_system_->CallResetEStop(), std::runtime_error);
+  ::testing::Mock::VerifyAndClearExpectations(ugv_system_->GetMockEStop().get());
+
+  Write("estop-reset-allowed", "");
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(1);
+  EXPECT_NO_THROW(ugv_system_->CallResetEStop());
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystemEStopResetFlags, NoFilesWithoutRequireResets)
+{
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
+  ConfigureActive();
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(1);
+  EXPECT_NO_THROW(ugv_system_->CallResetEStop());
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, EStopResetFlagsOffByDefault)
+{
+  husarion_ugv_hardware_interfaces_test::InitWithoutPeriodicDiagnostics();
+  ON_CALL(*ugv_system_->GetMockGPIOController(), QueryControlInterfaceIOStates())
+    .WillByDefault(
+      ::testing::Return(std::unordered_map<husarion_ugv_hardware_interfaces::GPIOPin, bool>{
+        {husarion_ugv_hardware_interfaces::GPIOPin::CHRG_SENSE, false}}));
+  ASSERT_EQ(
+    ugv_system_->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)),
+    hardware_interface::CallbackReturn::SUCCESS);
+  ASSERT_EQ(
+    ugv_system_->on_configure(rclcpp_lifecycle::State()),
+    hardware_interface::CallbackReturn::SUCCESS);
+  ugv_system_->set_lifecycle_state(
+    rclcpp_lifecycle::State(lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, "test_active"));
+
+  EXPECT_CALL(*ugv_system_->GetMockEStop(), ResetEStop()).Times(1);
+  EXPECT_NO_THROW(ugv_system_->CallResetEStop());
+
+  rclcpp::shutdown();
+}
+
+TEST_F(TestUGVSystem, EStopResetRequireAllowFileNeedsADirectory)
+{
+  auto hardware_info = hardware_info_;
+  hardware_info.hardware_parameters["e_stop_reset_require_allow_file"] = "true";
+  EXPECT_EQ(
+    ugv_system_->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+    hardware_interface::CallbackReturn::ERROR);
+
+  hardware_info.hardware_parameters["e_stop_reset_flags_dir"] = "";
+  EXPECT_EQ(
+    ugv_system_->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+    hardware_interface::CallbackReturn::ERROR);
+}
+
+TEST_F(TestUGVSystem, EStopResetRequireAllowFileRejectsOtherValues)
+{
+  auto hardware_info = hardware_info_;
+  hardware_info.hardware_parameters["e_stop_reset_flags_dir"] = "/tmp";
+  hardware_info.hardware_parameters["e_stop_reset_require_allow_file"] = "yes";
+  EXPECT_EQ(
+    ugv_system_->on_init(
+      husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info)),
+    hardware_interface::CallbackReturn::ERROR);
 }
 
 TEST_F(TestUGVSystem, CANopenOptInsOffByDefault)

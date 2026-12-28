@@ -39,6 +39,7 @@
 #include <hardware_interface/types/hardware_interface_type_values.hpp>
 #include <rclcpp/logging.hpp>
 
+#include "husarion_ugv_hardware_interfaces/robot_system/e_stop_reset_flags.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/panther_robot_driver.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/system_ros_interface.hpp"
 #include "husarion_ugv_hardware_interfaces/utils.hpp"
@@ -74,6 +75,7 @@ CallbackReturn UGVSystem::on_init(
     ReadInitializationActivationAttempts();
     ReadUVPSettings();
     ReadAllowDrivingOnWiredCharger();
+    ReadEStopResetFlagsSettings();
     ReadParametersAndCreateRoboteqErrorFilter();
     ReadDriverStatesUpdateFrequency();
   } catch (const std::invalid_argument & e) {
@@ -771,6 +773,9 @@ void UGVSystem::TriggerEStopServiceCall()
 
 void UGVSystem::ResetEStop()
 {
+  // First, so a refused reset never touches the e-stop or the torque state.
+  RefuseEStopResetByFlags();
+
   const auto lifecycle_state = this->get_lifecycle_state().id();
 
   if (lifecycle_state != lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE) {
@@ -794,6 +799,20 @@ void UGVSystem::ResetEStop()
   const auto superseded = diagnostics_state_.torque_request.Load().generation;
   e_stop_->ResetEStop();
   diagnostics_state_.torque_request.ClearGeneration(superseded);
+}
+
+void UGVSystem::RefuseEStopResetByFlags()
+{
+  const auto decision = CheckEStopResetFlags(
+    e_stop_reset_flags_dir_, e_stop_reset_require_allow_file_);
+  if (decision.allowed) {
+    return;
+  }
+
+  if (e_stop_diagnostics_) {
+    e_stop_diagnostics_->SetResetRefused(decision.reason);
+  }
+  throw std::runtime_error(decision.reason);
 }
 
 void UGVSystem::RefuseEStopResetOnCharger()
@@ -1052,6 +1071,29 @@ void UGVSystem::ReadAllowDrivingOnWiredCharger()
     RCLCPP_WARN(
       logger_,
       "Driving on a wired charger allowed: no e-stop when it is plugged in, resets not refused.");
+  }
+}
+
+void UGVSystem::ReadEStopResetFlagsSettings()
+{
+  const auto dir_it = info_.hardware_parameters.find("e_stop_reset_flags_dir");
+  e_stop_reset_flags_dir_ = dir_it != info_.hardware_parameters.end() ? dir_it->second : "";
+
+  const auto require_it = info_.hardware_parameters.find("e_stop_reset_require_allow_file");
+  e_stop_reset_require_allow_file_ = require_it != info_.hardware_parameters.end() &&
+                                     hardware_interface::parse_bool(require_it->second);
+
+  if (e_stop_reset_require_allow_file_ && e_stop_reset_flags_dir_.empty()) {
+    throw std::invalid_argument(
+      "e_stop_reset_require_allow_file needs e_stop_reset_flags_dir, the directory that holds "
+      "the reset permission file");
+  }
+
+  if (!e_stop_reset_flags_dir_.empty()) {
+    RCLCPP_INFO_STREAM(
+      logger_, "E-stop reset checks the files in "
+                 << e_stop_reset_flags_dir_
+                 << (e_stop_reset_require_allow_file_ ? ", a permission file is required." : "."));
   }
 }
 

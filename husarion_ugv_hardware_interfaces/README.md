@@ -82,6 +82,9 @@ A reset refused by the first three checks changes nothing. One refused later lat
 
 #### E-stop reset flags
 
+> [!NOTE]
+> For integrators of the robot's operating system. With `e_stop_reset_require_allow_file` and nothing that writes the permission file, the e-stop cannot be reset. This is not a safety function: it never stops a robot that is driving.
+
 A host can refuse the e-stop reset, for example while it changes something on the robot, without stopping the driver. Set `e_stop_reset_flags_dir` to a directory the host writes. Every `hardware/e_stop_reset` call then checks the files in it before it does anything else:
 
 - `estop-reset-inhibit` exists: the reset is refused. The first line of the file is the reason, returned in the service response after `E-stop reset refused: `, without control characters and invalid UTF-8, cut to 200 bytes. An empty first line, or an entry that is not a regular file, gives a generic reason. The inhibit wins over the permission file.

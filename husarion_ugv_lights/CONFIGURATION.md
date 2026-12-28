@@ -2,42 +2,14 @@
 
 ## LED Animations
 
-Basic led configuration is loaded from [`{robot_model}_animations.yaml`](config) file. It includes definition of robot panels, virtual segments and default animations. The default appearance of the animation when looking at the robot is as follows:
+Basic led configuration is loaded from [`{robot_model}_animations.yaml`](config) file. It includes definition of robot panels, virtual segments and default animations. The default animations with previews are listed per robot:
 
-|  ID   | NAME              | PRIORITY | ANIMATION                                          |
-| :---: | ----------------- | :------: | -------------------------------------------------- |
-|   0   | E_STOP            |    3     | ![E_STOP](.docs/estop.webp)                        |
-|   1   | READY             |    3     | ![READY](.docs/ready.webp)                         |
-|   2   | ERROR             |    0     | ![ERROR](.docs/error.webp)                         |
-|   3   | NO_ERROR          |    0     | ![NO_ERROR](.docs/empty.webp)                      |
-|   4   | MANUAL_ACTION     |    3     | ![MANUAL_ACTION](.docs/manual_action.webp)         |
-|   5   | LOW_BATTERY       |    2     | ![LOW_BATTERY](.docs/low_battery.webp)             |
-|   6   | CRITICAL_BATTERY  |    2     | ![CRITICAL_BATTERY](.docs/critical_battery.webp)   |
-|   7   | CHARGING_BATTERY  |    2     | ![CHARGING_BATTERY](.docs/charging_battery.webp)   |
-|   8   | BATTERY_CHARGED   |    2     | ![CHARGING_BATTERY](.docs/battery_charged.webp)    |
-|   9   | CHARGER_INSERTED  |    1     | ![CHARGER_INSERTED](.docs/charger_inserted.webp)   |
-|  10   | BATTERY_NOMINAL   |    2     | ![BATTERY_NOMINAL](.docs/empty.webp)               |
-|  11   | AUTONOMOUS_READY  |    3     | ![AUTONOMOUS_READY](.docs/autonomous_ready.webp)   |
-|  12   | AUTONOMOUS_ACTION |    3     | ![AUTONOMOUS_ACTION](.docs/autonomous_action.webp) |
-|  13   | GOAL_ACHIEVED     |    1     | ![GOAL_ACHIEVED](.docs/goal_achieved.webp)         |
-|  14   | BLINKER_LEFT      |    1     | ![BLINKER_LEFT](.docs/blinker_left.webp)           |
-|  15   | BLINKER_RIGHT     |    1     | ![BLINKER_RIGHT](.docs/blinker_right.webp)         |
-|  16   | GOAL_FAILED       |    1     | ![GOAL_FAILED](.docs/goal_failed.webp)             |
-|  17   | FLOOD_LIGHT       |    3     | ![FLOOD_LIGHT](.docs/flood_light.webp)             |
-|  18   | UVP_DRIVE_WINDOW  |    2     | ![UVP_DRIVE_WINDOW](.docs/uvp_drive_window.webp)   |
-
-UVP_DRIVE_WINDOW is shown by the lights manager during the drive window of the battery undervoltage protection: after the e-stop is released while UVP is latched in `STOP` mode, the robot may drive for a limited time before the e-stop latches again. An amber bar on all segments shrinks from full to empty over the window and blinks red at 2 Hz in its last 10 s. The bar is drawn on an opaque black background, so it hides the state animations below it, and while it shows the lights manager holds off the battery animations of its tree, which share the layer. ERROR and the alert layer (blinkers, goal animations) stay above it. The preview runs the first 50 s of a 60 s window ten times faster. The lights manager clears it when the e-stop latches again or UVP clears.
+- [Panther](./ANIMATIONS_PANTHER.md)
+- [Lynx](./ANIMATIONS_LYNX.md)
 
 The animations work on multiple layers (priorities) and can blend with each other. On a given layer, there can be only one animation at a time. Animations with a lower priority cover those with higher priority, while respecting transparency.
 
-Here are some examples of blended animations:
-
-| STATE                       | ANIMATION                              |
-| -------------------------------- | ---------------------------------- |
-| E_STOP + CHARGING_BATTERY at 25% | ![e_stop_25](.docs/e_stop_25.webp) |
-| E_STOP + CHARGING_BATTERY at 50% | ![e_stop_50](.docs/e_stop_50.webp) |
-| E_STOP + CHARGING_BATTERY at 75% | ![e_stop_75](.docs/e_stop_75.webp) |
-| READY + CHARGING_BATTERY at 50%  | ![ready_50](.docs/ready_50.webp)   |
+UVP_DRIVE_WINDOW is shown by the lights manager during the drive window of the battery undervoltage protection: after the e-stop is released while UVP is latched in `STOP` mode, the robot may drive for a limited time before the e-stop latches again. The bar shows the time left and hides the state animations below it, and while it shows the lights manager holds off the battery animations of its tree, which share the layer. ERROR and the alert layer (blinkers, goal animations) stay above it. The lights manager clears it when the e-stop latches again or UVP clears.
 
 ### Panels
 

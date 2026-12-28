@@ -110,6 +110,7 @@ protected:
 
   void ReadUVPSettings();
   void ReadAllowDrivingOnWiredCharger();
+  void ReadEStopResetFlagsSettings();
   void ReadInitializationActivationAttempts();
   void ReadParametersAndCreateRoboteqErrorFilter();
   void ReadDriverStatesUpdateFrequency();
@@ -121,6 +122,8 @@ protected:
   void DestroyComponents();
   void TriggerEStopServiceCall();
   void ResetEStop();
+  // Throws, and records the refusal, when the host's flag files do not permit a reset.
+  void RefuseEStopResetByFlags();
   // Throws, and records the refusal, when the robot is on a charger or its state is unknown.
   void RefuseEStopResetOnCharger();
   // Returns true when it triggered the e-stop in this cycle because a wired charger was plugged in.
@@ -286,6 +289,9 @@ protected:
   bool pdo_timeout_ongoing_ = false;
   bool uvp_enable_ = false;
   bool allow_driving_on_wired_charger_ = false;
+  // Files that inhibit or permit the e-stop reset, see CheckEStopResetFlags. Empty is no check.
+  std::string e_stop_reset_flags_dir_;
+  bool e_stop_reset_require_allow_file_ = false;
   // Written by the GPIO monitor thread, read by the control loop.
   ChargerConnectEdge charger_connect_edge_;
   std::unique_ptr<UvpEStopGuard> uvp_guard_;

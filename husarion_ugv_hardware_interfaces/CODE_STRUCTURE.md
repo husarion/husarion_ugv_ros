@@ -118,6 +118,10 @@ The e-stop guard of the battery undervoltage protection. It latches the e-stop a
 
 Tells when a wired charger was plugged in, from the `CHRG_SENSE` line: the GPIO monitor stores each value with the time it changed, and the control loop reports a plug-in once the line has been active for the debounce period after it had been inactive for as long. `UGVSystem` then latches the e-stop. It never releases it.
 
+## EStopResetFlags
+
+`CheckEStopResetFlags` decides whether an e-stop reset may go on, from the files the host writes to `e_stop_reset_flags_dir`. `UGVSystem` calls it before anything else in a reset.
+
 ## SystemROSInterface
 
 A class that takes care of additional ROS interface of Husarion UGV system, such as publishing the driver, IO and e-stop state and providing the `hardware/*` services.

@@ -36,7 +36,7 @@ Earlier versions named the tasks `system errors` and `system status`, keyed the 
 - `hardware/aux_power_enable` [*std_srvs/SetBool*]: Enables or disables AUX power.
 - `hardware/charger_enable` [*std_srvs/SetBool*]: Enables or disables charger.
 - `hardware/digital_power_enable` [*std_srvs/SetBool*]: Enables or disables digital power.
-- `hardware/e_stop_reset` [*std_srvs/Trigger*]: Resets E-stop. Refused while the robot is connected to a wired charger (the `CHRG_SENSE` line), or when the charger state cannot be read, unless `allow_driving_on_wired_charger` is true.
+- `hardware/e_stop_reset` [*std_srvs/Trigger*]: Resets E-stop. Refused while the robot is connected to a wired charger (the `CHRG_SENSE` line), or when the charger state cannot be read, unless `allow_driving_on_wired_charger` is true. With `e_stop_reset_flags_dir` the host can refuse it too, see [E-stop reset flags](#e-stop-reset-flags).
 - `hardware/e_stop_trigger` [*std_srvs/Trigger*]: Triggers E-stop.
 - `hardware/fan_enable` [*std_srvs/SetBool*]: Enables or disables fan.
 - `hardware/led_control_enable` [*std_srvs/SetBool*]: Enables or disables SBC (Single Board Computer) control over the LEDs.
@@ -72,12 +72,23 @@ A software or charger trigger on a robot already latched keeps the earlier sourc
 
 `hardware/e_stop_reset` releases the e-stop only when all of these hold, otherwise the call fails with the reason, which the "E-stop" diagnostic task also shows:
 
-1. The hardware interface is active and not shutting down.
-2. The robot is not connected to a wired charger (the `CHRG_SENSE` line), and the charger state can be read, unless `allow_driving_on_wired_charger` is true.
-3. The last velocity commands are zero. Stop sending commands, or send zeros, before the reset.
-4. No trigger came in while the reset was running. A charger plugged in during the reset refuses it, or latches the e-stop again once the debounce time has passed.
+1. The host does not refuse it with a file, only with `e_stop_reset_flags_dir`, see [E-stop reset flags](#e-stop-reset-flags).
+2. The hardware interface is active and not shutting down.
+3. The robot is not connected to a wired charger (the `CHRG_SENSE` line), and the charger state can be read, unless `allow_driving_on_wired_charger` is true.
+4. The last velocity commands are zero. Stop sending commands, or send zeros, before the reset.
+5. No trigger came in while the reset was running. A charger plugged in during the reset refuses it, or latches the e-stop again once the debounce time has passed.
 
 A refused reset latches the motor controllers' e-stop again, so their torque stays off. The battery undervoltage protection does not block a reset: a release while UVP is latched opens the drive window, `BatteryProtection.DRIVE_WINDOW_S` (300 s, one per trip), after which the e-stop latches again. See [Battery undervoltage protection](../docs/ARCHITECTURE.md#battery-undervoltage-protection-uvp).
+
+#### E-stop reset flags
+
+A host can refuse the e-stop reset, for example while it changes something on the robot, without stopping the driver. Set `e_stop_reset_flags_dir` to a directory the host writes. Every `hardware/e_stop_reset` call then checks the files in it before it does anything else:
+
+- `estop-reset-inhibit` exists: the reset is refused. The first line of the file is the reason, returned in the service response after `E-stop reset refused: `, without control characters and cut to 200 bytes. An empty first line gives a generic reason. The inhibit wins over the permission file.
+- `e_stop_reset_require_allow_file` is true and `estop-reset-allowed` does not exist: the reset is refused. A host that never wrote the directory then keeps the e-stop latched.
+- Otherwise the reset goes on to the other checks.
+
+The files are read on every call, so the host can create and remove them while the driver runs. An inhibit file that cannot be read still refuses the reset, and so does a directory that cannot be checked. Without `e_stop_reset_require_allow_file` a missing directory allows the reset. The flags never trigger the e-stop: one that is already released stays released.
 
 #### Control cycle
 
@@ -118,6 +129,7 @@ All parameters are set when including the interface in the URDF (you can check o
 ##### What you may want to change
 
 - `allow_driving_on_wired_charger`, through the launch argument of the same name: allow an e-stop reset while the robot is connected to a wired charger, and do not latch the e-stop when one is plugged in. See [E-stop](#e-stop).
+- `e_stop_reset_flags_dir` and `e_stop_reset_require_allow_file`, through the launch arguments of the same names: let the host refuse or permit an e-stop reset with files. See [E-stop reset flags](#e-stop-reset-flags).
 
 Everything below is set by the robot description for the robot's hardware and is not a launch argument. Most of it decides whether the robot stops in time, so change it only when you know why.
 
@@ -180,6 +192,8 @@ E-stop
 
 - `uvp_enable` [*bool*, default: **false**]: The e-stop guard of the battery undervoltage protection. The robot description sets it to true; it is not a launch argument. In `STOP` mode the system latches the e-stop at a UVP trip reported on `battery/protection`, and after any release of the e-stop while UVP is latched it latches it again when the drive window ends, logging the window at the trigger and at the release. Only the first `BatteryProtection.DRIVE_WINDOWS` (1) release of one trip opens a window of `DRIVE_WINDOW_S` (300 s); a later release is latched again at once. It never releases the e-stop itself. The "E-stop" diagnostic task shows UVP as the cause, the drive window left, the windows used and an ERROR when the protection data is stale. See [Battery undervoltage protection](../husarion_ugv_battery/README.md#battery-undervoltage-protection-uvp).
 - `allow_driving_on_wired_charger` [*bool*, default: **false**]: Allow the robot to drive while a wired charger is connected. From the `allow_driving_on_wired_charger` launch argument. With false the e-stop latches when a charger is plugged in (the `CHRG_SENSE` line), and a reset is refused while the line reports a charger and also when its state cannot be read; the refusal is in the "E-stop" diagnostic task, which also shows whether the charger e-stop is enabled. True turns off both.
+- `e_stop_reset_flags_dir` [*string*, default: **empty**]: Directory of files, written by the host, that can refuse or permit the e-stop reset, see [E-stop reset flags](#e-stop-reset-flags). From the launch argument of the same name. Empty turns the check off.
+- `e_stop_reset_require_allow_file` [*bool*, default: **false**]: Refuse the reset unless the permission file exists. From the launch argument of the same name. Needs `e_stop_reset_flags_dir`: without it the hardware interface does not start.
 
 PantherSystem additional CAN settings
 

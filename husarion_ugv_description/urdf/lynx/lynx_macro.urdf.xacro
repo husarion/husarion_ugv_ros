@@ -12,7 +12,9 @@
             namespace:=''
             use_madgwick_filter:=false
             use_mag:=true
-            allow_driving_on_wired_charger:=false">
+            allow_driving_on_wired_charger:=false
+            e_stop_reset_flags_dir:=''
+            e_stop_reset_require_allow_file:=false">
 
     <xacro:if value="${use_sim}">
       <xacro:property name="imu_xyz" value="0.052 0.073 -0.006" />
@@ -131,6 +133,11 @@
           <!-- false latches the e-stop when a wired charger is plugged in and refuses its reset
                while connected -->
           <param name="allow_driving_on_wired_charger">${allow_driving_on_wired_charger}</param>
+          <!-- Files written by the host that can refuse or permit the e-stop reset -->
+          <xacro:if value="${e_stop_reset_flags_dir != ''}">
+            <param name="e_stop_reset_flags_dir">${e_stop_reset_flags_dir}</param>
+          </xacro:if>
+          <param name="e_stop_reset_require_allow_file">${e_stop_reset_require_allow_file}</param>
         </xacro:unless>
       </hardware>
 

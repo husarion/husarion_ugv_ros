@@ -82,13 +82,16 @@ A reset refused by the first three checks changes nothing. One refused later lat
 
 #### E-stop reset flags
 
+> [!NOTE]
+> For integrators of the robot's operating system. With `e_stop_reset_require_allow_file` and nothing that writes the permission file, the e-stop cannot be reset. This is not a safety function: it never stops a robot that is driving.
+
 A host can refuse the e-stop reset, for example while it changes something on the robot, without stopping the driver. Set `e_stop_reset_flags_dir` to a directory the host writes. Every `hardware/e_stop_reset` call then checks the files in it before it does anything else:
 
 - `estop-reset-inhibit` exists: the reset is refused. The first line of the file is the reason, returned in the service response after `E-stop reset refused: `, without control characters and invalid UTF-8, cut to 200 bytes. An empty first line, or an entry that is not a regular file, gives a generic reason. The inhibit wins over the permission file.
 - `e_stop_reset_require_allow_file` is true and `estop-reset-allowed` does not exist: the reset is refused. A host that never wrote the directory then keeps the e-stop latched.
 - Otherwise the reset goes on to the other checks.
 
-The files are read on every call, so the host can create and remove them while the driver runs. An inhibit file that cannot be read still refuses the reset, and so does a directory that cannot be checked. Without `e_stop_reset_require_allow_file` a missing directory allows the reset. The flags never trigger the e-stop: one that is already released stays released.
+The files are read on every call, so the host can create and remove them while the driver runs. An inhibit file that cannot be read still refuses the reset, and so does a directory that cannot be checked or a path that is not a directory. Without `e_stop_reset_require_allow_file` a missing directory allows the reset, so the driver warns at the start when there is no directory at that path. The flags never trigger the e-stop: one that is already released stays released.
 
 #### Control cycle
 

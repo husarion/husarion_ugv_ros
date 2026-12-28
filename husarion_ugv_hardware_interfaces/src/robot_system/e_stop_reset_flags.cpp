@@ -38,7 +38,8 @@ FlagState CheckFlag(
   std::error_code ec;
   const auto status = follow_symlink ? std::filesystem::status(path, ec)
                                      : std::filesystem::symlink_status(path, ec);
-  if (status.type() == std::filesystem::file_type::not_found) {
+  // status() reports not_found for ENOTDIR too, but a path through a file is a wrong path.
+  if (status.type() == std::filesystem::file_type::not_found && ec != std::errc::not_a_directory) {
     return FlagState::ABSENT;
   }
   if (ec) {

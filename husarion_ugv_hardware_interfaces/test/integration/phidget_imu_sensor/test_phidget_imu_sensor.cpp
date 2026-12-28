@@ -108,10 +108,7 @@ public:
            std::isfinite(quat.w);
   }
 
-  bool IsIMUCalibrated(const geometry_msgs::msg::Vector3 & vec)
-  {
-    return PhidgetImuSensor::IsIMUCalibrated(vec);
-  }
+  void SetCalibrated() { imu_calibrated_ = true; }
 
   geometry_msgs::msg::Quaternion GetQuaternion() const
   {
@@ -426,7 +423,7 @@ TEST_F(TestPhidgetImuSensor, ReadObligatoryParams)
   EXPECT_NO_THROW({ imu_sensor_->ReadObligatoryParams(); });
 }
 
-TEST_F(TestPhidgetImuSensor, CheckMagnitudeWrongValueAndCalibration)
+TEST_F(TestPhidgetImuSensor, CheckMagnitudeWrongValue)
 {
   using CallbackReturn = rclcpp_lifecycle::node_interfaces::LifecycleNodeInterface::CallbackReturn;
   hardware_interface::HardwareInfo info;
@@ -442,14 +439,12 @@ TEST_F(TestPhidgetImuSensor, CheckMagnitudeWrongValueAndCalibration)
 
   const auto wrong_magnitude_parsed = imu_sensor_->ParseMagnitude(magnitude);
   ASSERT_FALSE(imu_sensor_->IsVectorFinite(wrong_magnitude_parsed));
-  ASSERT_FALSE(imu_sensor_->IsIMUCalibrated(wrong_magnitude_parsed));
 
   magnitude[0] = 0.0;
   magnitude[1] = 0.0;
   magnitude[2] = 0.0;
   const auto magnitude_parsed = imu_sensor_->ParseMagnitude(magnitude);
   ASSERT_TRUE(imu_sensor_->IsVectorFinite(magnitude_parsed));
-  ASSERT_TRUE(imu_sensor_->IsIMUCalibrated(magnitude_parsed));
 }
 
 TEST_F(TestPhidgetImuSensor, CheckCalibrationOnDataCallbackAndAlgorithmInitialization)
@@ -465,12 +460,6 @@ TEST_F(TestPhidgetImuSensor, CheckCalibrationOnDataCallbackAndAlgorithmInitializ
   ASSERT_EQ(imu_sensor_->on_init(MakeHardwareComponentParams(info)), CallbackReturn::SUCCESS);
   double magnitude[3], acceleration[3], gyration[3];
   magnitude[0] = husarion_ugv_hardware_interfaces::PhidgetImuSensor::KImuMagneticFieldUnknownValue;
-  const auto fake_wrong_magnitude_parsed = imu_sensor_->ParseMagnitude(magnitude);
-
-  ASSERT_FALSE(imu_sensor_->IsIMUCalibrated(fake_wrong_magnitude_parsed));
-  imu_sensor_->SpatialDataCallback(acceleration, gyration, magnitude, 100.0);
-  ASSERT_FALSE(imu_sensor_->IsIMUCalibrated(fake_wrong_magnitude_parsed));
-
   // Correct values read from sensor
   magnitude[0] = -0.09675;
   magnitude[1] = 0.0675;
@@ -484,7 +473,11 @@ TEST_F(TestPhidgetImuSensor, CheckCalibrationOnDataCallbackAndAlgorithmInitializ
   gyration[1] = 0.0;
   gyration[2] = 0.0;
 
+  imu_sensor_->SpatialDataCallback(acceleration, gyration, magnitude, 100.0);
+  ASSERT_FALSE(imu_sensor_->IsVectorFinite(imu_sensor_->GetGyration()));
+
   // Configure Algorithm after calibration
+  imu_sensor_->SetCalibrated();
   imu_sensor_->ReadMadgwickFilterParams();
   imu_sensor_->ConfigureMadgwickFilter();
   imu_sensor_->SpatialDataCallback(acceleration, gyration, magnitude, 100.0);
@@ -521,7 +514,11 @@ TEST_F(TestPhidgetImuSensor, CheckReconnection)
   gyration[1] = 0.0;
   gyration[2] = 0.0;
 
+  imu_sensor_->SpatialDataCallback(acceleration, gyration, magnitude, 100.0);
+  ASSERT_FALSE(imu_sensor_->IsVectorFinite(imu_sensor_->GetGyration()));
+
   // Configure Algorithm after calibration
+  imu_sensor_->SetCalibrated();
   imu_sensor_->ReadMadgwickFilterParams();
   imu_sensor_->ConfigureMadgwickFilter();
   imu_sensor_->SpatialDataCallback(acceleration, gyration, magnitude, 100.0);

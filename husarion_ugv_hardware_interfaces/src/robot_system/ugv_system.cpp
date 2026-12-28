@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <future>
 #include <iterator>
@@ -30,6 +31,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <tuple>
 #include <vector>
@@ -1094,6 +1096,13 @@ void UGVSystem::ReadEStopResetFlagsSettings()
       logger_, "E-stop reset checks the files in "
                  << e_stop_reset_flags_dir_
                  << (e_stop_reset_require_allow_file_ ? ", a permission file is required." : "."));
+
+    std::error_code ec;
+    if (!std::filesystem::is_directory(e_stop_reset_flags_dir_, ec)) {
+      RCLCPP_WARN_STREAM(
+        logger_, "e_stop_reset_flags_dir " << e_stop_reset_flags_dir_
+                                           << " is not an accessible directory, check the path.");
+    }
   }
 }
 

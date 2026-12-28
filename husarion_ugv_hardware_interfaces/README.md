@@ -88,7 +88,7 @@ A host can refuse the e-stop reset, for example while it changes something on th
 - `e_stop_reset_require_allow_file` is true and `estop-reset-allowed` does not exist: the reset is refused. A host that never wrote the directory then keeps the e-stop latched.
 - Otherwise the reset goes on to the other checks.
 
-The files are read on every call, so the host can create and remove them while the driver runs. An inhibit file that cannot be read still refuses the reset, and so does a directory that cannot be checked. Without `e_stop_reset_require_allow_file` a missing directory allows the reset. The flags never trigger the e-stop: one that is already released stays released.
+The files are read on every call, so the host can create and remove them while the driver runs. An inhibit file that cannot be read still refuses the reset, and so does a directory that cannot be checked or a path that is not a directory. Without `e_stop_reset_require_allow_file` a missing directory allows the reset, so the driver warns at the start when there is no directory at that path. The flags never trigger the e-stop: one that is already released stays released.
 
 #### Control cycle
 

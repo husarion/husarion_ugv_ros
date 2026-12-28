@@ -68,6 +68,18 @@ TEST_F(TestEStopResetFlags, MissingDirectoryWithoutRequireAllows)
   EXPECT_TRUE(CheckEStopResetFlags((dir_ / "missing").string(), false).allowed);
 }
 
+TEST_F(TestEStopResetFlags, PathThatIsNotADirectoryRefuses)
+{
+  Write("file", "");
+  for (const auto & path : {dir_ / "file", dir_ / "file" / "flags"}) {
+    for (const bool require : {false, true}) {
+      const auto decision = CheckEStopResetFlags(path.string(), require);
+      EXPECT_FALSE(decision.allowed) << path;
+      EXPECT_NE(decision.reason.find("cannot check"), std::string::npos) << decision.reason;
+    }
+  }
+}
+
 TEST_F(TestEStopResetFlags, NoFilesWithRequireRefuses)
 {
   const auto decision = CheckEStopResetFlags(dir_.string(), true);

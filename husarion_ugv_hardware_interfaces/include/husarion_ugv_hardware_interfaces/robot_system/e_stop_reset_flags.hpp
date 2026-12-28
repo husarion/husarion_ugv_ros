@@ -42,8 +42,9 @@ struct EStopResetDecision
 EStopResetDecision CheckEStopResetFlags(const std::string & flags_dir, bool require_allow_file);
 
 /**
- * @brief Makes the reason line of an inhibit file safe to pass on: drops control characters, trims
- * spaces and cuts it to kMaxEStopResetReasonLength bytes without splitting a UTF-8 character.
+ * @brief Makes the reason line of an inhibit file safe to pass on: drops control characters
+ * and invalid UTF-8, trims spaces and cuts it to kMaxEStopResetReasonLength bytes without splitting
+ * a UTF-8 character.
  */
 std::string SanitizeEStopResetReason(const std::string & line);
 

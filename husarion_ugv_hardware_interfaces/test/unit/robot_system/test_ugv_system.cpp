@@ -1065,7 +1065,9 @@ protected:
       ugv_system_->on_init(
         husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)),
       hardware_interface::CallbackReturn::SUCCESS);
-    ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+    ASSERT_EQ(
+      ugv_system_->on_configure(rclcpp_lifecycle::State()),
+      hardware_interface::CallbackReturn::SUCCESS);
     ugv_system_->set_lifecycle_state(
       rclcpp_lifecycle::State(lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, "test_active"));
   }
@@ -1151,7 +1153,9 @@ TEST_F(TestUGVSystem, EStopResetFlagsOffByDefault)
     ugv_system_->on_init(
       husarion_ugv_hardware_interfaces_test::MakeHardwareComponentParams(hardware_info_)),
     hardware_interface::CallbackReturn::SUCCESS);
-  ASSERT_NO_THROW(ugv_system_->on_configure(rclcpp_lifecycle::State()));
+  ASSERT_EQ(
+    ugv_system_->on_configure(rclcpp_lifecycle::State()),
+    hardware_interface::CallbackReturn::SUCCESS);
   ugv_system_->set_lifecycle_state(
     rclcpp_lifecycle::State(lifecycle_msgs::msg::State::PRIMARY_STATE_ACTIVE, "test_active"));
 

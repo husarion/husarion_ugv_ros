@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <cstdlib>
@@ -126,6 +127,23 @@ TEST_F(TestEStopResetFlags, InhibitThatCannotBeReadStillRefuses)
   EXPECT_FALSE(CheckEStopResetFlags(dir_.string(), false).allowed);
 }
 
+TEST_F(TestEStopResetFlags, InhibitPipeRefusesWithoutWaiting)
+{
+  // No writer, so a blocking open would hang here until the test times out.
+  ASSERT_EQ(mkfifo((dir_ / "estop-reset-inhibit").c_str(), 0600), 0);
+  const auto decision = CheckEStopResetFlags(dir_.string(), false);
+  EXPECT_FALSE(decision.allowed);
+  EXPECT_EQ(
+    decision.reason,
+    "E-stop reset refused: inhibited by " + (dir_ / "estop-reset-inhibit").string());
+}
+
+TEST_F(TestEStopResetFlags, CharacterCutByTheReadLimitIsDropped)
+{
+  Write("estop-reset-inhibit", "a" + std::string(1022, ' ') + "\xc5\x82\n");
+  EXPECT_EQ(CheckEStopResetFlags(dir_.string(), false).reason, "E-stop reset refused: a");
+}
+
 TEST_F(TestEStopResetFlags, DanglingInhibitLinkRefuses)
 {
   std::filesystem::create_symlink(dir_ / "nowhere", dir_ / "estop-reset-inhibit");
@@ -178,6 +196,19 @@ TEST(TestSanitizeEStopResetReason, CapsWithoutSplittingUTF8)
   const auto sanitized = SanitizeEStopResetReason(reason);
   EXPECT_EQ(sanitized.size(), kMaxEStopResetReasonLength - 1);
   EXPECT_EQ(static_cast<unsigned char>(sanitized.back()), 0x82);
+}
+
+TEST(TestSanitizeEStopResetReason, DropsInvalidUTF8)
+{
+  EXPECT_EQ(
+    SanitizeEStopResetReason("a\xb3"
+                             "b"),
+    "ab");
+  EXPECT_EQ(SanitizeEStopResetReason("ab\xc5"), "ab");
+  // Overlong, surrogate, above U+10FFFF.
+  EXPECT_EQ(SanitizeEStopResetReason("a\xc0\xaf\xed\xa0\x80\xf4\x90\x80\x80z"), "az");
+  const std::string valid = "\xc5\x82 \xe2\x82\xac \xf0\x9f\xa4\x96";
+  EXPECT_EQ(SanitizeEStopResetReason(valid), valid);
 }
 
 TEST(TestSanitizeEStopResetReason, ShortReasonIsUnchanged)

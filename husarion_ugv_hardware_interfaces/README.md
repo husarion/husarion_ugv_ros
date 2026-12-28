@@ -78,13 +78,13 @@ A software or charger trigger on a robot already latched keeps the earlier sourc
 4. The last velocity commands are zero. Stop sending commands, or send zeros, before the reset.
 5. No trigger came in while the reset was running. A charger plugged in during the reset refuses it, or latches the e-stop again once the debounce time has passed.
 
-A refused reset latches the motor controllers' e-stop again, so their torque stays off. The battery undervoltage protection does not block a reset: a release while UVP is latched opens the drive window, `BatteryProtection.DRIVE_WINDOW_S` (300 s, one per trip), after which the e-stop latches again. See [Battery undervoltage protection](../docs/ARCHITECTURE.md#battery-undervoltage-protection-uvp).
+A reset refused by the first three checks changes nothing. One refused later latches the motor controllers' e-stop again, so their torque stays off. The battery undervoltage protection does not block a reset: a release while UVP is latched opens the drive window, `BatteryProtection.DRIVE_WINDOW_S` (300 s, one per trip), after which the e-stop latches again. See [Battery undervoltage protection](../docs/ARCHITECTURE.md#battery-undervoltage-protection-uvp).
 
 #### E-stop reset flags
 
 A host can refuse the e-stop reset, for example while it changes something on the robot, without stopping the driver. Set `e_stop_reset_flags_dir` to a directory the host writes. Every `hardware/e_stop_reset` call then checks the files in it before it does anything else:
 
-- `estop-reset-inhibit` exists: the reset is refused. The first line of the file is the reason, returned in the service response after `E-stop reset refused: `, without control characters and cut to 200 bytes. An empty first line gives a generic reason. The inhibit wins over the permission file.
+- `estop-reset-inhibit` exists: the reset is refused. The first line of the file is the reason, returned in the service response after `E-stop reset refused: `, without control characters and invalid UTF-8, cut to 200 bytes. An empty first line, or an entry that is not a regular file, gives a generic reason. The inhibit wins over the permission file.
 - `e_stop_reset_require_allow_file` is true and `estop-reset-allowed` does not exist: the reset is refused. A host that never wrote the directory then keeps the e-stop latched.
 - Otherwise the reset goes on to the other checks.
 

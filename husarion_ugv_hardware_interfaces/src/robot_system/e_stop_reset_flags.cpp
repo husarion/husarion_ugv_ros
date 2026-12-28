@@ -14,9 +14,13 @@
 
 #include "husarion_ugv_hardware_interfaces/robot_system/e_stop_reset_flags.hpp"
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <array>
+#include <cstddef>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <system_error>
 
@@ -46,15 +50,54 @@ FlagState CheckFlag(
 
 std::string ReadFirstLine(const std::filesystem::path & path)
 {
-  // A bounded read, the file may be anything the host left there.
-  std::array<char, 1024> buffer{};
-  std::ifstream file(path, std::ios::binary);
-  if (!file) {
+  // The refusal must not wait for its reason, and opening or reading a pipe can block.
+  const int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+  if (fd < 0) {
     return "";
   }
-  file.read(buffer.data(), buffer.size());
-  const std::string content(buffer.data(), static_cast<std::size_t>(file.gcount()));
+  // A bounded read, the file may be anything the host left there.
+  std::array<char, 1024> buffer{};
+  ssize_t size = 0;
+  struct stat file_stat = {};
+  if (fstat(fd, &file_stat) == 0 && S_ISREG(file_stat.st_mode)) {
+    size = read(fd, buffer.data(), buffer.size());
+  }
+  close(fd);
+  if (size <= 0) {
+    return "";
+  }
+  const std::string content(buffer.data(), static_cast<std::size_t>(size));
   return content.substr(0, content.find('\n'));
+}
+
+// Length of the valid UTF-8 character at pos, 0 when there is none.
+std::size_t UTF8CharLength(const std::string & text, const std::size_t pos)
+{
+  const auto byte = [&text](const std::size_t i) { return static_cast<unsigned char>(text[i]); };
+  const auto lead = byte(pos);
+  if (lead < 0x80) {
+    return 1;
+  }
+  const std::size_t length = lead >= 0xC2 && lead <= 0xDF   ? 2
+                             : lead >= 0xE0 && lead <= 0xEF ? 3
+                             : lead >= 0xF0 && lead <= 0xF4 ? 4
+                                                            : 0;
+  if (length == 0 || pos + length > text.size()) {
+    return 0;
+  }
+  for (std::size_t i = pos + 1; i < pos + length; ++i) {
+    if ((byte(i) & 0xC0) != 0x80) {
+      return 0;
+    }
+  }
+  // Overlong encodings, surrogates and code points above U+10FFFF.
+  const auto second = byte(pos + 1);
+  if (
+    (lead == 0xE0 && second < 0xA0) || (lead == 0xED && second > 0x9F) ||
+    (lead == 0xF0 && second < 0x90) || (lead == 0xF4 && second > 0x8F)) {
+    return 0;
+  }
+  return length;
 }
 
 }  // namespace
@@ -62,12 +105,13 @@ std::string ReadFirstLine(const std::filesystem::path & path)
 std::string SanitizeEStopResetReason(const std::string & line)
 {
   std::string reason;
-  for (const char c : line) {
-    const auto byte = static_cast<unsigned char>(c);
-    if (byte < 0x20 || byte == 0x7f) {
-      continue;
+  for (std::size_t pos = 0; pos < line.size();) {
+    const auto length = UTF8CharLength(line, pos);
+    const auto byte = static_cast<unsigned char>(line[pos]);
+    if (length > 0 && byte >= 0x20 && byte != 0x7f) {
+      reason.append(line, pos, length);
     }
-    reason.push_back(c);
+    pos += length > 0 ? length : 1;
   }
 
   const auto first = reason.find_first_not_of(' ');

@@ -64,7 +64,8 @@ jobs:
           client_payload: |
             {
               "build_type": "development",
-              "branch_name": "${{ env.RC_BRANCH_NAME }}"
+              "branch_name": "${{ env.RC_BRANCH_NAME }}",
+              "fresh_packages": "true"
             }
 
   release_project:

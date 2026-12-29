@@ -10,7 +10,7 @@ on:
         type: string
         default: development
       branch_name:
-        description: Branch name to checkout to. Will default to workflow ref name if not provided.
+        description: Not used. The image is built from the ref the workflow runs on.
         type: string
         default: ''
       target_distro:
@@ -42,7 +42,7 @@ on:
           - development
           - stable
       branch_name:
-        description: Branch name to checkout to. Will default to workflow ref name if not provided.
+        description: Not used. The image is built from the ref the workflow runs on.
         type: string
         default: ''
       target_distro:
@@ -66,69 +66,40 @@ on:
         type: boolean
         default: false
 
-env:
-  BRANCH_NAME: ${{ inputs.branch_name != '' && inputs.branch_name || github.ref_name }}
-
 jobs:
   build-husarion-ugv:
-    runs-on: ubuntu-24.04-arm64
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ env.BRANCH_NAME }}
-          fetch-depth: 0
-
-      # A new value every week, so the cached apt packages do not get older than that.
-      - name: Set APT_CACHE_BUST
-        run: echo "APT_CACHE_BUST=${{ inputs.fresh_packages && github.run_id || '$(date +%G-W%V)' }}"
-          >> "$GITHUB_ENV"
-
-      - name: Build Docker Image
-        uses: husarion-ci/ros-docker-img-action@v0.11
-        with:
-          dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
-          dockerhub_token: ${{ secrets.DOCKERHUB_TOKEN }}
-          main_branch_name: ros2
-          dockerfile: ./docker/Dockerfile.hardware
-          repo_name: husarion-ugv
-          build_type: ${{ inputs.build_type }}
-          ros_distro: ${{ inputs.target_distro }}
-          platforms: linux/arm64
-          build_args: APT_CACHE_BUST=${{ env.APT_CACHE_BUST }}
-          # The published image is its own cache, so there is no separate cache tag.
-          cache_from: |
-            type=registry,ref=husarion/husarion-ugv:${{ inputs.target_distro }}-${{ github.ref_name }}
-            type=registry,ref=husarion/husarion-ugv:${{ inputs.target_distro }}-ros2-devel
-          cache_to: type=inline
-          # variables important only for stable release
-          target_distro: ${{ inputs.target_distro }}
-          target_release: ${{ inputs.target_release }}
-          target_date: ${{ inputs.target_date }}
+    uses: husarion-ci/ros-docker-img-action/.github/workflows/build.yaml@v1.0
+    with:
+      main_branch_name: ros2
+      dockerfile: ./docker/Dockerfile.hardware
+      repo_name: husarion-ugv
+      build_type: ${{ inputs.build_type }}
+      ros_distro: ${{ inputs.target_distro }}
+      platforms: linux/arm64
+      arm64_runner: ubuntu-24.04-arm64
+      cache: ${{ !inputs.fresh_packages }}
+      cache_branch: ros2-devel
+      # variables important only for stable release
+      target_distro: ${{ inputs.target_distro }}
+      target_release: ${{ inputs.target_release }}
+      target_date: ${{ inputs.target_date }}
+    secrets:
+      dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
+      dockerhub_token: ${{ secrets.DOCKERHUB_TOKEN }}
 
   build-husarion-ugv-gazebo:
-    runs-on: ubuntu-24.04
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ env.BRANCH_NAME }}
-          fetch-depth: 0
-
-      - name: Build Docker Image
-        uses: husarion-ci/ros-docker-img-action@v0.8
-        with:
-          dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
-          dockerhub_token: ${{ secrets.DOCKERHUB_TOKEN }}
-          main_branch_name: ros2
-          dockerfile: ./docker/Dockerfile.simulation
-          repo_name: husarion-ugv-gazebo
-          build_type: ${{ inputs.build_type }}
-          ros_distro: ${{ inputs.target_distro }}
-          platforms: linux/amd64
-          # variables important only for stable release
-          target_distro: ${{ inputs.target_distro }}
-          target_release: ${{ inputs.target_release }}
-          target_date: ${{ inputs.target_date }}
+    uses: husarion-ci/ros-docker-img-action/.github/workflows/build.yaml@v1.0
+    with:
+      main_branch_name: ros2
+      dockerfile: ./docker/Dockerfile.simulation
+      repo_name: husarion-ugv-gazebo
+      build_type: ${{ inputs.build_type }}
+      ros_distro: ${{ inputs.target_distro }}
+      platforms: linux/amd64
+      # variables important only for stable release
+      target_distro: ${{ inputs.target_distro }}
+      target_release: ${{ inputs.target_release }}
+      target_date: ${{ inputs.target_date }}
+    secrets:
+      dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
+      dockerhub_token: ${{ secrets.DOCKERHUB_TOKEN }}

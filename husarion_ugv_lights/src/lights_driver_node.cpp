@@ -70,24 +70,18 @@ LightsDriverNode::LightsDriverNode(
   channel_1_num_led_ = this->params_.channel_1_num_led;
   channel_2_num_led_ = this->params_.channel_2_num_led;
 
-  // Fixed: the robots passed EMC with this clock on the strip cables.
-  const auto spi_speed = APA102::kDefaultSPISpeedHz;
-
-  // The controller silently runs the next clock its divider reaches. Its core clock is only
-  // readable through debugfs, and the firmware may scale it, so this assumes a fixed value.
-  RCLCPP_INFO(
-    this->get_logger(), "LED SPI clock %u Hz requested, %u Hz at a %lu MHz SPI core clock.",
-    spi_speed, EffectiveSPISpeed(kDefaultSPICoreClockHz, spi_speed),
-    static_cast<unsigned long>(kDefaultSPICoreClockHz / 1000000));
-
   if (!channel_1_) {
-    channel_1_ = std::make_shared<APA102>(
-      std::make_shared<SPIDevice>(), "/dev/spiled-channel1", spi_speed, false);
+    channel_1_ = std::make_shared<APA102>(std::make_shared<SPIDevice>(), "/dev/spiled-channel1");
   }
   if (!channel_2_) {
-    channel_2_ = std::make_shared<APA102>(
-      std::make_shared<SPIDevice>(), "/dev/spiled-channel2", spi_speed, false);
+    channel_2_ = std::make_shared<APA102>(std::make_shared<SPIDevice>(), "/dev/spiled-channel2");
   }
+
+  SetSPISpeed(this->params_.spi_speed_hz);
+
+  // Runs only after the parameter listener accepted the values.
+  post_set_parameters_handle_ = this->add_post_set_parameters_callback(
+    std::bind(&LightsDriverNode::PostSetParametersCB, this, _1));
 
   led_output_enabled_ = this->params_.led_output_enabled;
 
@@ -163,6 +157,31 @@ void LightsDriverNode::OnShutdown()
   // no request can be sent, and a request sent from a pre-shutdown hook was not delivered either,
   // since the context goes down right after it. When the hardware interface stops it resets the
   // LED control pin itself; when only the lights stop, control stays with this computer.
+}
+
+void LightsDriverNode::SetSPISpeed(const std::int64_t spi_speed_hz)
+{
+  const auto spi_speed = spi_speed_hz == 0 ? APA102::kDefaultSPISpeedHz
+                                           : static_cast<std::uint32_t>(spi_speed_hz);
+
+  // The controller silently runs the next clock its divider reaches. Its core clock is only
+  // readable through debugfs, and the firmware may scale it, so this assumes a fixed value.
+  RCLCPP_INFO(
+    this->get_logger(), "LED SPI clock %u Hz requested, %u Hz at a %lu MHz SPI core clock.",
+    spi_speed, EffectiveSPISpeed(kDefaultSPICoreClockHz, spi_speed),
+    static_cast<unsigned long>(kDefaultSPICoreClockHz / 1000000));
+
+  channel_1_->SetSPISpeed(spi_speed);
+  channel_2_->SetSPISpeed(spi_speed);
+}
+
+void LightsDriverNode::PostSetParametersCB(const std::vector<rclcpp::Parameter> & parameters)
+{
+  for (const auto & parameter : parameters) {
+    if (parameter.get_name() == "spi_speed_hz") {
+      SetSPISpeed(parameter.as_int());
+    }
+  }
 }
 
 void LightsDriverNode::InitializationTimerCB()

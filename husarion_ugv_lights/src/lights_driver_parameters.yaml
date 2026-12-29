@@ -24,6 +24,12 @@ lights_driver:
       false the driver gives up after three attempts and exits. Control lost later, for example
       when the hardware interface restarts, is not asked for again.
 
+  spi_speed_hz:
+    type: int
+    default_value: 0
+    description: SPI clock of both LED channels in Hz, 0 or between 100000 and 20000000. 0 keeps the
+      default of 800000, the clock the robots passed EMC with. Can be changed at runtime.
+    validation: { "husarion_ugv_lights::ValidSPISpeed": null }
 
   channel_1_num_led:
     type: int

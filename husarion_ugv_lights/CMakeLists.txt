@@ -62,8 +62,9 @@ add_library(lights_driver_node_component SHARED src/lights_driver_node.cpp
                                                 src/apa102.cpp)
 target_link_libraries(lights_driver_node_component ${PROJECT_NAME}_common)
 
-generate_parameter_library(lights_driver_parameters
-                           src/lights_driver_parameters.yaml)
+generate_parameter_library(
+  lights_driver_parameters src/lights_driver_parameters.yaml
+  include/husarion_ugv_lights/spi_speed_validator.hpp)
 target_link_libraries(lights_driver_node_component lights_driver_parameters)
 
 add_library(

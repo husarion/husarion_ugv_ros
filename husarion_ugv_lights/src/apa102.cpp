@@ -89,6 +89,9 @@ void APA102::SetPanel(const std::vector<std::uint8_t> & frame) const
   SPISendBuffer(buffer);
 }
 
+// Every transfer carries its own speed_hz, which spidev uses instead of the device's one.
+void APA102::SetSPISpeed(const std::uint32_t speed) { speed_ = speed; }
+
 std::vector<std::uint8_t> APA102::RGBAFrameToBGRBuffer(
   const std::vector<std::uint8_t> & frame) const
 {

@@ -105,6 +105,26 @@ if(BUILD_TESTING)
   target_link_libraries(${PROJECT_NAME}_test_stationary_detector
                         localization_core)
 
+  ament_add_gtest(
+    ${PROJECT_NAME}_test_gps_localization_node
+    test/test_gps_localization_node.cpp src/gps_localization_node.cpp TIMEOUT
+    120)
+  target_link_libraries(
+    ${PROJECT_NAME}_test_gps_localization_node
+    localization_core
+    gps_localization_parameters
+    diagnostic_updater::diagnostic_updater
+    rclcpp::rclcpp
+    ${diagnostic_msgs_TARGETS}
+    ${geometry_msgs_TARGETS}
+    ${nav_msgs_TARGETS}
+    ${robot_localization_TARGETS}
+    ${sensor_msgs_TARGETS}
+    ${std_msgs_TARGETS}
+    ${std_srvs_TARGETS}
+    tf2::tf2
+    tf2_ros::tf2_ros)
+
   ament_add_pytest_test(${PROJECT_NAME}_test_nmea_socket_driver
                         test/test_nmea_socket_driver.py)
 

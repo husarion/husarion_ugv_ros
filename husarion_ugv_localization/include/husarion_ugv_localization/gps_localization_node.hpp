@@ -15,6 +15,7 @@
 #ifndef HUSARION_UGV_LOCALIZATION_HUSARION_UGV_LOCALIZATION_GPS_LOCALIZATION_NODE_HPP_
 #define HUSARION_UGV_LOCALIZATION_HUSARION_UGV_LOCALIZATION_GPS_LOCALIZATION_NODE_HPP_
 
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
@@ -59,6 +60,7 @@ private:
     const AlignmentResult & result, double gps_variance, const sensor_msgs::msg::NavSatFix & fix);
   geometry_msgs::msg::PoseWithCovarianceStamped CurrentGlobalPose();
   void EnableGlobalFilter();
+  void AbandonAlignment();
   void FlushDisabledGlobalFilter();
   void FinishAlignment();
   void FromLL(
@@ -89,12 +91,14 @@ private:
   rclcpp::Service<robot_localization::srv::FromLL>::SharedPtr from_ll_srv_;
   rclcpp::Service<robot_localization::srv::ToLL>::SharedPtr to_ll_srv_;
   rclcpp::TimerBase::SharedPtr flush_timer_;
+  rclcpp::TimerBase::SharedPtr set_pose_timeout_timer_;
   diagnostic_updater::Updater diagnostic_updater_;
 
   std::unique_ptr<HeadingAligner> aligner_;
   std::unique_ptr<GeoMapFrame> geo_frame_;
   std::optional<nav_msgs::msg::Odometry> last_local_odom_;
   std::optional<double> global_yaw_;
+  std::optional<std::chrono::steady_clock::time_point> last_global_odom_time_;
   std::optional<double> last_gps_odom_stamp_;
   std::optional<Point2> lever_arm_;
   rclcpp::Time last_filtered_gps_stamp_{0, 0, RCL_ROS_TIME};

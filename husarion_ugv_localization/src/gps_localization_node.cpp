@@ -34,6 +34,9 @@ constexpr double kRadToDeg = 180.0 / M_PI;
 constexpr double kUnusedVariance = 1e6;
 constexpr double kMaxFixPeriodS = 1.0;
 constexpr std::chrono::seconds kFlushPeriod{10};
+// The three service calls took 3 s on Lynx under load.
+constexpr std::chrono::seconds kSetPoseTimeout{10};
+constexpr std::chrono::seconds kGlobalFilterActiveTimeout{1};
 
 const char * StateName(HeadingState state)
 {
@@ -114,6 +117,7 @@ void GpsLocalizationNode::LocalOdomCallback(const nav_msgs::msg::Odometry::Share
 
 void GpsLocalizationNode::GlobalOdomCallback(const nav_msgs::msg::Odometry::SharedPtr odom)
 {
+  last_global_odom_time_ = std::chrono::steady_clock::now();
   global_yaw_ = YawOf(odom->pose.pose.orientation);
   if (state_ != HeadingState::kAligned || !geo_frame_ || !geo_frame_->Anchored()) {
     return;
@@ -216,6 +220,8 @@ void GpsLocalizationNode::SetGlobalPose(
     result.rotation, anchor, gps_variance, result.rotation_stddev * result.rotation_stddev};
 
   state_ = HeadingState::kSettingPose;
+  set_pose_timeout_timer_ = create_wall_timer(
+    kSetPoseTimeout, std::bind(&GpsLocalizationNode::AbandonAlignment, this));
   RCLCPP_INFO(
     get_logger(),
     "Heading aligned from %.1f m of travel: ENU yaw %.1f deg (stddev %.2f deg, residual %.2f m).",
@@ -238,6 +244,13 @@ void GpsLocalizationNode::FlushDisabledGlobalFilter()
   if (
     (state_ != HeadingState::kWaitingForFix && state_ != HeadingState::kAligning) ||
     !reset_client_->service_is_ready()) {
+    return;
+  }
+  // An abandoned alignment can leave the filter enabled. It drains its queue then, and a reset
+  // would move its pose to the origin.
+  if (
+    last_global_odom_time_ &&
+    std::chrono::steady_clock::now() - *last_global_odom_time_ < kGlobalFilterActiveTimeout) {
     return;
   }
   reset_client_->async_send_request(
@@ -287,8 +300,21 @@ void GpsLocalizationNode::EnableGlobalFilter()
     });
 }
 
+void GpsLocalizationNode::AbandonAlignment()
+{
+  set_pose_timeout_timer_->cancel();
+  // Drops the callbacks too, so a late reply cannot continue this attempt or complete a newer one.
+  set_pose_client_->prune_pending_requests();
+  enable_client_->prune_pending_requests();
+  state_ = HeadingState::kAligning;
+  RCLCPP_WARN(
+    get_logger(), "The global filter did not answer within %ld s, aligning again.",
+    static_cast<long>(kSetPoseTimeout.count()));
+}
+
 void GpsLocalizationNode::FinishAlignment()
 {
+  set_pose_timeout_timer_->cancel();
   state_ = HeadingState::kAligned;
   aligned_pub_->publish(std_msgs::msg::Bool().set__data(true));
 }

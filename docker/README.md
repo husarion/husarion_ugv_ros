@@ -20,6 +20,8 @@ To build your own packages against the driver, use the `builder` stage of [Docke
 
 A local build keeps the dependency layer, including its `apt-get upgrade`, cached as long as the package manifests do not change. Pass a new `--build-arg APT_CACHE_BUST=<value>` (for example the date) to rebuild it with current packages.
 
+The `Build Docker` workflow takes this layer from the last published image of the branch or of `ros2-devel` and renews it every week. Releases always install current packages. For any other build, select `fresh_packages`, also when the build stops with a request for a new `APT_CACHE_BUST`.
+
 ## Updating Panther Software
 
 > [!Note]

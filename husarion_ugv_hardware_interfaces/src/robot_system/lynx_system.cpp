@@ -103,11 +103,8 @@ void LynxSystem::UpdateFlagErrors()
   const auto & driver_data = robot_driver_->GetData(DriverNames::DEFAULT);
   const bool emergency_stop_set = driver_data.GetFaultFlag().IsEmergencyStopSet();
   UpdateTorqueRequest(emergency_stop_set, emergency_stop_set);
+  LogFlagErrors("Driver", driver_data, flag_error_log_filter_);
   if (driver_data.IsFlagError()) {
-    RCLCPP_WARN_STREAM_THROTTLE(
-      logger_, steady_clock_, 1000,
-      "Driver in error state:\n"
-        << driver_data.GetFlagErrorLog());
     roboteq_error_filter_->UpdateError(
       ErrorsFilterIds::ROBOTEQ_DRIVER, true, IsFlagErrorOnlyTorqueDisable(driver_data));
 

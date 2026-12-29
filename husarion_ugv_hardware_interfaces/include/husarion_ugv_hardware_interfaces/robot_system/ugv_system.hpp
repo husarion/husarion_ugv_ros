@@ -37,6 +37,7 @@
 #include "husarion_ugv_msgs/msg/battery_protection.hpp"
 
 #include "husarion_ugv_hardware_interfaces/robot_system/charger_connect_edge.hpp"
+#include "husarion_ugv_hardware_interfaces/robot_system/flag_error_log_filter.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/gpio/gpio_controller.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/canopen_manager.hpp"
 #include "husarion_ugv_hardware_interfaces/robot_system/robot_driver/robot_driver.hpp"
@@ -195,6 +196,8 @@ protected:
   void UpdateTorqueRequest(
     const bool emergency_stop_set_on_all, const bool emergency_stop_set_on_any);
   bool IsFlagErrorOnlyTorqueDisable(const DriverData & data) const;
+  void LogFlagErrors(
+    const std::string & driver_name, const DriverData & data, FlagErrorLogFilter & filter);
   void SetTorqueRequest(const TorqueRequest request);
   void MarkRelatchAfterRefusedReset();
 

@@ -54,6 +54,8 @@ protected:
   std::vector<DriverDiagnosticData> CreateDriversDiagnosticData() override;
 
   static const inline std::vector<std::string> kJointOrder = {"fl", "fr", "rl", "rr"};
+
+  FlagErrorLogFilter flag_error_log_filter_;
 };
 
 }  // namespace husarion_ugv_hardware_interfaces

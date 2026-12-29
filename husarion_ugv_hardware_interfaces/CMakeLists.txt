@@ -210,6 +210,11 @@ if(BUILD_TESTING)
   target_link_libraries(${PROJECT_NAME}_test_charger_connect_edge
                         ${PROJECT_NAME}_common)
 
+  ament_add_gtest(${PROJECT_NAME}_test_flag_error_log_filter
+                  test/unit/robot_system/test_flag_error_log_filter.cpp)
+  target_link_libraries(${PROJECT_NAME}_test_flag_error_log_filter
+                        ${PROJECT_NAME}_common)
+
   ament_add_gtest(
     ${PROJECT_NAME}_test_gyro_zeroing
     test/unit/phidget_imu_sensor/test_gyro_zeroing.cpp

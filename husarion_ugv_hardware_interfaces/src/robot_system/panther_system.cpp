@@ -129,21 +129,9 @@ void PantherSystem::UpdateFlagErrors()
   UpdateTorqueRequest(
     front_emergency_stop_set && rear_emergency_stop_set,
     front_emergency_stop_set || rear_emergency_stop_set);
+  LogFlagErrors("Front driver", front_driver_data, front_flag_error_log_filter_);
+  LogFlagErrors("Rear driver", rear_driver_data, rear_flag_error_log_filter_);
   if (front_driver_data.IsFlagError() || rear_driver_data.IsFlagError()) {
-    if (front_driver_data.IsFlagError()) {
-      RCLCPP_WARN_STREAM_THROTTLE(
-        logger_, steady_clock_, 1000,
-        "Front driver in error state:\n"
-          << front_driver_data.GetFlagErrorLog());
-    }
-
-    if (rear_driver_data.IsFlagError()) {
-      RCLCPP_WARN_STREAM_THROTTLE(
-        logger_, steady_clock_, 1000,
-        "Rear driver in error state:\n"
-          << rear_driver_data.GetFlagErrorLog());
-    }
-
     const auto excused = [this](const DriverData & data) {
       return !data.IsFlagError() || IsFlagErrorOnlyTorqueDisable(data);
     };

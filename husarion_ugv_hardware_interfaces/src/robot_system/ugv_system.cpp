@@ -930,6 +930,20 @@ bool UGVSystem::IsFlagErrorOnlyTorqueDisable(const DriverData & data) const
     flag_errors.begin(), flag_errors.end(), [](const auto & flag) { return flag.second; });
 }
 
+void UGVSystem::LogFlagErrors(
+  const std::string & driver_name, const DriverData & data, FlagErrorLogFilter & filter)
+{
+  const auto flags = data.GetFlagErrorLog();
+  if (!filter.ShouldLog(flags, std::chrono::steady_clock::now())) {
+    return;
+  }
+  if (flags.empty()) {
+    RCLCPP_INFO_STREAM(logger_, driver_name << " error flags cleared.");
+  } else {
+    RCLCPP_WARN_STREAM(logger_, driver_name << " in error state:\n" << flags);
+  }
+}
+
 void UGVSystem::UpdateMotorsState()
 {
   try {

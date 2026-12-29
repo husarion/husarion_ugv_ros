@@ -278,11 +278,29 @@ protected:
   std::size_t expected_bytes_ = 0;
 };
 
-TEST_F(TestAPA102Transfers, WholeFrameByDefault)
+TEST_F(TestAPA102Transfers, ShortFrameIsOneTransfer)
+{
+  const auto transfers = SendFrame(14);
+  ASSERT_EQ(transfers.size(), 1u);
+  ExpectContiguous(transfers);
+}
+
+TEST_F(TestAPA102Transfers, LynxFrameIsSplitInOneMessage)
 {
   const auto transfers = SendFrame(24);
-  ASSERT_EQ(transfers.size(), 1u);
-  EXPECT_EQ(transfers[0].len, 104u);
+  ASSERT_EQ(transfers.size(), 2u);
+  EXPECT_EQ(transfers[0].len, 64u);
+  EXPECT_EQ(transfers[1].len, 40u);
+  ExpectContiguous(transfers);
+}
+
+TEST_F(TestAPA102Transfers, PantherFrameIsSplitInOneMessage)
+{
+  const auto transfers = SendFrame(46);
+  ASSERT_EQ(transfers.size(), 3u);
+  for (const auto & transfer : transfers) {
+    EXPECT_EQ(transfer.len, 64u);
+  }
   ExpectContiguous(transfers);
 }
 

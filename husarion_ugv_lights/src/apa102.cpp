@@ -27,6 +27,13 @@
 namespace husarion_ugv_lights
 {
 
+namespace
+{
+// spi-bcm2835 sends a transfer of 96 bytes or more by DMA and then busy-waits on CPU 0 until its
+// 64-byte FIFO drains, about 3 % of the core at 100 frames/s. Shorter ones are interrupt driven.
+constexpr std::size_t kMaxTransferBytes = 64;
+}  // namespace
+
 APA102::APA102(
   SPIDeviceInterface::SharedPtr spi_device, const std::string & device_name,
   const std::uint32_t speed, const bool cs_high)
@@ -130,16 +137,24 @@ const APA102::GammaLUTs & APA102::GetGammaLUTs()
 
 void APA102::SPISendBuffer(const std::vector<std::uint8_t> & buffer) const
 {
-  struct spi_ioc_transfer tr;
-  memset(&tr, 0, sizeof(tr));
-  tr.tx_buf = reinterpret_cast<std::uint64_t>(buffer.data());
-  tr.rx_buf = 0;
-  tr.len = static_cast<std::uint32_t>(buffer.size());
-  tr.speed_hz = speed_;
-  tr.delay_usecs = 0;
-  tr.bits_per_word = kBits;
+  // One message for the whole frame: the strips share the bus, so nothing may come in between.
+  std::vector<struct spi_ioc_transfer> transfers;
+  transfers.reserve(buffer.size() / kMaxTransferBytes + 1);
+  for (std::size_t offset = 0; offset < buffer.size(); offset += kMaxTransferBytes) {
+    struct spi_ioc_transfer tr;
+    memset(&tr, 0, sizeof(tr));
+    tr.tx_buf = reinterpret_cast<std::uint64_t>(buffer.data() + offset);
+    tr.rx_buf = 0;
+    tr.len = static_cast<std::uint32_t>(std::min(kMaxTransferBytes, buffer.size() - offset));
+    tr.speed_hz = speed_;
+    tr.delay_usecs = 0;
+    tr.bits_per_word = kBits;
+    transfers.push_back(tr);
+  }
 
-  const int ret = spi_device_->IOControl(file_descriptor_, SPI_IOC_MESSAGE(1), &tr);
+  // SPI_IOC_MESSAGE() with a runtime count declares a variable length array.
+  const auto request = _IOC(_IOC_WRITE, SPI_IOC_MAGIC, 0, SPI_MSGSIZE(transfers.size()));
+  const int ret = spi_device_->IOControl(file_descriptor_, request, transfers.data());
 
   if (ret < 1) {
     throw std::ios_base::failure("Failed to send data over SPI " + device_name_ + ".");

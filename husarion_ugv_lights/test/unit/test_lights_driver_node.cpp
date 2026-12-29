@@ -55,6 +55,7 @@ public:
   MOCK_METHOD(void, SetGlobalBrightness, (const std::uint8_t brightness), (override));
   MOCK_METHOD(void, SetGlobalBrightness, (const float brightness), (override));
   MOCK_METHOD(void, SetPanel, (const std::vector<std::uint8_t> & frame), (const, override));
+  MOCK_METHOD(void, SetSPISpeed, (const std::uint32_t speed), (override));
 
   using NiceMock = testing::NiceMock<MockAPA102>;
 };
@@ -958,6 +959,86 @@ TEST_F(TestLightsDriverNodeLEDControl, RetryForeverStopsOnGrant)
   ASSERT_TRUE(SpinUntil([this]() { return node_->GetLedControlGranted(); }, true));
   EXPECT_NO_THROW(node_->InitializationTimerCB());
   EXPECT_EQ(1, server_->GetCalls());
+}
+
+// ### spi_speed_hz tests ###
+
+class TestLightsDriverNodeSPISpeed : public testing::Test
+{
+protected:
+  std::unique_ptr<DriverNodeWrapper> CreateNode(const std::int64_t spi_speed_hz)
+  {
+    rclcpp::NodeOptions options;
+    options.parameter_overrides({rclcpp::Parameter("spi_speed_hz", spi_speed_hz)});
+    return std::make_unique<DriverNodeWrapper>(channel_1_, channel_2_, options);
+  }
+
+  void ExpectSPISpeed(const std::uint32_t speed)
+  {
+    EXPECT_CALL(*channel_1_, SetSPISpeed(speed)).Times(1);
+    EXPECT_CALL(*channel_2_, SetSPISpeed(speed)).Times(1);
+  }
+
+  void VerifyChannels()
+  {
+    testing::Mock::VerifyAndClearExpectations(channel_1_.get());
+    testing::Mock::VerifyAndClearExpectations(channel_2_.get());
+  }
+
+  std::shared_ptr<MockAPA102> channel_1_ = std::make_shared<MockAPA102::NiceMock>();
+  std::shared_ptr<MockAPA102> channel_2_ = std::make_shared<MockAPA102::NiceMock>();
+};
+
+TEST_F(TestLightsDriverNodeSPISpeed, DefaultClock)
+{
+  ExpectSPISpeed(800000);
+  DriverNodeWrapper node(channel_1_, channel_2_);
+  EXPECT_EQ(0, node.get_parameter("spi_speed_hz").as_int());
+}
+
+TEST_F(TestLightsDriverNodeSPISpeed, ClockSetAtStartup)
+{
+  for (const std::int64_t speed : {100000, 1000000, 20000000}) {
+    ExpectSPISpeed(speed);
+    CreateNode(speed);
+    VerifyChannels();
+  }
+}
+
+TEST_F(TestLightsDriverNodeSPISpeed, InvalidClockAtStartupThrows)
+{
+  for (const std::int64_t speed : {-1, 1, 99999, 20000001}) {
+    EXPECT_TRUE(husarion_ugv_utils::test_utils::IsMessageThrown<std::exception>(
+      [&]() { CreateNode(speed); }, "spi_speed_hz must be 0 or between 100000 and 20000000"))
+      << speed;
+  }
+}
+
+TEST_F(TestLightsDriverNodeSPISpeed, ClockChangedAtRuntime)
+{
+  auto node = CreateNode(0);
+
+  ExpectSPISpeed(1000000);
+  EXPECT_TRUE(node->set_parameter(rclcpp::Parameter("spi_speed_hz", 1000000)).successful);
+  VerifyChannels();
+
+  ExpectSPISpeed(800000);
+  EXPECT_TRUE(node->set_parameter(rclcpp::Parameter("spi_speed_hz", 0)).successful);
+}
+
+TEST_F(TestLightsDriverNodeSPISpeed, InvalidClockAtRuntimeKeepsTheOldOne)
+{
+  auto node = CreateNode(1000000);
+
+  EXPECT_CALL(*channel_1_, SetSPISpeed(testing::_)).Times(0);
+  EXPECT_CALL(*channel_2_, SetSPISpeed(testing::_)).Times(0);
+  for (const std::int64_t speed : {-1, 1, 99999, 20000001}) {
+    const auto result = node->set_parameter(rclcpp::Parameter("spi_speed_hz", speed));
+    EXPECT_FALSE(result.successful) << speed;
+    EXPECT_THAT(result.reason, testing::HasSubstr("spi_speed_hz must be 0 or between"));
+  }
+  EXPECT_FALSE(node->set_parameter(rclcpp::Parameter("spi_speed_hz", "fast")).successful);
+  EXPECT_EQ(1000000, node->get_parameter("spi_speed_hz").as_int());
 }
 
 TEST(TestLightsDriverNodeShutdownHook, DestroyedNodeLeavesNoHook)

@@ -179,6 +179,15 @@ private:
   void OnShutdown();
 
   /**
+   * @brief Sets the SPI clock of both channels and logs it with the clock it really gives.
+   *
+   * @param spi_speed_hz Valid value of the spi_speed_hz parameter, 0 for the default clock.
+   */
+  void SetSPISpeed(const std::int64_t spi_speed_hz);
+
+  void PostSetParametersCB(const std::vector<rclcpp::Parameter> & parameters);
+
+  /**
    * @brief Asks for LED control once the service is available, without blocking the executor.
    * Used instead of the bounded attempts when led_control_retry_forever is set.
    */
@@ -208,6 +217,7 @@ private:
 
   std::shared_ptr<lights_driver::ParamListener> param_listener_;
   lights_driver::Params params_;
+  rclcpp::node_interfaces::PostSetParametersCallbackHandle::SharedPtr post_set_parameters_handle_;
 
   rclcpp::Service<SetLEDBrightnessSrv>::SharedPtr set_brightness_server_;
   rclcpp::Service<SetBoolSrv>::SharedPtr enable_led_output_server_;

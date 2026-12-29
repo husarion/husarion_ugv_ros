@@ -309,6 +309,28 @@ TEST_F(TestAPA102Transfers, FailedTransferThrows)
   EXPECT_THROW(SendFrame(46, -1), std::ios_base::failure);
 }
 
+TEST(TestAPA102SPISpeed, ChangeAppliesToEveryTransferOfTheNextFrame)
+{
+  auto spi_device = std::make_shared<MockSPIDevice::NiceMock>();
+  APA102Wrapper apa102(spi_device, kMockDeviceName);
+
+  std::vector<std::uint32_t> speeds;
+  ON_CALL(*spi_device, IOControl(testing::_, SPI_IOC_MESSAGE(2), testing::_))
+    .WillByDefault([&speeds](int, unsigned long, const void * arg) {
+      const auto * tr = static_cast<const struct spi_ioc_transfer *>(arg);
+      speeds = {tr[0].speed_hz, tr[1].speed_hz};
+      return 1;
+    });
+  const std::vector<std::uint8_t> frame(24 * 4, 128);
+
+  apa102.SetPanel(frame);
+  EXPECT_THAT(speeds, testing::ElementsAre(800000u, 800000u));
+
+  apa102.SetSPISpeed(1000000);
+  apa102.SetPanel(frame);
+  EXPECT_THAT(speeds, testing::ElementsAre(1000000u, 1000000u));
+}
+
 TEST(TestEffectiveSPISpeed, CommonClocksAtPi4CoreClock)
 {
   constexpr std::uint64_t core = 500000000;

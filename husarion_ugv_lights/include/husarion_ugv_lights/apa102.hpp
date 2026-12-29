@@ -82,6 +82,7 @@ public:
   virtual void SetGlobalBrightness(const std::uint8_t brightness) = 0;
   virtual void SetGlobalBrightness(const float brightness) = 0;
   virtual void SetPanel(const std::vector<std::uint8_t> & frame) const = 0;
+  virtual void SetSPISpeed(const std::uint32_t speed) = 0;
 
   using SharedPtr = std::shared_ptr<APA102Interface>;
 };
@@ -136,6 +137,11 @@ public:
    */
   void SetPanel(const std::vector<std::uint8_t> & frame) const override;
 
+  /**
+   * @brief Set the SPI clock in Hz used from the next frame on
+   */
+  void SetSPISpeed(const std::uint32_t speed) override;
+
 protected:
   /**
    * @brief Creates buffer with BGR format with structure appropriate for
@@ -177,7 +183,7 @@ private:
 
   SPIDeviceInterface::SharedPtr spi_device_;
   const std::string device_name_;
-  const std::uint32_t speed_;
+  std::uint32_t speed_;
   const int file_descriptor_;
 };
 

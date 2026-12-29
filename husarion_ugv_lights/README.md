@@ -97,4 +97,4 @@ This node is of type rclcpp_components is responsible for displaying frames on t
 - `channel_1_num_led` [*int*, default: **46**]: Number of LEDs in the first bumper.
 - `channel_2_num_led` [*int*, default: **46**]: Number of LEDs in the second bumper.
 
-The SPI clock of the strips is fixed at 800 kHz, the clock the robots passed EMC testing with; the driver logs it at start.
+The SPI clock of the strips is fixed at 800 kHz, the clock the robots passed EMC testing with; the driver logs it at start. A frame is sent as one SPI message of transfers of at most 64 bytes, which keeps the Raspberry Pi off DMA and its busy-wait on CPU 0.
